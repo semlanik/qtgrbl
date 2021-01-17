@@ -23,37 +23,64 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
-
 import QtQuick 2.15
 import QtQuick.Window 2.15
+import QtQuick.Controls 2.12
 import QtQuick3D 1.15
 import QtQuick3D.Helpers 1.15
+import QtQuick3D.Effects 1.15
 
 View3D {
-    id: view
+    id: root
+    property bool type: false
+    anchors {
+        top: controlType.bottom
+        bottom: parent.botton
+        left: parent.left
+        right: parent.right
+    }
 
-    environment: {
-        antialiasingMode: SceneEnvironment.ProgressiveAA
-        antialiasingQuality: SceneEnvironment.VeryHigh
-        temporalAAEnabled: true
-        temporalAAStrength: 2.0
+    environment: SceneEnvironment {
+        antialiasingMode: SceneEnvironment.MSAA
     }
 
     OrthographicCamera {
         id: mainCamera
 
-        position: Qt.vector3d(0, 0, 1500)
+        position: Qt.vector3d(0, 0, 500)
         clipNear: 0
-        clipFar: 3000
+        clipFar: 2000
     }
 
     DirectionalLight {
-        position: Qt.vector3d(0, 0, 1500)
         brightness: 100
     }
 
-    StaticGizmo {
-        scale: Qt.vector3d(0.25, 0.25, 0.25)
+    Node {
+        id: control3d
+        scale: Qt.vector3d(0.4, 0.4, 0.4)
         eulerRotation: Qt.vector3d(20, -45, -20)
+
+        GizmoControl {
+            visible: !root.type
+        }
+        PlaneControl {
+            visible: root.type
+        }
+
+// TODO: Loader3D crashes, need to investigate why
+//        Loader3D {
+//            sourceComponent: root.type ? jogControl : gizmoControl
+//        }
+//        Component {
+//            id: planeControl
+//            PlaneControl {
+//            }
+//        }
+//        Component {
+//            id: gizmoControl
+//            GizmoControl {
+//            }
+//        }
     }
 }
