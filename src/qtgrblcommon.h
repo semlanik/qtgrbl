@@ -47,6 +47,8 @@ namespace QtGrbl {
 
     constexpr const char *GCodeStatePrefix = "[GC:";
     constexpr const char *GCodeStatePostfix = "]";
+    constexpr const char *GrblStatusPrefix = "<";
+    constexpr const char *GrblStatePostfix = ">";
     constexpr int GCodeStatePrefixLen = strlen(GCodeStatePrefix);
     constexpr int GCodeStatePostfixLen = strlen(GCodeStatePostfix);
 }

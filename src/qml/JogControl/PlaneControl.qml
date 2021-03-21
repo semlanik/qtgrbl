@@ -1,7 +1,7 @@
 /*
  * MIT License
  *
- * Copyright (c) 2021 Alexey Edelev <semlanik@gmail.com>
+ * Copyright (c) 2020 Alexey Edelev <semlanik@gmail.com>
  *
  * This file is part of QtGrbl project https://github.com/semlanik/qtgrbl
  *
@@ -100,11 +100,10 @@ Node {
             //Assume cube size 50
             scale: Qt.vector3d(6, 0.5, 4)//TODO: might be aligned with parameters registred in Grbl working plane sizes
             source: "#Cube"
-            materials: DefaultMaterial  {
-                diffuseColor: "grey"
-            }
+            materials: [
+                PlainMaterial{}
+            ]
         }
-
 
         Repeater3D {
             model: coneModel
@@ -128,8 +127,8 @@ Node {
                     source: "#Cone"
                     pickable: true
                     scale: Qt.vector3d(0.5, 1, 0.5)
-                    materials: DefaultMaterial{
-                        diffuseColor: model.color
+                    materials: PlainMaterial {
+                        baseColor: model.color
                     }
                 }
             }
