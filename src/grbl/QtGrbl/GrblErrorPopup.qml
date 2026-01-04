@@ -27,62 +27,20 @@ import QtQuick.Controls
 
 import QtGrbl
 
-Popup {
+GrblPopup {
     id: root
-    anchors.centerIn: parent
-    contentWidth: 300
-    contentHeight: 200
-    modal: true
-    focus: true
-    onClosed: root.clear()
-    contentItem: Item {
-        Text {
-            id: errorText
-            anchors {
-                left: parent.left
-                right: parent.right
-            }
-            height: implicitHeight
-            wrapMode: Text.WordWrap
-            font.bold: true
-        }
-        Text {
-            id: errorDetails
-            anchors {
-                verticalCenter: parent.verticalCenter
-                left: parent.left
-                right: parent.right
-            }
-            height: implicitHeight
-            wrapMode: Text.WordWrap
-            horizontalAlignment: Text.AlignHCenter
-        }
-
-        Button {
-            anchors{
-                bottom: parent.bottom
-                horizontalCenter: parent.horizontalCenter
-            }
-            text: qsTr("Clear and reset")
-            onClicked: root.close()
-        }
-    }
+    buttonText: qsTr("Clear error")
+    onClicked: GrblSerial.clearError()
     Connections {
         target: GrblSerial
         function onErrorCodeChanged() {
             if (GrblSerial.errorCode !== 0) {
-                errorText.text = "Error(" + GrblSerial.errorCode + "): " + GrblErrorCodeMapper.getString(GrblSerial.errorCode)
-                errorDetails.text = GrblErrorCodeMapper.getDetails(GrblSerial.errorCode)
+                root.headerText = "Error(" + GrblSerial.errorCode + "): " + GrblErrorCodeMapper.getString(GrblSerial.errorCode)
+                root.detailsText = GrblErrorCodeMapper.getDetails(GrblSerial.errorCode)
                 root.open()
             } else {
                 root.close()
             }
         }
-    }
-
-    function clear() {
-        errorDetails.text = ""
-        errorText.text = ""
-        GrblSerial.clearError()
     }
 }
