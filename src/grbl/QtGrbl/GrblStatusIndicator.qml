@@ -22,13 +22,12 @@
  * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
  * DEALINGS IN THE SOFTWARE.
  */
-
 import QtQuick
 
 Item {
     id: root
-    width: indicator.width + 6
-    height: indicator.height + 6
+    width: indicator.width + 10
+    height: indicator.height + 10
     Rectangle {
         id: indicator
         anchors.centerIn: parent
@@ -41,8 +40,12 @@ Item {
                     return "red"
                 case GrblSerial.Busy:
                     return "yellow"
-                default:
+                case GrblSerial.Alarm:
+                    return "orange"
+                case GrblSerial.Idle:
                     return "green"
+                default:
+                    return "gray"
             }
         }
     }
