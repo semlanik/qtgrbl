@@ -25,8 +25,7 @@ qt_add_qml_module(QtGrbl
         Settings/SettingBoolView.qml
         Settings/SettingMaskView.qml
     SOURCES
-        JogControl/grbljogcontroller.h
-        JogControl/grbljogcontroller.cpp
+        JogControl/grbljogcontroller.cpp JogControl/grbljogcontroller.h
         grblserial.cpp grblserial.h
         grblgcodestate.cpp grblgcodestate.h
         grblconsolerecord.cpp grblconsolerecord.h
@@ -37,7 +36,14 @@ qt_add_qml_module(QtGrbl
         grblerrorcodemapper.h grblerrorcodemapper.cpp
         grblalarmcodemapper.h grblalarmcodemapper.cpp
         digitalnumberdisplay.h digitalnumberdisplay.cpp
+        ProbeControl/grblprobecontroller.cpp ProbeControl/grblprobecontroller.h
+        QML_FILES ProbeControl/ProbeDialog.qml
 )
 
 target_link_libraries(QtGrbl PRIVATE QtGrblCommon Qt::SerialPort)
-target_include_directories(QtGrblCommon INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>)
+target_include_directories(QtGrbl
+    INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/JogControl>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/ProbeControl>
+)
