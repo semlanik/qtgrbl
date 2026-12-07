@@ -31,10 +31,15 @@ controller's report units.
 
 `grblgcodestate.{h,cpp}` parses `[GC:...]` with token-to-value and
 token-to-property maps. `F`, `S`, and `T` update feed rate, spindle speed and tool
-number directly. Unknown tokens warn; recognized but unsupported tokens have an
-empty property mapping and are skipped (including probing motion and work-offset
-selection codes). Update both maps and QML properties/notify signals together
-when extending modal-state support.
+number directly. Unknown tokens warn. A report without the closing `]` is
+rejected. GRBL omits program flow (M0/M1/M2/M30) unless one is in effect and may
+report both M7 and M8, so each report resets `programMode` to `ProgramRunning`
+and builds `coolantState` (including `CoolantMistAndFlood`) from its tokens.
+G38.2–G38.5 are motion modes; G54–G59 set `coordinateSystem`. `$G` carries no
+tool length offset, so the model has none. The `*String` properties give the
+code and a short name, or `-` while invalid, and also notify on `isValidChanged`.
+Update both maps and QML properties/notify signals together when extending
+modal-state support.
 
 ## Settings
 

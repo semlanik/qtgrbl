@@ -42,17 +42,17 @@ static std::unordered_map<QByteArray, QVariant> valueMap = {
     ,make_pair("G1", GrblGCodeState::LinearInterpolation)
     ,make_pair("G2", GrblGCodeState::CircularInterpolationCW)
     ,make_pair("G3", GrblGCodeState::CircularInterpolationCCW)
-    ,make_pair("G38.2", -1) // Not supported yet
-    ,make_pair("G38.3", -1) // Not supported yet
-    ,make_pair("G38.4", -1) // Not supported yet
-    ,make_pair("G38.5", -1) // Not supported yet
+    ,make_pair("G38.2", GrblGCodeState::ProbeToward)
+    ,make_pair("G38.3", GrblGCodeState::ProbeTowardNoError)
+    ,make_pair("G38.4", GrblGCodeState::ProbeAway)
+    ,make_pair("G38.5", GrblGCodeState::ProbeAwayNoError)
     ,make_pair("G80", GrblGCodeState::CancelCannedCycle)
-    ,make_pair("G54", -1) // Not supported yet
-    ,make_pair("G55", -1) // Not supported yet
-    ,make_pair("G56", -1) // Not supported yet
-    ,make_pair("G57", -1) // Not supported yet
-    ,make_pair("G58", -1) // Not supported yet
-    ,make_pair("G59", -1) // Not supported yet
+    ,make_pair("G54", 54)
+    ,make_pair("G55", 55)
+    ,make_pair("G56", 56)
+    ,make_pair("G57", 57)
+    ,make_pair("G58", 58)
+    ,make_pair("G59", 59)
     ,make_pair("G17", GrblGCodeState::XYPlane)
     ,make_pair("G18", GrblGCodeState::ZXPlane)
     ,make_pair("G19", GrblGCodeState::YZPlane)
@@ -80,17 +80,17 @@ static std::unordered_map<QByteArray, QByteArray> propertyMap = {
     ,{"G1", "motionMode"}
     ,{"G2", "motionMode"}
     ,{"G3", "motionMode"}
-    ,{"G38.2", ""} // Not supported yet
-    ,{"G38.3", ""} // Not supported yet
-    ,{"G38.4", ""} // Not supported yet
-    ,{"G38.5", ""} // Not supported yet
+    ,{"G38.2", "motionMode"}
+    ,{"G38.3", "motionMode"}
+    ,{"G38.4", "motionMode"}
+    ,{"G38.5", "motionMode"}
     ,{"G80", "motionMode"}
-    ,{"G54", ""} // Not supported yet
-    ,{"G55", ""} // Not supported yet
-    ,{"G56", ""} // Not supported yet
-    ,{"G57", ""} // Not supported yet
-    ,{"G58", ""} // Not supported yet
-    ,{"G59", ""} // Not supported yet
+    ,{"G54", "coordinateSystem"}
+    ,{"G55", "coordinateSystem"}
+    ,{"G56", "coordinateSystem"}
+    ,{"G57", "coordinateSystem"}
+    ,{"G58", "coordinateSystem"}
+    ,{"G59", "coordinateSystem"}
     ,{"G17", "planeSelect"}
     ,{"G18", "planeSelect"}
     ,{"G19", "planeSelect"}
@@ -125,12 +125,24 @@ GrblGCodeState::GrblGCodeState(const QByteArray &stateData, QObject *parent) : G
   , m_toolNumber(0)
   , m_unitsMode(Millimeters)
   , m_cutterRadiusCompensation(true)
-  , m_toolLengthOffset(CompensationCancel)
-  , m_programMode(CompulsoryStop)
+  , m_coordinateSystem(54)
+  , m_programMode(ProgramRunning)
   , m_spindleState(SpindleStop)
   , m_spindleSpeed(0)
   , m_coolantState(CoolantOff)
 {
+    // The display strings read "-" until the state is valid, so they change
+    // with isValid as well as with their value.
+    connect(this, &GrblAbstractDataModel::isValidChanged, this, [this] {
+        emit motionModeChanged();
+        emit planeSelectChanged();
+        emit distanceModeChanged();
+        emit feedRateModeChanged();
+        emit unitsModeChanged();
+        emit programModeChanged();
+        emit spindleStateChanged();
+        emit coolantStateChanged();
+    });
     parseRawData(stateData);
 }
 
@@ -144,15 +156,25 @@ bool GrblGCodeState::parseData()
         return false;
     }
 
-    m_raw = stateData;
     stateData = stateData.trimmed();
-    int dataLen = stateData.size() - GCodeStatePrefix.size() - GCodeStatePostfix.size(); //
+    // A complete report ends with ']': a line cut short by a noisy link would
+    // otherwise lose the last character of its last value.
+    if (!stateData.endsWith(GCodeStatePostfix)) {
+        qWarning() << "Incomplete G-code state report" << stateData;
+        return false;
+    }
+    int dataLen = stateData.size() - GCodeStatePrefix.size() - GCodeStatePostfix.size();
     if (dataLen <= 0) {
         return false;
     }
 
     stateData = stateData.mid(GCodeStatePrefix.size(), dataLen);
     auto params = stateData.split(' ');
+    // Tokens GRBL leaves out when not in effect: program flow (M0/M1/M2/M30)
+    // and the coolant pair (M7 and M8 can both be on; M9 when neither is).
+    ProgramMode programMode = ProgramRunning;
+    bool mist = false;
+    bool flood = false;
     for (auto param : params) {
         if (param.isEmpty()) {
             continue;
@@ -209,9 +231,24 @@ bool GrblGCodeState::parseData()
         }
 
         qDebug() << "Parameter: " << param << " is mapped to " << propertyName->second << found->second;
-        setProperty(propertyName->second.data(), found->second);
+        if (propertyName->second == "programMode") {
+            programMode = found->second.value<ProgramMode>();
+        } else if (propertyName->second == "coolantState") {
+            const auto coolant = found->second.value<CoolantState>();
+            mist = mist || coolant == CoolantMist;
+            flood = flood || coolant == CoolantFlood;
+        } else if (propertyName->second == "coordinateSystem") {
+            setCoordinateSystem(found->second.toInt());
+        } else {
+            setProperty(propertyName->second.data(), found->second);
+        }
     }
 
+    setProgramMode(programMode);
+    setCoolantState(mist && flood ? CoolantMistAndFlood
+                    : mist        ? CoolantMist
+                    : flood       ? CoolantFlood
+                                  : CoolantOff);
     return true;
 }
 
@@ -287,13 +324,13 @@ void GrblGCodeState::setUnitsMode(QtGrbl::GrblGCodeState::UnitsMode unitsMode)
     emit unitsModeChanged();
 }
 
-void GrblGCodeState::setToolLengthOffset(QtGrbl::GrblGCodeState::ToolLengthOffset toolLengthOffset)
+void GrblGCodeState::setCoordinateSystem(int coordinateSystem)
 {
-    if (m_toolLengthOffset == toolLengthOffset)
+    if (m_coordinateSystem == coordinateSystem)
         return;
 
-    m_toolLengthOffset = toolLengthOffset;
-    emit toolLengthOffsetChanged();
+    m_coordinateSystem = coordinateSystem;
+    emit coordinateSystemChanged();
 }
 
 void GrblGCodeState::setProgramMode(QtGrbl::GrblGCodeState::ProgramMode programMode)
@@ -341,49 +378,97 @@ void GrblGCodeState::setArcIJKDistanceMode(bool arcIJKDistanceMode)
     emit arcIJKDistanceModeChanged();
 }
 
+namespace {
+QString display(bool valid, const char *text)
+{
+    return valid ? QString::fromLatin1(text) : QStringLiteral("-");
+}
+}
+
 QString GrblGCodeState::motionModeString() const
 {
-    return enumToString(m_motionMode, isValid());
+    switch (m_motionMode) {
+    case RapidPositioning: return display(isValid(), "G0 rapid");
+    case LinearInterpolation: return display(isValid(), "G1 linear");
+    case CircularInterpolationCW: return display(isValid(), "G2 arc CW");
+    case CircularInterpolationCCW: return display(isValid(), "G3 arc CCW");
+    case CancelCannedCycle: return display(isValid(), "G80 no motion");
+    case ProbeToward: return display(isValid(), "G38.2 probe");
+    case ProbeTowardNoError: return display(isValid(), "G38.3 probe");
+    case ProbeAway: return display(isValid(), "G38.4 probe away");
+    case ProbeAwayNoError: return display(isValid(), "G38.5 probe away");
+    }
+    return display(isValid(), "?");
 }
 
 QString GrblGCodeState::planeSelectString() const
 {
-    return enumToString(m_planeSelect, isValid());
+    switch (m_planeSelect) {
+    case XYPlane: return display(isValid(), "G17 XY");
+    case ZXPlane: return display(isValid(), "G18 ZX");
+    case YZPlane: return display(isValid(), "G19 YZ");
+    }
+    return display(isValid(), "?");
 }
 
 QString GrblGCodeState::distanceModeString() const
 {
-    return enumToString(m_distanceMode, isValid());
+    switch (m_distanceMode) {
+    case AbsoluteProgramming: return display(isValid(), "G90 absolute");
+    case IncrementalProgramming: return display(isValid(), "G91 incremental");
+    }
+    return display(isValid(), "?");
 }
 
 QString GrblGCodeState::feedRateModeString() const
 {
-    return enumToString(m_feedRateMode, isValid());
+    switch (m_feedRateMode) {
+    case InverseTime: return display(isValid(), "G93 inverse time");
+    case PerMinute: return display(isValid(), "G94 per minute");
+    }
+    return display(isValid(), "?");
 }
 
 QString GrblGCodeState::unitsModeString() const
 {
-    return enumToString(m_unitsMode, isValid());
-}
-
-QString GrblGCodeState::toolLengthOffsetString() const
-{
-    return enumToString(m_toolLengthOffset, isValid());
+    switch (m_unitsMode) {
+    case Inches: return display(isValid(), "G20 inch");
+    case Millimeters: return display(isValid(), "G21 mm");
+    }
+    return display(isValid(), "?");
 }
 
 QString GrblGCodeState::programModeString() const
 {
-    return enumToString(m_programMode, isValid());
+    switch (m_programMode) {
+    case ProgramRunning: return display(isValid(), "running");
+    case CompulsoryStop: return display(isValid(), "M0 paused");
+    case OptionalStop: return display(isValid(), "M1 optional stop");
+    case EndOfProgram: return display(isValid(), "M2 end");
+    case EndOfProgramWithReturn: return display(isValid(), "M30 end");
+    }
+    return display(isValid(), "?");
 }
 
 QString GrblGCodeState::spindleStateString() const
 {
-    return enumToString(m_spindleState, isValid());
+    switch (m_spindleState) {
+    case SpindleOnCW: return display(isValid(), "M3 CW");
+    case SpindleOnCCW: return display(isValid(), "M4 CCW");
+    case SpindleStop: return display(isValid(), "M5 off");
+    }
+    return display(isValid(), "?");
 }
 
 QString GrblGCodeState::coolantStateString() const
 {
-    return enumToString(m_coolantState, isValid());
+    switch (m_coolantState) {
+    case CoolantMist: return display(isValid(), "M7 mist");
+    case CoolantFlood: return display(isValid(), "M8 flood");
+    case CoolantMistAndFlood: return display(isValid(), "M7 M8 mist, flood");
+    case CoolantOff: return display(isValid(), "M9 off");
+    }
+    return display(isValid(), "?");
 }
 
 }

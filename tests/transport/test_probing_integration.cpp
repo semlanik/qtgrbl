@@ -120,6 +120,7 @@ private slots:
     void preflightRejectsBeforeMotion();
     void ownershipAndRealtime();
     void parserBoundsAndInitialValues();
+    void gcodeStateReport();
     void jogUsesMetricUnits();
     void jogCancelIsRealtime();
     void modalStateRefreshAfterCommand();
@@ -265,6 +266,57 @@ void TestProbingIntegration::parserBoundsAndInitialValues()
     GrblGCodeState gcode;
     QCOMPARE(gcode.feedRate(),0.0); QCOMPARE(gcode.spindleSpeed(),0.0); QCOMPARE(gcode.toolNumber(),0);
     QCOMPARE(gcode.feedRateMode(),GrblGCodeState::PerMinute); QCOMPARE(gcode.spindleState(),GrblGCodeState::SpindleStop);
+}
+void TestProbingIntegration::gcodeStateReport()
+{
+    GrblGCodeState gcode;
+    QSignalSpy planeText(&gcode, &GrblGCodeState::planeSelectChanged);
+    QSignalSpy coolantText(&gcode, &GrblGCodeState::coolantStateChanged);
+    QCOMPARE(gcode.planeSelectString(), QString("-"));
+
+    // A first report equal to the defaults still refreshes every display string.
+    gcode.parseRawData("[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F0 S0]\r\n");
+    QVERIFY(gcode.isValid());
+    QVERIFY(planeText.count() > 0);
+    QVERIFY(coolantText.count() > 0);
+    QCOMPARE(gcode.planeSelectString(), QString("G17 XY"));
+    QCOMPARE(gcode.unitsModeString(), QString("G21 mm"));
+    QCOMPARE(gcode.programMode(), GrblGCodeState::ProgramRunning);
+    QCOMPARE(gcode.coordinateSystem(), 54);
+
+    // G93 sets the feed mode and leaves the feed rate to F.
+    gcode.parseRawData("[GC:G1 G55 G17 G21 G90 G93 M3 M8 T2 F250 S1200]\r\n");
+    QCOMPARE(gcode.feedRateMode(), GrblGCodeState::InverseTime);
+    QCOMPARE(gcode.feedRate(), 250.0);
+    QCOMPARE(gcode.spindleSpeed(), 1200.0);
+    QCOMPARE(gcode.coordinateSystem(), 55);
+    QCOMPARE(gcode.coolantState(), GrblGCodeState::CoolantFlood);
+
+    // Mist and flood together; program flow only while reported.
+    gcode.parseRawData("[GC:G1 G54 G17 G21 G90 G94 M2 M3 M7 M8 T2 F250 S1200]\r\n");
+    QCOMPARE(gcode.coolantState(), GrblGCodeState::CoolantMistAndFlood);
+    QCOMPARE(gcode.programMode(), GrblGCodeState::EndOfProgram);
+    gcode.parseRawData("[GC:G1 G54 G17 G21 G90 G94 M3 M9 T2 F250 S1200]\r\n");
+    QCOMPARE(gcode.programMode(), GrblGCodeState::ProgramRunning);
+    QCOMPARE(gcode.coolantState(), GrblGCodeState::CoolantOff);
+
+    // Probing is a motion mode.
+    gcode.parseRawData("[GC:G38.2 G54 G17 G21 G91 G94 M5 M9 T0 F50 S0]\r\n");
+    QCOMPARE(gcode.motionMode(), GrblGCodeState::ProbeToward);
+    QCOMPARE(gcode.motionModeString(), QString("G38.2 probe"));
+
+    // A report cut short is rejected rather than read with a damaged last value.
+    gcode.parseRawData("[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F0 S1200\r\n");
+    QVERIFY(!gcode.isValid());
+    QCOMPARE(gcode.spindleSpeed(), 0.0);
+    QCOMPARE(gcode.planeSelectString(), QString("-"));
+
+    // Clearing also turns the display strings back to "-".
+    gcode.parseRawData("[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F0 S0]\r\n");
+    planeText.clear();
+    gcode.clear();
+    QVERIFY(planeText.count() > 0);
+    QCOMPARE(gcode.planeSelectString(), QString("-"));
 }
 void TestProbingIntegration::jogLeft()
 {

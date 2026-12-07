@@ -182,7 +182,7 @@ Item {
         Repeater {
             model: [
                 { label: qsTr("STATUS"), value: GrblEngine.grblStatus.isValid ? GrblEngine.grblStatus.grblStateString.toUpperCase() : "—" },
-                { label: qsTr("UNITS"), value: GrblEngine.gcodeState.unitsModeString || "—" },
+                { label: qsTr("UNITS"), value: !GrblEngine.gcodeState.isValid ? "—" : GrblEngine.gcodeState.unitsMode === GrblGCodeState.Inches ? "INCH" : "MM" },
                 { label: qsTr("SHEET"), value: "1 / 1" }
             ]
             delegate: Item {

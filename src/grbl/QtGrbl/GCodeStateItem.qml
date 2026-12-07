@@ -45,6 +45,8 @@ Item {
     Text {
         anchors.verticalCenter: parent.verticalCenter
         x: 7 * Theme.grid
+        width: root.width - x
+        elide: Text.ElideRight
         text: root.value
         color: Theme.ink
         font { family: Theme.monoFamily; pointSize: Theme.fontSize - 1 }

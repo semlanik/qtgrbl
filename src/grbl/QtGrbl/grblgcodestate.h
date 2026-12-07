@@ -44,21 +44,22 @@ class GrblGCodeState : public GrblAbstractDataModel
     Q_PROPERTY(QtGrbl::GrblGCodeState::MotionMode motionMode READ motionMode WRITE setMotionMode NOTIFY motionModeChanged);
     Q_PROPERTY(QtGrbl::GrblGCodeState::PlaneSelect planeSelect READ planeSelect WRITE setPlaneSelect NOTIFY planeSelectChanged)
     Q_PROPERTY(QtGrbl::GrblGCodeState::DistanceMode distanceMode READ distanceMode WRITE setDistanceMode NOTIFY distanceModeChanged)
-    Q_PROPERTY(QtGrbl::GrblGCodeState::FeedRateMode feedRateMode READ feedRateMode WRITE setFeedRate NOTIFY feedRateModeChanged)
+    Q_PROPERTY(QtGrbl::GrblGCodeState::FeedRateMode feedRateMode READ feedRateMode WRITE setFeedRateMode NOTIFY feedRateModeChanged)
     Q_PROPERTY(QtGrbl::GrblGCodeState::UnitsMode unitsMode READ unitsMode WRITE setUnitsMode NOTIFY unitsModeChanged)
-    Q_PROPERTY(QtGrbl::GrblGCodeState::ToolLengthOffset toolLengthOffset READ toolLengthOffset WRITE setToolLengthOffset NOTIFY toolLengthOffsetChanged)
+    Q_PROPERTY(int coordinateSystem READ coordinateSystem NOTIFY coordinateSystemChanged)
     Q_PROPERTY(QtGrbl::GrblGCodeState::ProgramMode programMode READ programMode WRITE setProgramMode NOTIFY programModeChanged)
     Q_PROPERTY(QtGrbl::GrblGCodeState::SpindleState spindleState READ spindleState WRITE setSpindleState NOTIFY spindleStateChanged)
     Q_PROPERTY(QtGrbl::GrblGCodeState::CoolantState coolantState READ coolantState WRITE setCoolantState NOTIFY coolantStateChanged)
     Q_PROPERTY(bool cutterRadiusCompensation READ cutterRadiusCompensation WRITE setCutterRadiusCompensation NOTIFY cutterRadiusCompensationChanged)
     Q_PROPERTY(bool arcIJKDistanceMode READ arcIJKDistanceMode WRITE setArcIJKDistanceMode NOTIFY arcIJKDistanceModeChanged)
 
+    // Display text: the G/M code and a short name, or "-" while the state is
+    // not read. Each also changes with isValid (see the constructor).
     Q_PROPERTY(QString motionModeString READ motionModeString NOTIFY motionModeChanged)
     Q_PROPERTY(QString planeSelectString READ planeSelectString NOTIFY planeSelectChanged)
     Q_PROPERTY(QString distanceModeString READ distanceModeString NOTIFY distanceModeChanged)
     Q_PROPERTY(QString feedRateModeString READ feedRateModeString NOTIFY feedRateModeChanged)
     Q_PROPERTY(QString unitsModeString READ unitsModeString NOTIFY unitsModeChanged)
-    Q_PROPERTY(QString toolLengthOffsetString READ toolLengthOffsetString NOTIFY toolLengthOffsetChanged)
     Q_PROPERTY(QString programModeString READ programModeString NOTIFY programModeChanged)
     Q_PROPERTY(QString spindleStateString READ spindleStateString NOTIFY spindleStateChanged)
     Q_PROPERTY(QString coolantStateString READ coolantStateString NOTIFY coolantStateChanged)
@@ -69,7 +70,11 @@ public:
         LinearInterpolation,
         CircularInterpolationCW,
         CircularInterpolationCCW,
-        CancelCannedCycle
+        CancelCannedCycle,
+        ProbeToward,          // G38.2
+        ProbeTowardNoError,   // G38.3
+        ProbeAway,            // G38.4
+        ProbeAwayNoError      // G38.5
     };
     Q_ENUM(MotionMode)
 
@@ -98,13 +103,10 @@ public:
     };
     Q_ENUM(UnitsMode)
 
-    enum ToolLengthOffset {
-        CompensationNegative,
-        CompensationCancel
-    };
-    Q_ENUM(ToolLengthOffset)
-
+    // GRBL reports M0/M1/M2/M30 only while one is in effect; otherwise the
+    // program is running normally.
     enum ProgramMode {
+        ProgramRunning,
         CompulsoryStop,
         OptionalStop,
         EndOfProgram,
@@ -122,7 +124,8 @@ public:
     enum CoolantState {
         CoolantMist,
         CoolantFlood,
-        CoolantOff
+        CoolantOff,
+        CoolantMistAndFlood   // "M7 M8"
     };
     Q_ENUM(CoolantState)
 
@@ -169,9 +172,10 @@ public:
         return m_unitsMode;
     }
 
-    QtGrbl::GrblGCodeState::ToolLengthOffset toolLengthOffset() const
+    // Active work coordinate system: 54..59 for G54..G59.
+    int coordinateSystem() const
     {
-        return m_toolLengthOffset;
+        return m_coordinateSystem;
     }
 
     QtGrbl::GrblGCodeState::ProgramMode programMode() const
@@ -204,7 +208,6 @@ public:
     QString distanceModeString() const;
     QString feedRateModeString() const;
     QString unitsModeString() const;
-    QString toolLengthOffsetString() const;
     QString programModeString() const;
     QString spindleStateString() const;
     QString coolantStateString() const;
@@ -217,7 +220,7 @@ public:
     void setDistanceMode(QtGrbl::GrblGCodeState::DistanceMode distanceMode);
     void setFeedRateMode(QtGrbl::GrblGCodeState::FeedRateMode feedRateMode);
     void setUnitsMode(QtGrbl::GrblGCodeState::UnitsMode unitsMode);
-    void setToolLengthOffset(QtGrbl::GrblGCodeState::ToolLengthOffset toolLengthOffset);
+    void setCoordinateSystem(int coordinateSystem);
     void setProgramMode(QtGrbl::GrblGCodeState::ProgramMode programMode);
     void setSpindleState(QtGrbl::GrblGCodeState::SpindleState spindleState);
     void setCoolantState(QtGrbl::GrblGCodeState::CoolantState coolantState);
@@ -233,7 +236,7 @@ signals:
     void distanceModeChanged();
     void feedRateModeChanged();
     void unitsModeChanged();
-    void toolLengthOffsetChanged();
+    void coordinateSystemChanged();
     void programModeChanged();
     void spindleStateChanged();
     void coolantStateChanged();
@@ -255,7 +258,7 @@ private:
     ProgramMode m_programMode;
     SpindleState m_spindleState;
     CoolantState m_coolantState;
-    ToolLengthOffset m_toolLengthOffset;
+    int m_coordinateSystem;
     bool m_cutterRadiusCompensation;
     bool m_arcIJKDistanceMode;
 };

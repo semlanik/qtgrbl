@@ -38,7 +38,6 @@ BlueprintPanel {
         GCodeStateItem { label: qsTr("DISTANCE"); value: GrblEngine.gcodeState.distanceModeString }
         GCodeStateItem { label: qsTr("FEED MODE"); value: GrblEngine.gcodeState.feedRateModeString }
         GCodeStateItem { label: qsTr("UNITS"); value: GrblEngine.gcodeState.unitsModeString }
-        GCodeStateItem { label: qsTr("TOOL OFFSET"); value: GrblEngine.gcodeState.toolLengthOffsetString }
         GCodeStateItem { label: qsTr("PROGRAM"); value: GrblEngine.gcodeState.programModeString }
         GCodeStateItem { label: qsTr("SPINDLE"); value: GrblEngine.gcodeState.spindleStateString }
         GCodeStateItem { label: qsTr("COOLANT"); value: GrblEngine.gcodeState.coolantStateString }
