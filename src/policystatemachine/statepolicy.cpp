@@ -29,19 +29,27 @@
 void StatePolicyCollection::enterState(const QString &state)
 {
     m_stateList.append(state);
-    for (const auto &policy : m_policies) {
-        qDebug() << "StatePolicyCollection::execPolicy(" << state;
-        execPolicy(policy);
-    }
+    scheduleEvaluation();
 }
 
 void StatePolicyCollection::exitState(const QString &state)
 {
     qDebug() << "StatePolicyCollection::exitState(" << state;
     m_stateList.removeAll(state);
-    for (const auto &policy : m_policies) {
-        execPolicy(policy);
-    }
+    scheduleEvaluation();
+}
+
+void StatePolicyCollection::scheduleEvaluation()
+{
+    if (m_evaluationPending) return;
+    m_evaluationPending = true;
+    // Apply the final active configuration, not the gap between leaf states.
+    // Disabling a control in that gap would cancel a held mouse/button grab.
+    QMetaObject::invokeMethod(this, [this] {
+        m_evaluationPending = false;
+        const auto policies = m_policies;
+        for (const auto &policy : policies) execPolicy(policy);
+    }, Qt::QueuedConnection);
 }
 
 void StatePolicyCollection::execPolicy(StatePolicyAttached *policy)
@@ -101,7 +109,14 @@ void StatePolicyAttached::setForbidden(QString forbidden)
 
 void StatePolicyCollection::add(StatePolicyAttached *policy)
 {
+    if (!policy) return;
+    m_policies.removeIf([](const auto &entry) { return entry.isNull(); });
+    if (m_policies.contains(policy)) return;
     m_policies.append(policy);
+    // The policy is the sender: destruction disconnects these callbacks before
+    // their captured pointer can be used again. The collection owns the context.
+    connect(policy, &StatePolicyAttached::allowedChanged, this, [this, policy] { execPolicy(policy); });
+    connect(policy, &StatePolicyAttached::forbiddenChanged, this, [this, policy] { execPolicy(policy); });
     execPolicy(policy);
 }
 

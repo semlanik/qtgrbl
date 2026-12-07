@@ -32,7 +32,7 @@ import PolicyStateMachine
 
 Column {
     id: root
-    StatePolicy.allowed: "idle"
+    StatePolicy.allowed: "idle|jog"
     spacing: 10
     Row {
         height: childrenRect.height

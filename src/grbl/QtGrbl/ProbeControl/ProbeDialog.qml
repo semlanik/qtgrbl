@@ -25,12 +25,125 @@
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Dialogs
+import QtGrbl
 
 Popup {
-    contentItem: Item {
-        Slider {
-            height: childrenRect.height
-
+    id: root
+    property var probe: GrblEngine.probe
+    closePolicy: GrblEngine.busy ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    component NumberField: TextField {
+        selectByMouse: true
+        Layout.preferredWidth: 105
+        validator: DoubleValidator { locale: "en_US"; notation: DoubleValidator.StandardNotation }
+    }
+    FileDialog {
+        id: saveMap
+        title: qsTr("Save probe grid")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("Height maps (*.json)")]
+        defaultSuffix: "json"
+        onAccepted: root.probe.save(selectedFile)
+    }
+    FileDialog {
+        id: loadMap
+        title: qsTr("Load probe grid")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Height maps (*.json)")]
+        onAccepted: root.probe.load(selectedFile)
+    }
+    contentItem: ColumnLayout {
+        spacing: 10
+        Label { text: qsTr("Probe surface and compensate G-code"); font.bold: true }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("All values are in mm. Choose a clearance above the whole surface and a depth below contact. G-code Z=0 follows the measured surface. Keep the same work offset and tool when reusing a map.")
+        }
+        ScrollView {
+            id: panelsScroll
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            contentWidth: availableWidth
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            GridLayout {
+                id: panels
+                width: panelsScroll.availableWidth
+                columns: width >= 780 ? 2 : 1
+                GridLayout {
+                    Layout.row: panels.columns === 1 ? 1 : 0
+                    Layout.column: 0
+                    Layout.alignment: Qt.AlignTop
+                    columns: 3
+                    enabled: !GrblEngine.busy
+                    Label { text: qsTr("Work origin X / Y") }
+                    NumberField { id: originX; text: String(root.probe.dimentions.x) }
+                    NumberField { id: originY; text: String(root.probe.dimentions.y) }
+                    Label { text: qsTr("Width / height") }
+                    NumberField { id: mapWidth; text: String(root.probe.dimentions.width) }
+                    NumberField { id: mapHeight; text: String(root.probe.dimentions.height) }
+                    Label { text: qsTr("Columns / rows") }
+                    TextField { id: columns; text: String(root.probe.gridSize.columns); Layout.preferredWidth: 105; validator: IntValidator { bottom: 2; top: 1000 } }
+                    TextField { id: rows; text: String(root.probe.gridSize.rows); Layout.preferredWidth: 105; validator: IntValidator { bottom: 2; top: 1000 } }
+                    Label { text: qsTr("Clearance Z / depth Z") }
+                    NumberField { id: clearance; text: String(root.probe.safeZ) }
+                    NumberField { id: depth; text: String(root.probe.probeDepth) }
+                    Label { text: qsTr("Probe feed (mm/min)") }
+                    NumberField { id: feed; text: String(root.probe.feedRate) }
+                    Item { }
+                    Label { text: qsTr("Maximum segment (mm)") }
+                    NumberField {
+                        text: String(root.probe.maximumSegmentLength)
+                        onEditingFinished: root.probe.maximumSegmentLength = Number(text)
+                    }
+                    Item { }
+                    CheckBox {
+                        Layout.columnSpan: 3
+                        text: qsTr("Apply surface compensation to G-code files")
+                        enabled: root.probe.hasMap && !GrblEngine.busy
+                        checked: root.probe.enabled
+                        onToggled: root.probe.enabled = checked
+                    }
+                    Label {
+                        Layout.columnSpan: 3
+                        text: root.probe.hasMap ? qsTr("Complete grid available") : qsTr("No completed grid")
+                    }
+                }
+                ProbeView {
+                    objectName: "probeView"
+                    Layout.row: 0
+                    Layout.column: panels.columns - 1
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 300
+                    Layout.preferredHeight: 360
+                    controller: root.probe
+                }
+            }
+        }
+        ProgressBar { Layout.fillWidth: true; from: 0; to: 1; value: root.probe.progress }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: "#c0392b"
+            text: GrblEngine.error.length ? GrblEngine.error : root.probe.error
+        }
+        RowLayout {
+            Button {
+                text: qsTr("Probe grid")
+                enabled: GrblSerial.isConnected && !GrblEngine.busy
+                onClicked: {
+                    if (root.probe.configure(Number(originX.text), Number(originY.text), Number(mapWidth.text), Number(mapHeight.text),
+                                             Number(columns.text), Number(rows.text), Number(clearance.text), Number(depth.text), Number(feed.text)))
+                        GrblEngine.startProbing()
+                }
+            }
+            Button { text: qsTr("Cancel"); enabled: GrblEngine.busy; onClicked: GrblEngine.cancelOperation() }
+            Button { text: qsTr("Save grid…"); enabled: root.probe.hasMap && !GrblEngine.busy; onClicked: saveMap.open() }
+            Button { text: qsTr("Load grid…"); enabled: !GrblEngine.busy; onClicked: loadMap.open() }
+            Item { Layout.fillWidth: true }
+            Button { text: qsTr("Close"); enabled: !GrblEngine.busy; onClicked: root.close() }
         }
     }
 }

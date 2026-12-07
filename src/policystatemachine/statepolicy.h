@@ -26,6 +26,7 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QList>
+#include <QPointer>
 
 class StatePolicyAttached : public QObject
 {
@@ -80,9 +81,11 @@ private:
     Q_DISABLE_COPY_MOVE(StatePolicyCollection)
 
     void execPolicy(StatePolicyAttached *policy);
+    void scheduleEvaluation();
 
     QList<QPointer<StatePolicyAttached>> m_policies;
     QList<QString> m_stateList;
+    bool m_evaluationPending = false;
 };
 
 struct QmlStatePolicyCollection

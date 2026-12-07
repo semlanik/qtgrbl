@@ -1,0 +1,53 @@
+# Build and checks
+
+Use CMake 3.21+, C++17 and Qt 6.10+ with Core, Quick, LinguistTools,
+SerialPort, Scxml, Quick3D, Qml and Test. Runtime QML plugins include
+QtQml.StateMachine and Quick Controls/Dialogs/Layouts. Firmware is not built.
+
+```sh
+cmake -S . -B /tmp/qtgrbl-build -DCMAKE_BUILD_TYPE=Debug
+cmake --build /tmp/qtgrbl-build -j4
+ctest --test-dir /tmp/qtgrbl-build --output-on-failure
+QT_QPA_PLATFORM=offscreen timeout 5s /tmp/qtgrbl-build/src/grbl/qtgrbl
+```
+
+The UI smoke test should reach its event loop without import/object errors;
+exit 124 from timeout is expected. Do not select or connect a hardware port.
+Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/<version>/<kit>` for a non-system kit.
+Use `-DBUILD_TESTING=OFF` to build the application without QtTest dependencies.
+
+Root `include(CTest)` registers these tests:
+
+| Test | Coverage |
+| --- | --- |
+| `probecontroller` | Cubic regression fixtures; bilinear planes/edges; missing/invalid samples; rectangular serpentine scans; probe-report/ack correlation; cancellation; JSON round trips; report units and work offsets |
+| `compensation` | Absolute/relative and metric/inch motion; feed modes; linear subdivision; arc planes, R/IJK/full circles/helices; steep surfaces; locale and small-move precision; atomic preflight rejection |
+| `probeview` | Rectangular mesh/line indices; normalized heat heights; flat and large-offset precision; map/controller lifetime; QML creation; pointer grabs during diagonal/direction-changing drags inside a scrolling parent; optional GPU rendering and interaction |
+| `statemachine` | Actual lifecycle QML with fake I/O; disconnect/reconnect/cancel; all initial/live machine states; report validity; Hold polling; initialization deadlines; immediate and late-created policies; deferred queries for busy controllers; Main toolbar/console policies; jog panel continuity; zero/nonfinite/overflow display limits |
+| `probing_integration` (Linux) | Local PTY GRBL simulator driving real serial and engine code; query/ack ownership; motion barriers; contact report ordering; abort/reset/disconnect; G21 jogs and realtime jog cancel; `$G` refresh after commands and resets; automatic persistence and compensated jobs; rectangular preview buffers |
+
+Tests use temporary files and a local pseudo-terminal, never CNC hardware.
+Offscreen platform configuration is attached to tests requiring a GUI application.
+The simulator checks protocol flow but cannot establish physical travel limits,
+probe wiring, backlash, step resolution, or actual device timing.
+
+For numeric changes, also build in a separate directory with GCC/Clang flags
+`-fsanitize=address,undefined,float-divide-by-zero,float-cast-overflow
+-fno-omit-frame-pointer` and matching linker sanitizer flags, then run CTest.
+The sandbox can prevent LeakSanitizer from inspecting processes; use
+`ASAN_OPTIONS=detect_leaks=0` in that environment. Keep address,
+undefined-behavior and floating-point diagnostics enabled. Comparisons use
+explicit absolute tolerances rather than exact binary equality for computed data.
+
+To exercise the heatmap shader and controls on a working local display/GPU:
+
+```sh
+QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=rhi QSG_RHI_BACKEND=opengl \
+QTGRBL_RENDER_TEST=1 QTGRBL_RENDER_OUTPUT=/tmp/qtgrbl-probe-heatmap.png \
+/tmp/qtgrbl-build/tests/probeview/test_probeview renderView renderDialog
+```
+
+Use the platform/backend appropriate to the host. The ordinary `probeview` test
+uses an offscreen null RHI backend and skips GPU capture; it verifies geometry,
+precision, lifetime, QML construction and pointer dispatch without a GPU. It
+defaults to the bundled Fusion control style to avoid host theme dependencies.

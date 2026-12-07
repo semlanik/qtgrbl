@@ -23,154 +23,196 @@
  * DEALINGS IN THE SOFTWARE.
  */
 import QtQuick
+import QtGrbl
 import QtQml.StateMachine as DSM
 
 import PolicyStateMachine
 
 PolicyStateMachine {
     id: root
+    // Defaults serve the application; tests supply fake I/O and shorter waits.
+    property var serial: GrblSerial
+    property var engine: GrblEngine
+    property int portReadyDelay: 3000
+    property int statusDelay: 1000
+    property int settingsDelay: 1000
+    property int initializationTimeout: 10000
+    property string connectionError: ""
+    // $$ and $G postponed because GRBL could not answer them while connecting.
+    property bool queriesDeferred: false
     initialState: disconnected
     running: true
     signal toggleConnect()
+
+    function stateForMachine() {
+        if (!engine.grblStatus.isValid)
+            return unknown
+        switch (engine.grblStatus.grblState) {
+        case GrblStatus.Idle: return idle
+        case GrblStatus.Run: return runningState
+        case GrblStatus.Alarm: return alarm
+        case GrblStatus.Hold: return hold
+        case GrblStatus.Jog: return jog
+        case GrblStatus.Door: return door
+        case GrblStatus.Check: return check
+        case GrblStatus.Home: return home
+        case GrblStatus.Sleep: return sleep
+        default: return unknown
+        }
+    }
+
+    // Without a reset on port open, GRBL may be busy. Hold, Door and Sleep suspend
+    // its main loop (line commands get no reply), Home blocks it until homing
+    // ends, and Run rejects $$ with error:8. The others answer $$ and $G.
+    function acceptsQueries() {
+        switch (engine.grblStatus.grblState) {
+        case GrblStatus.Idle:
+        case GrblStatus.Alarm:
+        case GrblStatus.Jog:
+        case GrblStatus.Check:
+            return true
+        default:
+            return false
+        }
+    }
+
+    function runDeferredQueries() {
+        if (!queriesDeferred || !acceptsQueries())
+            return
+        queriesDeferred = false
+        engine.requestSettings()
+        engine.updateGCodeState()
+    }
+
     PolicyState {
         id: disconnected
         stateMachine: root
         name: "disconnected"
         onEntered: {
-            GrblSerial.updatePortList()
-            GrblEngine.resetState()
+            root.serial.updatePortList()
+            root.engine.resetState()
         }
-
         DSM.SignalTransition {
             targetState: connecting
             signal: root.toggleConnect
         }
     }
 
-    //Grbl initialization
     PolicyState {
         id: connecting
         name: "connecting"
         stateMachine: root
         initialState: openPort
+        onEntered: {
+            root.connectionError = ""
+            root.queriesDeferred = false
+        }
+        // connected subscribes again; other exits must stop polling.
+        onExited: root.engine.unsubscribeStatusUpdate()
+        // Bound the entire handshake, including an open without a result and
+        // missing/invalid settings or modal-state responses.
+        DSM.TimeoutTransition {
+            targetState: disconnecting
+            timeout: root.initializationTimeout
+            onTriggered: root.connectionError = qsTr("Timed out while initializing GRBL.")
+        }
+        DSM.SignalTransition {
+            targetState: disconnected
+            signal: root.serial.isConnectedChanged
+            guard: !root.serial.isConnected
+            onTriggered: root.connectionError = qsTr("GRBL connection is unavailable.")
+        }
         PolicyState {
             id: openPort
             name: "openPort"
             stateMachine: root
-            onEntered: {
-                GrblSerial.connectPort()
-            }
+            onEntered: root.serial.connectPort()
             DSM.SignalTransition {
                 targetState: portReady
-                signal: GrblSerial.isConnectedChanged
-                guard: GrblSerial.isConnected
-            }
-            DSM.SignalTransition {
-                targetState: disconnected
-                signal: GrblSerial.isConnectedChanged
-                guard: !GrblSerial.isConnected
+                signal: root.serial.isConnectedChanged
+                guard: root.serial.isConnected
             }
         }
-        PolicyState { //Give grbl time to initialize
+        PolicyState {
             id: portReady
             name: "portReady"
             stateMachine: root
             DSM.TimeoutTransition {
+                targetState: readStatus
+                timeout: root.portReadyDelay
+            }
+        }
+        PolicyState {
+            id: readStatus
+            name: "readStatus"
+            stateMachine: root
+            onEntered: root.engine.subscribeStatusUpdate()
+            DSM.SignalTransition {
                 targetState: readSettings
-                timeout: 3000
+                signal: root.engine.grblStatus.isValidChanged
+                guard: root.engine.grblStatus.isValid && root.acceptsQueries()
+            }
+            DSM.SignalTransition {
+                targetState: connected
+                signal: root.engine.grblStatus.isValidChanged
+                guard: root.engine.grblStatus.isValid && !root.acceptsQueries()
+                onTriggered: root.queriesDeferred = true
+            }
+            // No report, or only invalid ones: keep the previous handshake.
+            DSM.TimeoutTransition {
+                targetState: readSettings
+                timeout: root.statusDelay
             }
         }
         PolicyState {
             id: readSettings
             name: "readSettings"
             stateMachine: root
-            onEntered: {
-                GrblEngine.requestSettings();
-            }
+            onEntered: root.engine.requestSettings()
             DSM.TimeoutTransition {
                 targetState: readGCodeState
-                timeout: 1000
+                timeout: root.settingsDelay
             }
         }
         PolicyState {
             id: readGCodeState
             name: "readGCodeState"
             stateMachine: root
-            onEntered: {
-                GrblEngine.updateGCodeState();
-            }
+            onEntered: root.engine.updateGCodeState()
             DSM.SignalTransition {
                 targetState: connected
-                signal: GrblEngine.gcodeState.isValidChanged
-                guard: GrblEngine.gcodeState.isValid
+                signal: root.engine.gcodeState.isValidChanged
+                guard: root.serial.isConnected && root.engine.gcodeState.isValid
             }
         }
         DSM.SignalTransition {
             targetState: disconnecting
             signal: root.toggleConnect
-            guard: GrblSerial.isConnected
         }
     }
 
-    //Grbl working mode
     PolicyState {
         id: connected
         name: "connected"
         stateMachine: root
-        initialState: {
-            switch (GrblEngine.grblStatus.grblState) {
-            case GrblStatus.Idle:
-                idle
-                break;
-            case GrblStatus.Run:
-                running
-                break;
-            case GrblStatus.Alarm:
-                alarm
-                break;
-            case GrblStatus.Hold:
-                hold
-                break;
-            case GrblStatus.Jog:
-                hold
-                break;
-            default:
-                unknown
-            }
-        }
-        onEntered: {
-            GrblEngine.subscribeStatusUpdate();
-        }
+        initialState: root.stateForMachine()
+        onEntered: root.engine.subscribeStatusUpdate()
         onExited: {
-            console.log("Exit connected state")
-            GrblEngine.clearSettings();
-            GrblEngine.unsubscribeStatusUpdate();
+            root.engine.clearSettings()
+            root.engine.unsubscribeStatusUpdate()
         }
         PolicyState {
             id: connectedProxy
             name: "connectedProxy"
             stateMachine: root
+            // isValidChanged is emitted after each complete parse and on clear().
+            // State-enum notifications alone miss an unchanged Idle after reconnect
+            // and cannot detect a malformed report with an unchanged enum.
             DSM.SignalTransition {
-                targetState: idle
-                signal: GrblEngine.grblStatus.grblStateChanged
-                guard: GrblEngine.grblStatus.grblState === GrblStatus.Idle
+                targetState: root.stateForMachine()
+                signal: root.engine.grblStatus.isValidChanged
+                guard: root.currentState !== root.stateForMachine().name
             }
-            DSM.SignalTransition {
-                targetState: running
-                signal: GrblEngine.grblStatus.grblStateChanged
-                guard: GrblEngine.grblStatus.grblState === GrblStatus.Run
-            }
-            DSM.SignalTransition {
-                targetState: alarm
-                signal: GrblEngine.grblStatus.grblStateChanged
-                guard: GrblEngine.grblStatus.grblState === GrblStatus.Alarm
-            }
-            DSM.SignalTransition {
-                targetState: hold
-                signal: GrblEngine.grblStatus.grblStateChanged
-                guard: GrblEngine.grblStatus.grblState === GrblStatus.Hold
-            }
-
             PolicyState {
                 id: unknown
                 name: "unknown"
@@ -180,17 +222,15 @@ PolicyStateMachine {
                 id: idle
                 name: "idle"
                 stateMachine: root
+                onEntered: root.runDeferredQueries()
             }
             PolicyState {
                 id: hold
                 name: "hold"
                 stateMachine: root
-                onEntered: {
-                    GrblEngine.unsubscribeStatusUpdate()
-                }
             }
             PolicyState {
-                id: running
+                id: runningState
                 name: "running"
                 stateMachine: root
             }
@@ -198,35 +238,62 @@ PolicyStateMachine {
                 id: jog
                 name: "jog"
                 stateMachine: root
+                onEntered: root.runDeferredQueries()
             }
             PolicyState {
                 id: alarm
                 name: "alarm"
                 stateMachine: root
+                onEntered: root.runDeferredQueries()
             }
+            PolicyState {
+                id: door
+                name: "door"
+                stateMachine: root
+            }
+            PolicyState {
+                id: check
+                name: "check"
+                stateMachine: root
+                onEntered: root.runDeferredQueries()
+            }
+            PolicyState {
+                id: home
+                name: "home"
+                stateMachine: root
+            }
+            PolicyState {
+                id: sleep
+                name: "sleep"
+                stateMachine: root
+            }
+        }
+        DSM.SignalTransition {
+            targetState: disconnected
+            signal: root.serial.isConnectedChanged
+            guard: !root.serial.isConnected
+            onTriggered: root.connectionError = qsTr("GRBL connection lost.")
         }
         DSM.SignalTransition {
             targetState: disconnecting
             signal: root.toggleConnect
-            guard: GrblSerial.isConnected
         }
     }
     PolicyState {
         id: disconnecting
         name: "disconnecting"
         stateMachine: root
-        onEntered: {
-            GrblSerial.disconnectPort();
-        }
+        onEntered: root.serial.disconnectPort()
         DSM.SignalTransition {
             targetState: disconnected
-            signal: GrblSerial.isConnectedChanged
-            guard: !GrblSerial.isConnected
+            signal: root.serial.isConnectedChanged
+            guard: !root.serial.isConnected
+        }
+        // Closing an already-closed port emits no isConnectedChanged signal.
+        DSM.SignalTransition {
+            targetState: disconnected
+            signal: disconnecting.entered
+            guard: !root.serial.isConnected
         }
     }
-
-    DSM.FinalState {
-        id: exit
-    }
-//    onFinished: Qt.quit()
 }

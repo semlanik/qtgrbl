@@ -1,0 +1,73 @@
+# Data models
+
+## Response routing and validity
+
+`GrblEngine::attach()` routes `[GC:` lines to `GrblGCodeState`, `<` lines to
+`GrblStatus`, and `$` lines to `GrblSettingsModel::parseItemData()`. The console
+also receives every line. During an owned operation, responses also feed `MachineSnapshot` or the probe
+controller before normal UI parsing. This separate snapshot captures `$13`, modal
+state, WCS/G92/TLO and a fresh Idle position; it converts reporting units to mm.
+
+`src/grbl/grblabstractdatamodel.{h,cpp}` defines `parseRawData()`: identical raw
+input is ignored; new input is stored, parsed, cleared on failure, then
+`isValidChanged` is emitted. `isValid` means the raw buffer is nonempty.
+`clear()` clears that buffer, not the derived model's cached property values.
+UI code must respect validity rather than treating stale coordinates/modes as a
+fresh machine report.
+
+## Status and modal state
+
+`src/grbl/QtGrbl/grblstatus.{h,cpp}` parses `<...>\r\n`, splitting state and fields
+on `|`. State suffixes such as `Hold:0` are dropped before enum lookup.
+Recognized fields are `MPos`, `WPos`, `WCO`, and `FS`; unknown fields warn but are
+accepted. Coordinates maintain `WPos = MPos - WCO` and `MPos = WPos + WCO`, using
+the last position type to recompute the other after an offset change.
+
+Coordinate updates validate exactly three finite values before mutation. `FS`
+uses the first (feed) component and validates finiteness. Integration tests cover
+malformed vectors, nonfinite input and feed extraction. Snapshot calculations for
+probing use explicit report-unit conversion; the UI status model displays the
+controller's report units.
+
+`grblgcodestate.{h,cpp}` parses `[GC:...]` with token-to-value and
+token-to-property maps. `F`, `S`, and `T` update feed rate, spindle speed and tool
+number directly. Unknown tokens warn; recognized but unsupported tokens have an
+empty property mapping and are skipped (including probing motion and work-offset
+selection codes). Update both maps and QML properties/notify signals together
+when extending modal-state support.
+
+## Settings
+
+`grblsettingsmodel.{h,cpp}` owns raw received values and pending user edits.
+Typed static tables describe supported settings (`Bool`, `Int`, `Float`, `Mask`);
+`GrblSettingsSortingModel` presents code ordering. Rows are table slots, not GRBL
+setting numbers. `setting(code)` returns a typed table entry only after a value
+has been received. QML delegates in `Settings/` use roles `type`, `data`,
+`isValid`, `isChanged`, and the write-only `userValue` role.
+
+`serialize(All)` combines edits with saved values; `Changed` emits edits only.
+`Saved` is intended to ignore edits, but its switch branch currently falls through
+into `Changed`, so pending edits may also be appended. `GrblEngine::applySettings()` queues changed lines,
+then `$$` to reread. `saveSettings()` writes serialized local-file output.
+Jog limits/feed react to `settingUpdated`; see [UI state](ui-state.md).
+
+## Numeric display
+
+`digitalnumberdisplay.{h,cpp}` formats finite display values to fixed decimal
+text, then parses integer and fractional components with overflow checks. It
+supports 1–10 integer places and 1–9 fractional places within int storage; invalid
+values/configurations set `fits=false`. Zero digit counts avoid logarithms, and
+rounding carries into the integer component. This is display formatting only;
+probe maps and machining calculations retain their separate double precision.
+The state-machine suite covers these boundaries because the real jog panel uses
+this display, including initially zero axis limits.
+
+## Console and shared infrastructure
+
+`grblconsole.{h,cpp}` uses `UniversalListModel<GrblConsoleRecord>` for timestamped
+records plus input history. User commands default to `Front`. Sent `?` is hidden;
+received status lines can be filtered with `noStatus`. `save()` is a stub.
+
+`src/grbl/universallistmodel.h` exposes QObject properties as QML roles and owns
+records through shared pointers. `modelData` exposes the record object. Keep
+property names stable when changing record types or delegates.

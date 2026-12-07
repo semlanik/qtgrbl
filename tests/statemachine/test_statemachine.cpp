@@ -1,0 +1,564 @@
+/*
+ * MIT License
+ *
+ * Copyright (c) 2026 Alexey Edelev <semlanik@gmail.com>
+ *
+ * This file is part of QtGrbl project https://github.com/semlanik/qtgrbl
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy of this
+ * software and associated documentation files (the "Software"), to deal in the Software
+ * without restriction, including without limitation the rights to use, copy, modify,
+ * merge, publish, distribute, sublicense, and/or sell copies of the Software, and
+ * to permit persons to whom the Software is furnished to do so, subject to the following
+ * conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all copies
+ * or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+ * PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+ * FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+ * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ * DEALINGS IN THE SOFTWARE.
+ */
+
+#include <QtTest>
+#include <QGuiApplication>
+#include <QFontDatabase>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QPointer>
+#include <QTimer>
+#include <QEvent>
+#include <QTemporaryDir>
+#include <memory>
+#include "statepolicy.h"
+#include "grblstatus.h"
+#include "digitalnumberdisplay.h"
+#include <limits>
+
+class FakeModal : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool isValid READ isValid NOTIFY isValidChanged)
+public:
+    bool isValid() const { return valid; }
+    void receive(bool value) { valid = value; emit isValidChanged(); }
+    bool valid = false;
+signals:
+    void isValidChanged();
+};
+class FakeSerial : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool isConnected READ isConnected NOTIFY isConnectedChanged)
+public:
+    bool connected = false, openSucceeds = true, suppressOpenResult = false;
+    int openCalls = 0, closeCalls = 0;
+    bool isConnected() const { return connected; }
+    Q_INVOKABLE void updatePortList() {}
+    Q_INVOKABLE void connectPort() {
+        ++openCalls;
+        if (suppressOpenResult) return;
+        connected = openSucceeds;
+        emit isConnectedChanged();
+    }
+    Q_INVOKABLE void disconnectPort() {
+        ++closeCalls;
+        if (!connected) return;
+        connected = false;
+        emit isConnectedChanged();
+    }
+signals:
+    void isConnectedChanged();
+};
+class FakeEngine : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QtGrbl::GrblStatus *grblStatus READ grblStatus CONSTANT)
+    Q_PROPERTY(FakeModal *gcodeState READ gcodeState CONSTANT)
+public:
+    explicit FakeEngine(FakeSerial *serial) : serial(serial) {
+        timer.setInterval(10);
+        connect(&timer, &QTimer::timeout, this, [this] {
+            if (this->serial->connected && !reportedState.isEmpty()) report(reportedState);
+        });
+    }
+    QtGrbl::GrblStatus *grblStatus() { return &status; }
+    FakeModal *gcodeState() { return &modal; }
+    Q_INVOKABLE void resetState() { status.clear(); modal.receive(false); }
+    Q_INVOKABLE void requestSettings() { ++settingsRequests; }
+    Q_INVOKABLE void updateGCodeState() { ++modalRequests; modal.receive(false); }
+    Q_INVOKABLE void subscribeStatusUpdate() { timer.start(); }
+    Q_INVOKABLE void unsubscribeStatusUpdate() { timer.stop(); }
+    Q_INVOKABLE void clearSettings() { ++settingsClears; }
+    void report(const QByteArray &state) {
+        reportedState = state;
+        status.parseRawData("<" + state + "|MPos:0,0,0|FS:0,0>\r\n");
+    }
+    void reset() {
+        timer.stop(); reportedState.clear(); settingsRequests = modalRequests = settingsClears = 0;
+        status.parseRawData("<Invalid|MPos:0,0,0>\r\n"); status.clear(); modal.receive(false);
+    }
+    FakeSerial *serial;
+    QtGrbl::GrblStatus status;
+    FakeModal modal;
+    QTimer timer;
+    QByteArray reportedState;
+    int settingsRequests = 0, modalRequests = 0, settingsClears = 0;
+};
+class TestStateMachine : public QObject
+{
+    Q_OBJECT
+private slots:
+    void initTestCase();
+    void init();
+    void cleanup();
+    void normalConnectAndDisconnect();
+    void connectionLoss_data();
+    void connectionLoss();
+    void liveMachineStates_data();
+    void liveMachineStates();
+    void initialMachineStates_data();
+    void initialMachineStates();
+    void holdKeepsPollingForExternalResume();
+    void freshStatusWithUnchangedState();
+    void invalidStatusDisablesIdleControls();
+    void initializationDeadline_data();
+    void initializationDeadline();
+    void cancelInitialization_data();
+    void cancelInitialization();
+    void failedOpenCanRetry();
+    void suspendedControllerDefersQueries_data();
+    void suspendedControllerDefersQueries();
+    void queryableControllerReadsDuringConnect_data();
+    void queryableControllerReadsDuringConnect();
+    void mainWindowPolicies_data();
+    void mainWindowPolicies();
+    void jogControlsStayEnabled();
+    void displayedLimits_data();
+    void displayedLimits();
+    void latePolicyCreation();
+    void policyChanges_data();
+    void policyChanges();
+private:
+    QString state() const { return machine->property("currentState").toString(); }
+    void toggle() { QVERIFY(QMetaObject::invokeMethod(machine.get(), "toggleConnect")); }
+    void connectTo(const QByteArray &report, const QString &expected);
+    void enterPhase(const QString &phase);
+    static void stateRows();
+    FakeSerial serial;
+    FakeEngine driver{&serial};
+    // The policy singleton deliberately supports one QQmlEngine per process.
+    std::unique_ptr<QQmlEngine> qml;
+    std::unique_ptr<QSignalSpy> warnings;
+    std::unique_ptr<QObject> machine;
+    std::unique_ptr<QQuickItem> idleControl;
+};
+void TestStateMachine::initTestCase()
+{
+    StatePolicyCollection::instance();
+    qml = std::make_unique<QQmlEngine>();
+    warnings = std::make_unique<QSignalSpy>(qml.get(), &QQmlEngine::warnings);
+}
+void TestStateMachine::init()
+{
+    warnings->clear();
+    serial.connected = false; serial.openSucceeds = true; serial.suppressOpenResult = false;
+    serial.openCalls = serial.closeCalls = 0; driver.reset();
+    idleControl = std::make_unique<QQuickItem>();
+    StatePolicy::qmlAttachedProperties(idleControl.get())->setAllowed("idle");
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/GrblStateMachine/GrblStateMachine.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    machine.reset(component.createWithInitialProperties({
+        {"serial", QVariant::fromValue(&serial)}, {"engine", QVariant::fromValue(&driver)},
+        {"portReadyDelay", 10}, {"statusDelay", 10}, {"settingsDelay", 10}, {"initializationTimeout", 1500}}));
+    QVERIFY2(machine != nullptr, qPrintable(component.errorString()));
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("disconnected"), 500);
+    QTRY_VERIFY_WITH_TIMEOUT(!idleControl->isEnabled(), 500);
+}
+void TestStateMachine::cleanup()
+{
+    driver.timer.stop();
+    if (machine) { machine->setProperty("running", false); QTest::qWait(1); machine.reset(); }
+    idleControl.reset();
+    // Stopping a Qt state machine need not emit each state's exited signal.
+    // Clear test-owned active names so one scenario cannot influence the next.
+    for (const auto *name : {"disconnected", "connecting", "openPort", "portReady", "readStatus", "readSettings", "readGCodeState",
+                            "connected", "connectedProxy", "unknown", "idle", "running", "hold", "jog", "alarm",
+                            "door", "check", "home", "sleep", "disconnecting", "policyRefresh"})
+        StatePolicyCollection::instance()->exitState(QString::fromLatin1(name));
+    QCOMPARE(warnings->size(), 0);
+}
+void TestStateMachine::connectTo(const QByteArray &report, const QString &expected)
+{
+    const int queries = driver.modalRequests;
+    toggle();
+    QTRY_VERIFY_WITH_TIMEOUT(driver.modalRequests > queries, 500);
+    driver.report(report);
+    driver.modal.receive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), expected, 500);
+    // Policies apply after the complete state-machine step, before painting.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    QVERIFY(serial.connected);
+}
+void TestStateMachine::normalConnectAndDisconnect()
+{
+    connectTo("Idle", "idle");
+    QTRY_VERIFY_WITH_TIMEOUT(idleControl->isEnabled(), 500); QVERIFY(driver.timer.isActive());
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("disconnected"), 500);
+    QVERIFY(!serial.connected); QVERIFY(!driver.timer.isActive()); QTRY_VERIFY_WITH_TIMEOUT(!idleControl->isEnabled(), 500);
+    connectTo("Idle", "idle");
+    QTRY_VERIFY_WITH_TIMEOUT(idleControl->isEnabled(), 500);
+}
+void TestStateMachine::connectionLoss_data()
+{
+    QTest::addColumn<QString>("phase");
+    for (const auto *phase : {"portReady", "readStatus", "readSettings", "readGCodeState", "idle", "running", "hold"})
+        QTest::newRow(phase) << QString::fromLatin1(phase);
+}
+void TestStateMachine::enterPhase(const QString &phase)
+{
+    if (phase == "idle" || phase == "running" || phase == "hold") {
+        connectTo(phase == "running" ? "Run" : phase == "hold" ? "Hold:0" : "Idle", phase);
+    } else {
+        if (phase == "portReady") machine->setProperty("portReadyDelay", 200);
+        if (phase == "readStatus") machine->setProperty("statusDelay", 200);
+        if (phase == "readSettings") machine->setProperty("settingsDelay", 200);
+        toggle();
+        QTRY_COMPARE_WITH_TIMEOUT(state(), phase, 500);
+    }
+}
+void TestStateMachine::connectionLoss()
+{
+    QFETCH(QString, phase);
+    enterPhase(phase);
+    serial.disconnectPort();
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("disconnected"), 500);
+    QVERIFY(!driver.timer.isActive()); QTRY_VERIFY_WITH_TIMEOUT(!idleControl->isEnabled(), 500);
+    // Reopening the port resets the controller; a busy one would defer queries.
+    driver.reportedState.clear();
+    connectTo("Idle", "idle");
+    QTRY_VERIFY_WITH_TIMEOUT(idleControl->isEnabled(), 500);
+}
+void TestStateMachine::stateRows()
+{
+    QTest::addColumn<QByteArray>("report"); QTest::addColumn<QString>("expected");
+    QTest::newRow("Idle") << QByteArray("Idle") << QString("idle");
+    QTest::newRow("Run") << QByteArray("Run") << QString("running");
+    QTest::newRow("Alarm") << QByteArray("Alarm") << QString("alarm");
+    QTest::newRow("Hold") << QByteArray("Hold:0") << QString("hold");
+    QTest::newRow("Jog") << QByteArray("Jog") << QString("jog");
+    QTest::newRow("Door") << QByteArray("Door:1") << QString("door");
+    QTest::newRow("Check") << QByteArray("Check") << QString("check");
+    QTest::newRow("Home") << QByteArray("Home") << QString("home");
+    QTest::newRow("Sleep") << QByteArray("Sleep") << QString("sleep");
+    QTest::newRow("Invalid") << QByteArray("Invalid") << QString("unknown");
+}
+void TestStateMachine::liveMachineStates_data() { stateRows(); }
+void TestStateMachine::liveMachineStates()
+{
+    QFETCH(QByteArray, report); QFETCH(QString, expected);
+    connectTo("Idle", "idle");
+    driver.report(report);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), expected, 500);
+    QTRY_COMPARE_WITH_TIMEOUT(idleControl->isEnabled(), expected == "idle", 500);
+    driver.report("Idle");
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
+    QTRY_VERIFY_WITH_TIMEOUT(idleControl->isEnabled(), 500);
+}
+void TestStateMachine::initialMachineStates_data() { stateRows(); }
+void TestStateMachine::initialMachineStates()
+{
+    QFETCH(QByteArray, report); QFETCH(QString, expected);
+    connectTo(report, expected);
+    QTRY_COMPARE_WITH_TIMEOUT(idleControl->isEnabled(), expected == "idle", 500);
+}
+void TestStateMachine::holdKeepsPollingForExternalResume()
+{
+    connectTo("Run", "running");
+    driver.report("Hold:0");
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("hold"), 500);
+    QVERIFY(driver.timer.isActive());
+    // A front-panel resume only changes the simulated machine; the next poll
+    // must discover it without invoking the application's resume() action.
+    driver.reportedState = "Idle";
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
+    QVERIFY(driver.timer.isActive()); QTRY_VERIFY_WITH_TIMEOUT(idleControl->isEnabled(), 500);
+}
+void TestStateMachine::freshStatusWithUnchangedState()
+{
+    // clear() invalidates the report but preserves the previous state enum.
+    driver.report("Idle"); driver.status.clear(); driver.reportedState.clear();
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(driver.modalRequests, 1, 500);
+    driver.modal.receive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("unknown"), 500);
+    QTRY_VERIFY_WITH_TIMEOUT(!idleControl->isEnabled(), 500);
+    driver.report("Idle"); // isValidChanged fires; grblStateChanged does not.
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
+    QTRY_VERIFY_WITH_TIMEOUT(idleControl->isEnabled(), 500);
+}
+void TestStateMachine::invalidStatusDisablesIdleControls()
+{
+    connectTo("Idle", "idle");
+    driver.timer.stop();
+    driver.status.parseRawData("<Idle|MPos:invalid>\r\n");
+    QVERIFY(!driver.status.isValid());
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("unknown"), 500);
+    QTRY_VERIFY_WITH_TIMEOUT(!idleControl->isEnabled(), 500);
+    driver.report("Idle");
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
+    QTRY_VERIFY_WITH_TIMEOUT(idleControl->isEnabled(), 500);
+}
+void TestStateMachine::initializationDeadline_data()
+{
+    QTest::addColumn<QString>("failure");
+    QTest::newRow("missing-reply") << QString("missing");
+    QTest::newRow("invalid-reply") << QString("invalid");
+    QTest::newRow("open-no-result") << QString("opening");
+}
+void TestStateMachine::initializationDeadline()
+{
+    QFETCH(QString, failure);
+    machine->setProperty("initializationTimeout", 150);
+    serial.suppressOpenResult = failure == "opening";
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(state(), failure == "opening" ? QString("openPort") : QString("readGCodeState"), 100);
+    if (failure == "invalid") driver.modal.receive(false);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("disconnected"), 500);
+    QVERIFY(!serial.connected); QVERIFY(!driver.timer.isActive()); QTRY_VERIFY_WITH_TIMEOUT(!idleControl->isEnabled(), 500);
+    QVERIFY(!machine->property("connectionError").toString().isEmpty());
+    driver.modal.receive(true); // A late response must not revive the timed-out session.
+    QTest::qWait(20); QCOMPARE(state(), QString("disconnected"));
+    machine->setProperty("initializationTimeout", 1500);
+    serial.suppressOpenResult = false;
+    connectTo("Idle", "idle");
+    QVERIFY(machine->property("connectionError").toString().isEmpty());
+}
+void TestStateMachine::cancelInitialization_data()
+{
+    QTest::addColumn<QString>("phase");
+    for (const auto *phase : {"openPort", "portReady", "readStatus", "readSettings", "readGCodeState"})
+        QTest::newRow(phase) << QString::fromLatin1(phase);
+}
+void TestStateMachine::cancelInitialization()
+{
+    QFETCH(QString, phase);
+    if (phase == "openPort") serial.suppressOpenResult = true;
+    enterPhase(phase);
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("disconnected"), 500);
+    QVERIFY(!serial.connected); QTRY_VERIFY_WITH_TIMEOUT(!idleControl->isEnabled(), 500);
+}
+void TestStateMachine::failedOpenCanRetry()
+{
+    serial.openSucceeds = false;
+    toggle();
+    QTRY_VERIFY_WITH_TIMEOUT(serial.openCalls == 1, 500);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("disconnected"), 500);
+    serial.openSucceeds = true;
+    connectTo("Idle", "idle");
+}
+void TestStateMachine::jogControlsStayEnabled()
+{
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/JogControl/ButtonJog.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.createWithInitialProperties({{"width", 600}}));
+    auto *item = qobject_cast<QQuickItem *>(object.get()); QVERIFY(item);
+    connectTo("Idle", "idle");
+    QVERIFY(item->isEnabled());
+    QSignalSpy enabledChanges(item, &QQuickItem::enabledChanged);
+    driver.report("Jog");
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("jog"), 500);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    QVERIFY(item->isEnabled());
+    // Briefly disabling the panel cancels pressed buttons, even if it is
+    // immediately enabled again after entering Jog.
+    QCOMPARE(enabledChanges.size(), 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!idleControl->isEnabled(), 500);
+    driver.report("Hold:0");
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("hold"), 500);
+    QTRY_VERIFY_WITH_TIMEOUT(!item->isEnabled(), 500);
+}
+void TestStateMachine::suspendedControllerDefersQueries_data()
+{
+    // Without a reset on port open, GRBL may already be busy. In Hold, Door and
+    // Sleep its main loop is suspended and never answers $$ or $G; Run rejects
+    // $$ (error:8) and homing blocks line processing until it finishes.
+    QTest::addColumn<QByteArray>("report"); QTest::addColumn<QString>("expected");
+    QTest::addColumn<QByteArray>("next"); QTest::addColumn<QString>("nextState");
+    QTest::newRow("Hold") << QByteArray("Hold:0") << QString("hold") << QByteArray("Idle") << QString("idle");
+    QTest::newRow("Door") << QByteArray("Door:0") << QString("door") << QByteArray("Idle") << QString("idle");
+    QTest::newRow("Sleep") << QByteArray("Sleep") << QString("sleep") << QByteArray("Alarm") << QString("alarm");
+    QTest::newRow("Run") << QByteArray("Run") << QString("running") << QByteArray("Idle") << QString("idle");
+    QTest::newRow("Home") << QByteArray("Home") << QString("home") << QByteArray("Alarm") << QString("alarm");
+}
+void TestStateMachine::suspendedControllerDefersQueries()
+{
+    QFETCH(QByteArray, report); QFETCH(QString, expected); QFETCH(QByteArray, next); QFETCH(QString, nextState);
+    machine->setProperty("statusDelay", 500);
+    driver.reportedState = report;
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(state(), expected, 1000);
+    QCOMPARE(driver.settingsRequests, 0); QCOMPARE(driver.modalRequests, 0);
+    QVERIFY(driver.timer.isActive());
+    // Controls for the suspended state are reachable; queries wait until GRBL
+    // can answer them.
+    QTest::qWait(50); QCOMPARE(state(), expected);
+    driver.reportedState = next;
+    QTRY_COMPARE_WITH_TIMEOUT(state(), nextState, 500);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.settingsRequests, 1, 500);
+    QCOMPARE(driver.modalRequests, 1);
+    driver.reportedState = report; QTRY_COMPARE_WITH_TIMEOUT(state(), expected, 500);
+    driver.reportedState = next; QTRY_COMPARE_WITH_TIMEOUT(state(), nextState, 500);
+    QCOMPARE(driver.settingsRequests, 1); QCOMPARE(driver.modalRequests, 1);
+}
+void TestStateMachine::queryableControllerReadsDuringConnect_data()
+{
+    QTest::addColumn<QByteArray>("report"); QTest::addColumn<QString>("expected");
+    QTest::newRow("Idle") << QByteArray("Idle") << QString("idle");
+    QTest::newRow("Alarm") << QByteArray("Alarm") << QString("alarm");
+    QTest::newRow("Jog") << QByteArray("Jog") << QString("jog");
+    QTest::newRow("Check") << QByteArray("Check") << QString("check");
+}
+void TestStateMachine::queryableControllerReadsDuringConnect()
+{
+    QFETCH(QByteArray, report); QFETCH(QString, expected);
+    machine->setProperty("statusDelay", 500);
+    driver.reportedState = report;
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(driver.modalRequests, 1, 400); // well before statusDelay
+    QCOMPARE(driver.settingsRequests, 1);
+    QCOMPARE(state(), QString("readGCodeState"));
+    driver.modal.receive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), expected, 500);
+}
+void TestStateMachine::mainWindowPolicies_data()
+{
+    QTest::addColumn<QString>("objectName"); QTest::addColumn<QStringList>("states"); QTest::addColumn<bool>("enabled");
+    // A soft reset is the only way out of Sleep and the only abort for homing.
+    for (const auto *s : {"idle", "running", "hold", "jog", "alarm", "door", "check", "home", "sleep", "unknown"})
+        QTest::newRow(qPrintable(QString("reset-") + s)) << QString("resetButton") << QStringList{"connected", s} << true;
+    QTest::newRow("reset-connecting") << QString("resetButton") << QStringList{"connecting"} << false;
+    QTest::newRow("reset-disconnected") << QString("resetButton") << QStringList{} << false;
+    // Door:0 waits for cycle start.
+    QTest::newRow("resume-door") << QString("resumeButton") << QStringList{"connected", "door"} << true;
+    QTest::newRow("resume-hold") << QString("resumeButton") << QStringList{"connected", "hold"} << true;
+    QTest::newRow("resume-sleep") << QString("resumeButton") << QStringList{"connected", "sleep"} << false;
+    // $C entered from the console must be reversible from the console.
+    QTest::newRow("console-check") << QString("consoleInput") << QStringList{"connected", "check"} << true;
+    QTest::newRow("console-idle") << QString("consoleInput") << QStringList{"connected", "idle"} << true;
+    QTest::newRow("console-running") << QString("consoleInput") << QStringList{"connected", "running"} << false;
+    QTest::newRow("reset-alarm-alarm") << QString("resetAlarmButton") << QStringList{"connected", "alarm"} << true;
+    QTest::newRow("reset-alarm-idle") << QString("resetAlarmButton") << QStringList{"connected", "idle"} << false;
+}
+void TestStateMachine::mainWindowPolicies()
+{
+    QFETCH(QString, objectName); QFETCH(QStringList, states); QFETCH(bool, enabled);
+    // Stop the fixture's machine; Main owns another lifecycle machine, which
+    // enters disconnected. Leave that name so only the listed states apply.
+    machine->setProperty("running", false); QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> window(component.create());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    auto *item = window->findChild<QQuickItem *>(objectName);
+    QVERIFY2(item, qPrintable(objectName));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    StatePolicyCollection::instance()->exitState("disconnected");
+    for (const auto &s : states) StatePolicyCollection::instance()->enterState(s);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    QCOMPARE(item->isEnabled(), enabled);
+    for (const auto &s : states) StatePolicyCollection::instance()->exitState(s);
+    window.reset();
+    // Main emits unrelated pre-existing warnings (test-missing icons, layout
+    // binding loops); this test checks policies only.
+    warnings->clear();
+}
+void TestStateMachine::displayedLimits_data()
+{
+    QTest::addColumn<double>("value"); QTest::addColumn<bool>("fits");
+    QTest::addColumn<int>("integer"); QTest::addColumn<int>("decimal");
+    QTest::newRow("zero") << 0.0 << true << 0 << 0;
+    QTest::newRow("whole") << 12.0 << true << 12 << 0;
+    QTest::newRow("fraction") << 0.125 << true << 0 << 125;
+    QTest::newRow("negative") << -12.25 << true << 12 << 250;
+    // The QML view zero-pads the decimal part, so leading zeros are not stored.
+    QTest::newRow("leading-zero-decimal") << 0.05 << true << 0 << 50;
+    QTest::newRow("rounding-carry") << 2.999999 << true << 3 << 0;
+    QTest::newRow("rounding-carry-overflow") << 999.9996 << false << 0 << 0;
+    QTest::newRow("field-overflow") << 1000.0 << false << 0 << 0;
+    QTest::newRow("large-value") << 1e100 << false << 0 << 0;
+    QTest::newRow("infinity") << std::numeric_limits<double>::infinity() << false << 0 << 0;
+    QTest::newRow("nan") << std::numeric_limits<double>::quiet_NaN() << false << 0 << 0;
+}
+void TestStateMachine::displayedLimits()
+{
+    QFETCH(double, value); QFETCH(bool, fits); QFETCH(int, integer); QFETCH(int, decimal);
+    DigitalNumberDisplayImpl display;
+    display.setValue(value);
+    QCOMPARE(display.fits(), fits);
+    if (fits) {
+        QCOMPARE(display.integerValue(), integer); QCOMPARE(display.decimalValue(), decimal);
+        QVERIFY(display.calculatedBefore() >= 1); QVERIFY(display.calculatedAfter() >= 1);
+        QCOMPARE(display.calculatedAfter(), decimal ? int(QByteArray::number(decimal).size()) : 1);
+    }
+    display.setAfter(std::numeric_limits<int>::max());
+    QVERIFY(!display.fits());
+    display.setAfter(3);
+    QCOMPARE(display.fits(), fits);
+}
+void TestStateMachine::latePolicyCreation()
+{
+    QQmlComponent component(qml.get());
+    component.setData("import QtQuick\nimport PolicyStateMachine\nItem { StatePolicy.allowed: \"idle\" }", QUrl());
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *item = qobject_cast<QQuickItem *>(object.get()); QVERIFY(item);
+    QVERIFY(!item->isEnabled());
+    connectTo("Idle", "idle");
+    QVERIFY(item->isEnabled());
+}
+void TestStateMachine::policyChanges_data()
+{
+    QTest::addColumn<QString>("allowed"); QTest::addColumn<QString>("forbidden");
+    QTest::addColumn<QString>("newAllowed"); QTest::addColumn<QString>("newForbidden");
+    QTest::addColumn<bool>("enabled");
+    QTest::newRow("allow-now") << QString("idle") << QString() << QString("disconnected") << QString() << true;
+    QTest::newRow("deny-now") << QString("disconnected") << QString() << QString("idle") << QString() << false;
+    QTest::newRow("forbid-now") << QString() << QString() << QString() << QString("disconnected") << false;
+    QTest::newRow("unforbid-now") << QString() << QString("disconnected") << QString() << QString() << true;
+    QTest::newRow("forbidden-overrides-allowed") << QString("idle") << QString("disconnected") << QString("disconnected") << QString("disconnected") << false;
+}
+void TestStateMachine::policyChanges()
+{
+    QFETCH(QString, allowed); QFETCH(QString, forbidden);
+    QFETCH(QString, newAllowed); QFETCH(QString, newForbidden); QFETCH(bool, enabled);
+    QQuickItem item;
+    auto *policy = StatePolicy::qmlAttachedProperties(&item);
+    policy->setAllowed(allowed); policy->setForbidden(forbidden);
+    // Establish the starting rule even with the legacy implementation.
+    StatePolicyCollection::instance()->enterState("policyRefresh");
+    StatePolicyCollection::instance()->exitState("policyRefresh");
+    policy->setAllowed(newAllowed); policy->setForbidden(newForbidden);
+    QCOMPARE(item.isEnabled(), enabled);
+}
+int main(int argc, char **argv)
+{
+    QTemporaryDir directory;
+    qputenv("XDG_DATA_HOME", directory.path().toUtf8());
+    qputenv("QT_QUICK_CONTROLS_STYLE", "Fusion");
+    QGuiApplication app(argc, argv);
+    QFontDatabase::addApplicationFont(":/qtgrbl/fonts/DSEG14.ttf");
+    TestStateMachine test;
+    return QTest::qExec(&test, argc, argv);
+}
+#include "test_statemachine.moc"

@@ -30,6 +30,7 @@
 #include <QDebug>
 #include <QByteArrayList>
 #include <QMetaEnum>
+#include "ProbeControl/grblnumeric.h"
 
 Q_STATIC_LOGGING_CATEGORY(StatusParsing, "qtgrbl.status.parsing")
 #define dumpParsing qCDebug(StatusParsing)
@@ -53,30 +54,13 @@ qreal GrblCoordinates::z() const
 
 bool GrblCoordinates::update(QByteArrayView data)
 {
-    dumpParsing << "[" << this << "] GrblCoordinates::update" << data;
-    bool changed = false;
-    size_t coordIdx = 0;
-    for (qsizetype end = data.indexOf(','), start = 0; start < data.size(); end = data.indexOf(',', start)) {
-        if (end < 0)
-            end = data.size();
-        const QByteArrayView dataPart(data.cbegin() + start, data.cbegin() + end);
-        bool ok = false;
-        const auto newValue = dataPart.toDouble(&ok);
-        if (!ok)
-            qCritical() << "Unable to convert " << dataPart << " to coordinate";
-        if (m_coord[coordIdx] != newValue) {
-            changed = true;
-            m_coord[coordIdx] = newValue;
-        }
-        coordIdx++;
-        if (coordIdx >= sizeof(m_coord)) {
-            qCritical() << "Malformed coordinates " << dataPart;
-            break;
-        }
-        start = end + 1;
+    Numeric::Position parsed;
+    if (!Numeric::triplet(data.toByteArray(),parsed)) return false;
+    bool changed=false;
+    for (size_t i=0;i<3;++i) {
+        changed |= m_coord[i]!=parsed[i];
+        m_coord[i]=parsed[i];
     }
-
-    qCDebug(StatusParsing) << "[" << this << "] GrblCoordinates::update updated coordinates " << *this;
     return changed;
 }
 
@@ -91,7 +75,9 @@ QDebug operator<<(QDebug debug, const GrblCoordinates &coord)
 
 bool GrblStatus::parseData()
 {
-    QByteArrayView data(m_raw.cbegin() + GrblStatusPrefix.size(), m_raw.cend() - GrblStatusPostfix.size());
+    const auto raw=m_raw.trimmed();
+    if (!raw.startsWith('<') || !raw.endsWith('>') || raw.size()<3) return false;
+    QByteArrayView data(raw.constData()+1,raw.size()-2);
     dumpParsing << "GrblStatus::parseData" << data;
 
     bool ok = true;
@@ -142,6 +128,10 @@ bool GrblStatus::parseStatusField(QByteArrayView data)
     const QByteArrayView value(data.cbegin() + colonIndex + 1, data.cend());
     dumpParsing << "GrblStatus::parseState key:" << key << "value:" << value;
 
+    if (key=="MPos" || key=="WPos" || key=="WCO") {
+        Numeric::Position parsed;
+        if (!Numeric::triplet(value.toByteArray(),parsed)) return false;
+    }
     if (key == "MPos") {
         m_lastUpdateMPos = true;
         if (m_mPos.update(value)) {
@@ -163,7 +153,10 @@ bool GrblStatus::parseStatusField(QByteArrayView data)
             emit posChanged();
         }
     } else if (key == "FS") {
-        setFeedSpeed(QString::fromLatin1(value).toDouble());
+        bool ok=false;
+        const auto speed=value.first(value.indexOf(',')<0 ? value.size() : value.indexOf(',')).toDouble(&ok);
+        if (!ok || !std::isfinite(speed) || speed<0) return false;
+        setFeedSpeed(speed);
     } else {
         qWarning() << "Unhandled status field: " << key;
     }

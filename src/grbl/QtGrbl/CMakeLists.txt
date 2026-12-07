@@ -24,6 +24,8 @@ qt_add_qml_module(QtGrbl
         Settings/SettingFloatView.qml
         Settings/SettingBoolView.qml
         Settings/SettingMaskView.qml
+        ProbeControl/ProbeView.qml
+        ProbeControl/ProbeDialog.qml
     SOURCES
         JogControl/grbljogcontroller.cpp JogControl/grbljogcontroller.h
         grblserial.cpp grblserial.h
@@ -37,10 +39,20 @@ qt_add_qml_module(QtGrbl
         grblalarmcodemapper.h grblalarmcodemapper.cpp
         digitalnumberdisplay.h digitalnumberdisplay.cpp
         ProbeControl/grblprobecontroller.cpp ProbeControl/grblprobecontroller.h
-        QML_FILES ProbeControl/ProbeDialog.qml
+        ProbeControl/grblnumeric.h
+        ProbeControl/grblmachinesnapshot.cpp ProbeControl/grblmachinesnapshot.h
+        ProbeControl/grblgcodecompensator.cpp ProbeControl/grblgcodecompensator.h
+        ProbeControl/grblheightmap.h ProbeControl/grblheightmap.cpp
+        ProbeControl/grblheightmapsurface.h ProbeControl/grblheightmapsurface.cpp
 )
 
-target_link_libraries(QtGrbl PRIVATE QtGrblCommon Qt::SerialPort)
+# CustomMaterial consumes shader snippets as resources at runtime.
+qt_add_resources(QtGrbl probe_heatmap_shaders
+    PREFIX "/qt/qml/QtGrbl"
+    FILES ProbeControl/probeheatmap.vert ProbeControl/probeheatmap.frag
+)
+
+target_link_libraries(QtGrbl PRIVATE QtGrblCommon Qt::SerialPort Qt::Quick3D)
 target_include_directories(QtGrbl
     INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     PUBLIC

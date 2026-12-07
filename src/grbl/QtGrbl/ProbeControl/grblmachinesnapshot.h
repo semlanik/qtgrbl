@@ -1,0 +1,62 @@
+/*
+ * MIT License
+ *
+ * Copyright (c) 2026 Alexey Edelev <semlanik@gmail.com>
+ *
+ * This file is part of QtGrbl project https://github.com/semlanik/qtgrbl
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy of this
+ * software and associated documentation files (the "Software"), to deal in the Software
+ * without restriction, including without limitation the rights to use, copy, modify,
+ * merge, publish, distribute, sublicense, and/or sell copies of the Software, and
+ * to permit persons to whom the Software is furnished to do so, subject to the following
+ * conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all copies
+ * or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+ * PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+ * FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+ * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ * DEALINGS IN THE SOFTWARE.
+ */
+
+#pragma once
+
+#include "grblnumeric.h"
+
+namespace QtGrbl {
+// Snapshot acquisition order: $$, $G, $#, then a fresh realtime ? response.
+// This decouples report units ($13) from program units (G20/G21).
+struct MachineSnapshot
+{
+    bool consume(const QByteArray &response, QString *error = nullptr);
+    bool ready() const;
+    QByteArray restoreModes() const;
+    double reportTolerance() const { return reportScale == 1 ? 0.002 : 0.00508; }
+    Numeric::Position position{}; // Work position, always mm.
+    Numeric::Position offset{};   // WCS + G92 + tool length, always mm.
+    double reportScale = 1;
+    double unitScale = 1;
+    double feed = 0; // mm/minute, or inverse minutes; $G uses $13 reporting units.
+    double toolLengthOffset = 0;
+    bool incremental = false;
+    bool inverseTime = false;
+    int motion = 0;
+    int plane = 17;
+    int coordinateSystem = 54;
+    bool idle = false;
+private:
+    bool m_invalid = false;
+    bool m_reporting = false;
+    bool m_modal = false;
+    bool m_wcs = false;
+    bool m_g92 = false;
+    bool m_tlo = false;
+    bool m_position = false;
+    Numeric::Position m_wcsValue{}, m_g92Value{};
+    double m_tloValue = 0;
+};
+}

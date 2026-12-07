@@ -1,0 +1,83 @@
+# UI state and jogging
+
+## Connection lifecycle
+
+Source: `src/grbl/QtGrbl/GrblStateMachine/GrblStateMachine.qml`.
+
+```text
+disconnected -> connecting: openPort -> portReady (3 s) -> readStatus (1 s)
+                                      -> readSettings (1 s)
+                                      -> readGCodeState -> connected
+                           readStatus (Run/Hold/Door/Home/Sleep) -> connected
+connecting / connected -> disconnecting -> disconnected
+```
+
+`disconnected` refreshes ports and invalidates engine status/modal data.
+`openPort` calls `serial.connectPort()` and follows `isConnectedChanged`.
+`readStatus` polls status. A controller that was not reset on open may be busy:
+Hold/Door/Sleep suspend GRBL's line processing, Home blocks it and Run rejects
+`$$`. Then the machine connects at once with `queriesDeferred`, and `$$`/`$G` run on
+the first entry to idle/alarm/jog/check. Otherwise, or without a valid report by
+`statusDelay`, `readSettings` sends `$$`; `readGCodeState` sends `$G` and waits for
+modal-state validity. The existing 3 s controller startup and 1 s settings waits remain;
+a 10 s deadline bounds the complete handshake. Timeout closes the port and
+returns to disconnected, retaining `connectionError` for Main's error label.
+Starting a new connection clears that error. Cancellation also works before
+an open result; disconnecting handles an already-closed port without waiting
+for a signal that will never arrive.
+
+Connecting and connected both handle unexpected connection loss. Connected
+entry starts status polling; exit clears settings and stops polling. Polling
+continues in Hold so front-panel resume and state changes remain observable.
+
+`stateForMachine()` maps Idle/Run/Alarm/Hold/Jog/Door/Check/Home/Sleep consistently
+for initial and live states; an invalid report maps to unknown. Live transitions
+listen to `grblStatus.isValidChanged`, emitted after parsing and on clear, rather
+than an enum-only signal: reconnect can restore a valid Idle report without
+changing the cached enum. A guard avoids reentering an unchanged state on every
+poll. Idle-only controls remain disabled until a fresh valid Idle report.
+
+Do not conflate transport status (`Idle`, `Busy`, `Error`, etc.), reported machine
+state (`GrblStatus::GrblState`), and the QML lifecycle state. They serve different
+purposes and do not always transition together. The root's `serial`, `engine`
+and timing properties allow `tests/statemachine/` to exercise the actual QML
+component with fake I/O and shorter waits, without rewriting the state graph.
+
+## Control policies and UI composition
+
+`src/policystatemachine/PolicyStateMachine.qml` extends Qt's QML state machine
+with `currentState`. `PolicyState.qml` registers named state entry/exit in
+`StatePolicyCollection`, restoring the previous name on exit.
+
+`statepolicy.{h,cpp}` implements attached `StatePolicy.allowed` and `.forbidden`
+strings, split on `|`. An empty allow list permits an item; otherwise any active
+allowed state permits it. Any active forbidden state overrides that result.
+Nested active states participate together. Policies set `QQuickItem::enabled`;
+they do not gate C++ calls or change visibility. Evaluation occurs on policy
+registration and changes to either policy string. State entry/exit updates are
+coalesced into one queued evaluation after the complete state-machine step,
+preventing temporary disablement (and lost button grabs) between two allowed
+states such as Idle and Jog. Signal connections use the policy as sender and
+collection as context; destroying a policy disconnects its callbacks. Expired policy pointers are pruned on add.
+
+`src/grbl/QtGrbl/Main.qml` composes side toolbars, status/modal displays, jog
+controls, console, file/settings/probe dialogs and the lifecycle state machine.
+For new controls, bind the C++ action and applicable policy together. Reset
+(soft reset) is enabled in every connected state: it is the only exit from Sleep and
+the abort for homing. Resume covers hold and door (Door:0 awaits cycle start); the
+console covers idle, alarm and check so `$C` can be left again. The central
+preview area is currently an empty item.
+
+## Jogging
+
+`JogControl/grbljogcontroller.{h,cpp}` generates `$J=G21G53` absolute machine-coordinate
+targets, formatted to three decimal places, with feed `F`. Settings 130/131/132
+set axis endpoints to negative travel and -1; setting 25 supplies feed directly
+(fallback 250). Direction flags reject opposing directions on one axis. Code
+notes still mention inversion-mask work.
+
+The jog panel permits both idle and jog, keeping pressed-button handling
+available while the machine jogs. `jogImpl()` permits Idle or Jog machine states.
+Targets are millimetres, so the jog selects G21; GRBL restores modal units after.
+The controller uses its owning engine. If already jogging, it calls `cancel()`
+before enqueuing the next command; `cancel()` sends realtime `0x85`.

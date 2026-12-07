@@ -33,6 +33,7 @@
 namespace QtGrbl {
 
 class GrblSettingsModel;
+class GrblEngine;
 
 class GrblJogController : public QObject
 {
@@ -67,7 +68,7 @@ public:
     Q_DECLARE_FLAGS(JogDirections, JogDirection)
     Q_FLAG(JogDirections)
 
-    GrblJogController(GrblSettingsModel *settings, QObject *parent = nullptr);
+    GrblJogController(GrblSettingsModel *settings, GrblEngine *engine, QObject *parent = nullptr);
 
     Q_INVOKABLE bool jog(JogDirections directions);
     Q_INVOKABLE bool jog(const QString x, const QString y, const QString z);
@@ -112,6 +113,7 @@ private:
     qreal m_zUpperLimit = 0.0;
     qreal m_zLowerLimit = 0.0;
     qreal m_feedRate = 250.0;
+    GrblEngine *m_engine = nullptr;
 };
 
 }

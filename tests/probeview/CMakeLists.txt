@@ -1,0 +1,5 @@
+find_package(Qt6 COMPONENTS Gui Quick Quick3D REQUIRED)
+add_executable(test_probeview test_probeview.cpp)
+target_link_libraries(test_probeview PRIVATE QtGrbl QtGrblCommon Qt6::Test Qt6::Quick Qt6::Quick3D)
+add_test(NAME probeview COMMAND test_probeview)
+set_tests_properties(probeview PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=null")

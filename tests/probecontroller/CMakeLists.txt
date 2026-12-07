@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.21)
+
+qt_standard_project_setup(REQUIRES 6.10)
+
+find_package(Qt6 COMPONENTS Qml REQUIRED)
+
+set(test_source_dir "${CMAKE_SOURCE_DIR}/src/grbl/QtGrbl/ProbeControl")
+add_executable(test_probecontroller test_probecontroller.cpp
+    "${test_source_dir}/grblheightmap.cpp" "${test_source_dir}/grblheightmap.h"
+    "${test_source_dir}/grblprobecontroller.cpp" "${test_source_dir}/grblprobecontroller.h"
+    "${test_source_dir}/grblmachinesnapshot.cpp" "${test_source_dir}/grblmachinesnapshot.h"
+)
+
+target_include_directories(test_probecontroller PRIVATE "${test_source_dir}")
+target_link_libraries(test_probecontroller PRIVATE Qt6::Qml Qt6::Test)
+
+add_test(NAME probecontroller COMMAND test_probecontroller)
+set_tests_properties(probecontroller PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

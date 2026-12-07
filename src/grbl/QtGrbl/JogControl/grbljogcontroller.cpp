@@ -36,7 +36,9 @@ inline QByteArray valueToGCode(QLatin1StringView gCodeTemplate, double value)
     return QString(gCodeTemplate).arg(value, 0, 'f', 3).toLatin1();
 }
 
-constexpr QByteArrayView jogGCode("$J=G53");
+// GRBL applies the modal units to jog targets. Limits and feed are millimetres,
+// so select G21 for the jog itself; GRBL restores the modal state afterwards.
+constexpr QByteArrayView jogGCode("$J=G21G53");
 constexpr QLatin1StringView xGCode(" X%1");
 constexpr QLatin1StringView yGCode(" Y%1");
 constexpr QLatin1StringView zGCode(" Z%1");
@@ -45,9 +47,11 @@ constexpr QLatin1StringView feedGCode(" F%1");
 
 namespace QtGrbl {
 
-GrblJogController::GrblJogController(GrblSettingsModel *settings, QObject *parent) : QObject(parent)
+GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *engine, QObject *parent)
+    : QObject(parent), m_engine(engine)
 {
     Q_ASSERT(settings != nullptr);
+    Q_ASSERT(engine != nullptr);
     connect(settings, &GrblSettingsModel::settingUpdated, this, [settings, this] (int code) {
         decltype(&GrblJogController::setXLimits) setter = nullptr;
         switch (code) {
@@ -131,7 +135,7 @@ bool GrblJogController::jogImpl(qreal x, qreal y, qreal z)
 
 bool GrblJogController::jogImpl(const QByteArray &command)
 {
-    auto *engine = GrblEngine::instance();
+    auto *engine = m_engine;
     switch (engine->grblStatus()->grblState())
     {
     case GrblStatus::GrblState::Jog:
@@ -155,9 +159,10 @@ bool GrblJogController::jogImpl(const QByteArray &command)
 bool GrblJogController::cancel()
 {
     // 0x85
-    auto *engine = GrblEngine::instance();
+    auto *engine = m_engine;
     qCDebug(JogTraces, "Jog cancel");
-    engine->sendCommand("\x85", QtGrbl::CommandPriority::Back);
+    // Realtime, so the cancel reaches GRBL even while a line awaits its "ok".
+    engine->sendCommand("\x85", QtGrbl::CommandPriority::Realtime);
     return true;
 }
 

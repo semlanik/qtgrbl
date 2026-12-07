@@ -26,7 +26,7 @@
 #include "digitalnumberdisplay.h"
 
 #include <cmath>
-#include <algorithm>
+#include <QByteArray>
 DigitalNumberDisplayImpl::DigitalNumberDisplayImpl()
 {
 }
@@ -103,18 +103,33 @@ void DigitalNumberDisplayImpl::setFits(bool newFits)
 
 void DigitalNumberDisplayImpl::recalculate()
 {
-    if (!m_value) {
+    auto invalid = [this] {
+        setIntegerValue(0);
+        setDecimalValue(0);
         setCalculatedBefore(-1);
         setCalculatedAfter(-1);
         setFits(false);
+    };
+    // Both components are stored as int. Bound precision before formatting,
+    // and let checked decimal parsing reject values outside that storage range.
+    if (!m_value || !std::isfinite(*m_value) || m_before < 1 || m_before > 10
+        || m_after < 1 || m_after > 9) {
+        invalid();
         return;
     }
-
-    const auto absValue = std::abs(*m_value);
-    setIntegerValue(std::abs(int(*m_value)));
-    setDecimalValue(std::round((absValue - qreal(m_integerValue)) * std::pow(10, m_after)));
-    setCalculatedBefore(std::max(0, int(std::log10(m_integerValue))) + 1);
-    setCalculatedAfter(std::max(0, int(std::log10(m_decimalValue))) + 1);
+    const auto text = QByteArray::number(std::abs(*m_value), 'f', m_after);
+    const auto point = text.indexOf('.');
+    if (point <= 0) { invalid(); return; }
+    bool integerOk = false, decimalOk = false;
+    const int integer = text.first(point).toInt(&integerOk);
+    const int decimal = text.sliced(point + 1).toInt(&decimalOk);
+    if (!integerOk || !decimalOk) { invalid(); return; }
+    int decimalDigits = 1;
+    for (int remaining = decimal; remaining >= 10; remaining /= 10) ++decimalDigits;
+    setIntegerValue(integer);
+    setDecimalValue(decimal);
+    setCalculatedBefore(int(point));
+    setCalculatedAfter(decimalDigits);
     setFits(m_calculatedBefore <= m_before && m_calculatedAfter <= m_after);
 
     qDebug() << *this;

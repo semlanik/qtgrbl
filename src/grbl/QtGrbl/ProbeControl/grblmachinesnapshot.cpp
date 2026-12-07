@@ -1,0 +1,113 @@
+/*
+ * MIT License
+ *
+ * Copyright (c) 2026 Alexey Edelev <semlanik@gmail.com>
+ *
+ * This file is part of QtGrbl project https://github.com/semlanik/qtgrbl
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy of this
+ * software and associated documentation files (the "Software"), to deal in the Software
+ * without restriction, including without limitation the rights to use, copy, modify,
+ * merge, publish, distribute, sublicense, and/or sell copies of the Software, and
+ * to permit persons to whom the Software is furnished to do so, subject to the following
+ * conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all copies
+ * or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+ * PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+ * FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+ * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ * DEALINGS IN THE SOFTWARE.
+ */
+
+#include "grblmachinesnapshot.h"
+#include <QRegularExpression>
+
+namespace QtGrbl {
+bool MachineSnapshot::consume(const QByteArray &response, QString *error)
+{
+    const auto line = response.trimmed();
+    auto fail = [&](const char *message) { m_invalid=true; if (error) *error = QString::fromLatin1(message); return false; };
+    if (line.startsWith("$13=")) {
+        if (line != "$13=0" && line != "$13=1") return fail("Invalid $13 report-units setting");
+        reportScale = line == "$13=1" ? 25.4 : 1;
+        m_reporting = true;
+    } else if (line.startsWith("[GC:")) {
+        if (!line.endsWith(']')) return fail("Malformed modal report");
+        m_wcs=m_g92=m_tlo=m_position=false;
+        bool units=false, distance=false, feedMode=false, wcs=false, planeFound=false, motionFound=false,feedFound=false;
+        for (const auto &token : line.mid(4,line.size()-5).split(' ')) {
+            if (token == "G20" || token == "G21") { unitScale = token=="G20" ? 25.4 : 1; units=true; }
+            else if (token == "G90" || token == "G91") { incremental=token=="G91"; distance=true; }
+            else if (token == "G93" || token == "G94") { inverseTime=token=="G93"; feedMode=true; }
+            else if (token == "G17" || token == "G18" || token == "G19") { plane=token.mid(1).toInt(); planeFound=true; }
+            else if (token == "G0" || token == "G1" || token == "G2" || token == "G3" || token == "G80") {
+                motion=token.mid(1).toInt(); motionFound=true;
+            } else if (token=="G38.2" || token=="G38.3" || token=="G38.4" || token=="G38.5") {
+                motion=380+token.right(1).toInt(); motionFound=true;
+            } else if (token.startsWith('G')) {
+                bool ok=false; int code=token.mid(1).toInt(&ok);
+                if (ok && code>=54 && code<=59) { coordinateSystem=code; wcs=true; }
+            } else if (token.startsWith('F')) {
+                bool ok=false; feed=token.mid(1).toDouble(&ok);
+                if (!ok || !std::isfinite(feed) || feed<0) return fail("Invalid modal feed rate");
+                feedFound=true;
+            }
+        }
+        feed *= reportScale;
+        if (!std::isfinite(feed)) return fail("Nonfinite modal feed rate");
+        m_modal=units && distance && feedMode && wcs && planeFound && motionFound && feedFound;
+        if (!m_modal) return fail("Incomplete/unsupported modal report");
+    } else if (line.startsWith("[G") || line.startsWith("[TLO:")) {
+        if (!m_reporting || !m_modal) return true;
+        const QByteArray wcsPrefix="[G" + QByteArray::number(coordinateSystem) + ':';
+        auto readVector = [&](const QByteArray &prefix, Numeric::Position &target, bool &flag) {
+            if (!line.startsWith(prefix)) return true;
+            if (!line.endsWith(']') || !Numeric::triplet(line.mid(prefix.size(),line.size()-prefix.size()-1),target,reportScale))
+                return false;
+            flag=true; return true;
+        };
+        if (!readVector(wcsPrefix,m_wcsValue,m_wcs) || !readVector("[G92:",m_g92Value,m_g92))
+            return fail("Invalid work coordinate parameters");
+        if (line.startsWith("[TLO:")) {
+            bool ok=false;
+            m_tloValue=line.mid(5,line.size()-6).toDouble(&ok)*reportScale;
+            if (!line.endsWith(']') || !ok || !std::isfinite(m_tloValue)) return fail("Invalid tool length offset");
+            m_tlo=true; toolLengthOffset=m_tloValue;
+        }
+        if (m_wcs && m_g92 && m_tlo) {
+            for (int i=0;i<3;++i) offset[i]=m_wcsValue[i]+m_g92Value[i]+(i==2 ? m_tloValue : 0);
+            if (!Numeric::finite(offset)) return fail("Nonfinite work offset");
+        }
+    } else if (line.startsWith('<')) {
+        if (!m_wcs || !m_g92 || !m_tlo || !line.endsWith('>')) return true;
+        const auto fields=line.mid(1,line.size()-2).split('|');
+        idle=fields.first()=="Idle";
+        bool found=false;
+        for (const auto &field : fields) {
+            if (field.startsWith("MPos:") || field.startsWith("WPos:")) {
+                Numeric::Position p;
+                if (found || !Numeric::triplet(field.mid(5),p,reportScale)) return fail("Malformed position report");
+                position=p;
+                if (field.startsWith("MPos:")) for (int i=0;i<3;++i) position[i]-=offset[i];
+                found=true;
+            }
+        }
+        m_position=found && Numeric::finite(position);
+        if (!m_position) return fail("Missing machine position");
+    }
+    return true;
+}
+bool MachineSnapshot::ready() const
+{ return !m_invalid && m_reporting && m_modal && m_wcs && m_g92 && m_tlo && m_position && idle; }
+QByteArray MachineSnapshot::restoreModes() const
+{
+    return (unitScale==1 ? QByteArray("G21") : QByteArray("G20"))
+        + (incremental ? " G91" : " G90") + (inverseTime ? " G93" : " G94")
+        + " G" + QByteArray::number(plane) + " G" + QByteArray::number(motion==2 || motion==3 || motion>=380 ? 0 : motion)
+        + " F" + Numeric::format(inverseTime ? feed : feed/unitScale);
+}
+}

@@ -8,7 +8,7 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 COMPONENTS Core Quick LinguistTools SerialPort Scxml REQUIRED)
+find_package(Qt6 COMPONENTS Core Quick LinguistTools SerialPort Scxml Quick3D REQUIRED)
 
 qt_standard_project_setup(REQUIRES 6.10)
 
@@ -39,6 +39,7 @@ qt_add_resources(qtgrbl res
         res/jog-down-48.png
         res/x-y-axis-48.png
         res/z-axis-48.png
+        res/z-probe-48.png
 )
 
 qt_add_library(QtGrblCommon SHARED
