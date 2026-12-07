@@ -75,6 +75,7 @@ Window {
 
     SideToolbar {
         id: leftToolbar
+        objectName: "leftPanel"
         maxWidth: root.width - rightToolbar.width - toolBar.minWidth
         position: "left"
         content: ObjectModel {
@@ -113,6 +114,7 @@ Window {
 
     SideToolbar {
         id: rightToolbar
+        objectName: "rightPanel"
         maxWidth: root.width - leftToolbar.width - toolBar.width
         position: "right"
         content: ObjectModel {
@@ -124,6 +126,7 @@ Window {
 
     Item {
         id: preview
+        objectName: "preview"
         property int minWidth: 200
         WorkEnvelopeView {
             anchors { fill: parent; margins: Theme.grid }

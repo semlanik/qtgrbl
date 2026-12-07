@@ -50,7 +50,9 @@ Item {
         strokeColor: Theme.faintInk
     }
     Text {
-        x: Theme.grid
+        // Clear of the side panels' bookmark tabs, which overlap the frame's
+        // first cell.
+        x: 2 * Theme.grid
         height: 2 * Theme.grid
         verticalAlignment: Text.AlignVCenter
         text: qsTr("work envelope — plan view")

@@ -66,7 +66,9 @@ For new controls, bind the C++ action and applicable policy together. Reset
 (soft reset) is enabled in every connected state: it is the only exit from Sleep and
 the abort for homing. Resume covers hold and door (Door:0 awaits cycle start); the
 console covers idle, alarm and check so `$C` can be left again. The central
-preview area is currently an empty item.
+preview area shows `WorkEnvelopeView`. Each `SideToolbar` collapses with its
+`BookmarkTab` (on the panel's inner edge; `collapsed` gives the panel zero width,
+so the preview takes the space and the tab stays on the window edge).
 
 ## Jogging
 

@@ -137,6 +137,8 @@ private slots:
     void queryableControllerReadsDuringConnect();
     void mainWindowPolicies_data();
     void mainWindowPolicies();
+    void sidePanelsCollapse_data();
+    void sidePanelsCollapse();
     void jogControlsStayEnabled();
     void displayedLimits_data();
     void displayedLimits();
@@ -481,6 +483,46 @@ void TestStateMachine::mainWindowPolicies()
     // Main emits unrelated pre-existing warnings (test-missing icons, layout
     // binding loops); this test checks policies only.
     warnings->clear();
+}
+void TestStateMachine::sidePanelsCollapse_data()
+{
+    QTest::addColumn<QString>("panel"); QTest::addColumn<QString>("hide"); QTest::addColumn<QString>("show");
+    // The glyph points the way a click moves the panel.
+    QTest::newRow("left") << QString("leftPanel") << QString("<") << QString(">");
+    QTest::newRow("right") << QString("rightPanel") << QString(">") << QString("<");
+}
+void TestStateMachine::sidePanelsCollapse()
+{
+    QFETCH(QString, panel); QFETCH(QString, hide); QFETCH(QString, show);
+    machine->setProperty("running", false); QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> window(component.create());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    // Main emits unrelated pre-existing warnings (layout binding loops).
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    QCoreApplication::processEvents();  // Main maximizes itself on completion.
+    const qreal windowWidth = window->property("width").toReal();
+    auto *side = window->findChild<QQuickItem *>(panel);
+    auto *tab = window->findChild<QQuickItem *>(panel + "Tab");
+    auto *preview = window->findChild<QQuickItem *>("preview");
+    QVERIFY(side && tab && preview);
+    const qreal openWidth = preview->width();
+    QCOMPARE(tab->property("glyph").toString(), hide);
+    QVERIFY(QMetaObject::invokeMethod(tab, "clicked"));
+    QVERIFY(side->property("collapsed").toBool());
+    QCOMPARE(side->width(), 0.0);
+    QCOMPARE(tab->property("glyph").toString(), show);
+    // The drawing takes the panel's width; the tab stays on screen at the edge.
+    QCOMPARE(preview->width(), openWidth + 26 * 16);
+    const QPointF tabPos = tab->mapToScene(QPointF(0, 0));
+    QVERIFY2(tabPos.x() >= 0 && tabPos.x() + tab->width() <= windowWidth,
+             qPrintable(QString("tab at %1 in a %2 px window").arg(tabPos.x()).arg(windowWidth)));
+    QVERIFY(tab->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(tab, "clicked"));
+    QVERIFY(!side->property("collapsed").toBool());
+    QCOMPARE(preview->width(), openWidth);
 }
 void TestStateMachine::displayedLimits_data()
 {

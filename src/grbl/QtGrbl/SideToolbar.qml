@@ -30,44 +30,45 @@ import BlueprintTheme
 // Column of tool panels along the left or right window edge. Its position,
 // width and content margins are whole grid cells; the right-hand one is
 // snapped to the last full cell rather than to the (arbitrary) window edge.
+// A bookmark tab on the inner edge hides the panel; while hidden the panel
+// takes no width and the tab stays on the window edge to bring it back.
 Item {
     id: root
     property int maxWidth
     property int minWidth: 200
-    property alias headerText: _headerText.text
     property alias content: _toolList.model
     property string position: "left" //might be left or right, better to use enum here
-    x: position === "right" && parent ? Theme.snap(parent.width - width) : 0
+    property bool collapsed: false
+    readonly property bool onLeft: position !== "right"
+    readonly property int panelWidth: 26 * Theme.grid
+    x: !onLeft && parent ? Theme.snap(parent.width - width) : 0
     y: 0
+    // Above the drawing, so the tab overlaps the drawing frame.
+    z: 1
     height: parent ? parent.height : 0
-    width: 26 * Theme.grid
-
-    Row {
-        id: _header
-        height: Theme.controlHeight
-        Text {
-            id: _headerText //Should display active settings name
-            anchors.verticalCenter: parent.verticalCenter
-            color: Theme.ink
-        }
-
-        Button {
-            text: "X"
-        }
-    }
+    width: collapsed ? 0 : panelWidth
 
     Column {
-        anchors {
-            top: _header.bottom
-            topMargin: Theme.grid
-            left: parent.left
-            leftMargin: Theme.grid
-            right: parent.right
-            rightMargin: Theme.grid
-        }
+        visible: !root.collapsed
+        // First row below the main toolbar.
+        y: 3 * Theme.grid
+        x: Theme.grid
+        width: root.panelWidth - 2 * Theme.grid
         spacing: Theme.grid
         Repeater {
             id: _toolList
         }
+    }
+
+    BookmarkTab {
+        objectName: root.objectName + "Tab"
+        // Hangs off the inner edge: right edge of the left panel, left edge of
+        // the right one. With the panel collapsed that edge is the window's.
+        x: root.onLeft ? root.width : -width
+        y: 3 * Theme.grid
+        attachedLeft: root.onLeft
+        glyph: root.onLeft === root.collapsed ? ">" : "<"
+        text: root.collapsed ? qsTr("Show panel") : qsTr("Hide panel")
+        onClicked: root.collapsed = !root.collapsed
     }
 }
