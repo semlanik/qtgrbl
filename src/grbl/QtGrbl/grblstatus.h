@@ -101,7 +101,7 @@ class GrblStatus : public GrblAbstractDataModel
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(GrblState grblState READ grblState NOTIFY grblStateChanged)
-    Q_PROPERTY(QString grblStateString READ grblStateString NOTIFY grblStateChanged)
+    Q_PROPERTY(QString grblStateString READ grblStateString NOTIFY grblStateStringChanged)
     Q_PROPERTY(QtGrbl::GrblCoordinates mPos READ mPos NOTIFY posChanged)
     Q_PROPERTY(QtGrbl::GrblCoordinates wPos READ wPos NOTIFY posChanged)
     // GRBL reports one of MPos/WPos and sends the work offset (WCO) only every
@@ -137,10 +137,15 @@ public:
     bool wPosKnown() const { return isValid() && (!m_lastUpdateMPos || m_wcoKnown); }
 
     QString grblStateString() const;
+    // Re-announces the state text after a language change.
+    void retranslate() { emit grblStateStringChanged(); }
     void setFeedSpeed(qreal newFeedSpeed);
 
 signals:
     void grblStateChanged();
+    // The text changes with the state and with the language; the state
+    // signal stays a pure state change for the connection state machine.
+    void grblStateStringChanged();
 
     void feedSpeedChanged();
     void posChanged();

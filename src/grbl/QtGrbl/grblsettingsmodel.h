@@ -173,6 +173,8 @@ public:
     bool setData(const QModelIndex &index, const QVariant &value, int role = Qt::EditRole) override;
 
     bool hasChanges() const;
+    // Names and units are translated when read: refresh every row.
+    void retranslate();
 
 signals:
     void hasChangesChanged();

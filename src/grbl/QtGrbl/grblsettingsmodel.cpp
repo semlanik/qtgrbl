@@ -194,6 +194,11 @@ QHash<int, QByteArray> GrblSettingsModel::roleNames() const
     return roles;
 }
 
+void GrblSettingsModel::retranslate()
+{
+    emit dataChanged(index(0), index(rowCount() - 1), { SettingModelRoles::Data });
+}
+
 int GrblSettingsModel::rowCount(const QModelIndex &parent) const
 {
     return SettingsSize;

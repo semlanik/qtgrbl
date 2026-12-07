@@ -38,9 +38,15 @@ Row {
             required property string modelData
             required property int index
             objectName: "theme_" + modelData
-            // Whole cells; the last button takes what is left.
-            width: index < Theme.names.length - 1 ? Theme.snap(root.width / Theme.names.length)
-                                                  : root.width - (Theme.names.length - 1) * Theme.snap(root.width / Theme.names.length)
+            // Whole cells, spare cells to the first buttons; the last button
+            // takes what is left.
+            readonly property int cells: Math.floor(root.width / Theme.grid)
+            readonly property int count: Theme.names.length
+            function cellsBefore(i) {
+                return i * Math.floor(cells / count) + Math.min(i, cells % count)
+            }
+            width: index < count - 1 ? (cellsBefore(index + 1) - cellsBefore(index)) * Theme.grid
+                                     : root.width - cellsBefore(index) * Theme.grid
             text: Theme.titles[modelData]
             checkable: true
             checked: Theme.name === modelData

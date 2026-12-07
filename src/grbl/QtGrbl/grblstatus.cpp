@@ -106,6 +106,7 @@ struct GrblStatus::Fields
 
 GrblStatus::GrblStatus()
 {
+    connect(this, &GrblStatus::grblStateChanged, this, &GrblStatus::grblStateStringChanged);
     // The state text reads "-" while invalid, so it changes with isValid.
     // isValidChanged follows every report; re-announce only on a real change.
     connect(this, &GrblAbstractDataModel::isValidChanged, this, [this] {

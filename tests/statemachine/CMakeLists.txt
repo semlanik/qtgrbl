@@ -17,3 +17,14 @@ qt_add_resources(test_statemachine state_test_assets
         "${CMAKE_SOURCE_DIR}/src/grbl/res/x-y-axis-48.png"
         "${CMAKE_SOURCE_DIR}/src/grbl/res/z-axis-48.png"
 )
+
+# The Russian and German catalogues, at the path GrblLanguage loads from.
+find_package(Qt6 COMPONENTS LinguistTools REQUIRED)
+qt_add_lrelease(
+    TS_FILES "${CMAKE_SOURCE_DIR}/src/grbl/i18n/qtgrbl_ru.ts" "${CMAKE_SOURCE_DIR}/src/grbl/i18n/qtgrbl_de.ts"
+    QM_FILES_OUTPUT_VARIABLE state_test_qm_files)
+qt_add_resources(test_statemachine state_test_i18n
+    PREFIX "/qtgrbl/i18n"
+    BASE "${CMAKE_CURRENT_BINARY_DIR}"
+    FILES ${state_test_qm_files}
+)

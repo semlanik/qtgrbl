@@ -135,12 +135,29 @@ Window {
         maxWidth: root.width - leftToolbar.width - toolBar.width
         position: "right"
         content: ObjectModel {
-            BlueprintSection {
-                objectName: "themeSection"
+            // Theme and language side by side, one cell apart.
+            Item {
+                objectName: "appearanceRow"
                 width: parent ? parent.width : 0
-                title: qsTr("Theme")
-                ThemeSelector {
-                    width: parent.width
+                height: Math.max(themeSection.height, languageSection.height)
+                BlueprintSection {
+                    id: themeSection
+                    objectName: "themeSection"
+                    width: parent.width - languageSection.width - Theme.grid
+                    title: qsTr("Theme")
+                    ThemeSelector {
+                        width: parent.width
+                    }
+                }
+                BlueprintSection {
+                    id: languageSection
+                    objectName: "languageSection"
+                    x: parent.width - width
+                    width: languageSelector.width
+                    title: qsTr("Language")
+                    LanguageSelector {
+                        id: languageSelector
+                    }
                 }
             }
             BlueprintSection {

@@ -130,16 +130,22 @@ GrblGCodeState::GrblGCodeState(const QByteArray &stateData, QObject *parent)
         if (m_wasValid == isValid())
             return;
         m_wasValid = isValid();
-        emit motionModeChanged();
-        emit planeSelectChanged();
-        emit distanceModeChanged();
-        emit feedRateModeChanged();
-        emit unitsModeChanged();
-        emit programModeChanged();
-        emit spindleStateChanged();
-        emit coolantStateChanged();
+        retranslate();
     });
     parseRawData(stateData);
+}
+
+void GrblGCodeState::retranslate()
+{
+    // Nothing but bindings listens to these; they re-read every display string.
+    emit motionModeChanged();
+    emit planeSelectChanged();
+    emit distanceModeChanged();
+    emit feedRateModeChanged();
+    emit unitsModeChanged();
+    emit programModeChanged();
+    emit spindleStateChanged();
+    emit coolantStateChanged();
 }
 
 bool GrblGCodeState::parseData()

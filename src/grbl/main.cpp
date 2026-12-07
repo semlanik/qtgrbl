@@ -24,14 +24,12 @@
  */
 #include <QFontDatabase>
 #include <QGuiApplication>
-#include <QLibraryInfo>
-#include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
-#include <QTranslator>
 
 #include "grblconsole.h"
 #include "grblengine.h"
+#include "grbllanguage.h"
 #include "grblserial.h"
 
 #include <QSurfaceFormat>
@@ -61,18 +59,11 @@ int main(int argc, char *argv[])
                      QtGrbl::GrblConsole::instance(), &QtGrbl::GrblConsole::writeResponse);
     app.setFont(QFont("IBM Plex Mono", 10));
 
-    // Qt's own strings (file dialogs) and the app's, for the system locale.
-    // A missing translation leaves the English source text.
-    QTranslator qtTranslator;
-    if (qtTranslator.load(QLocale(), QStringLiteral("qtbase"), QStringLiteral("_"),
-                          QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
-        app.installTranslator(&qtTranslator);
-    QTranslator appTranslator;
-    if (appTranslator.load(QLocale(), QStringLiteral("qtgrbl"), QStringLiteral("_"),
-                           QStringLiteral(":/qtgrbl/i18n")))
-        app.installTranslator(&appTranslator);
+    // The saved language, else the system's; switchable at runtime.
+    QtGrbl::GrblLanguage::instance()->initialize();
 
     QQmlApplicationEngine engine;
+    QtGrbl::GrblLanguage::instance()->setEngine(&engine);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         []() { QCoreApplication::exit(-1); }, Qt::QueuedConnection);

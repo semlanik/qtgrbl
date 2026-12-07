@@ -27,6 +27,7 @@
 
 #include "ProbeControl/grblgcodecompensator.h"
 #include "grblgcodestate.h"
+#include "grbllanguage.h"
 #include "grblserial.h"
 #include "grblstatus.h"
 #include <QDir>
@@ -55,6 +56,12 @@ GrblEngine::GrblEngine(QObject *parent)
 {
     m_settingsProxy->setSourceModel(m_settings.get());
     m_settingsProxy->sort(0, Qt::AscendingOrder);
+    // Model text is translated when read: re-announce it in the new language.
+    connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this, [this] {
+        m_gcodeState->retranslate();
+        m_grblStatus->retranslate();
+        m_settings->retranslate();
+    });
     initStatusUpdates();
     m_probe = std::make_unique<GrblProbeController>();
     m_operationTimeout.setSingleShot(true);

@@ -1166,12 +1166,17 @@
         <translation>Tippbetrieb</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+23"/>
         <source>Theme</source>
         <translation>Design</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
+        <source>Language</source>
+        <translation>Sprache</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Work log</source>
         <translation>Protokoll</translation>
     </message>
@@ -1408,7 +1413,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+62"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+69"/>
         <source>Controller response timed out</source>
         <translation>Zeitüberschreitung bei der Controller-Antwort</translation>
     </message>
@@ -1516,7 +1521,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblGCodeState</name>
     <message>
-        <location filename="../QtGrbl/grblgcodestate.cpp" line="+393"/>
+        <location filename="../QtGrbl/grblgcodestate.cpp" line="+399"/>
         <source>rapid</source>
         <translation>Eilgang</translation>
     </message>
@@ -1747,7 +1752,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblStatus</name>
     <message>
-        <location filename="../QtGrbl/grblstatus.cpp" line="+254"/>
+        <location filename="../QtGrbl/grblstatus.cpp" line="+255"/>
         <source>Idle</source>
         <translation>Bereit</translation>
     </message>

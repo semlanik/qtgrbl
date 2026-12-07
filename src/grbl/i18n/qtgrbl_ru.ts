@@ -1166,12 +1166,17 @@
         <translation>Перемещение</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+23"/>
         <source>Theme</source>
         <translation>Тема</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
+        <source>Language</source>
+        <translation>Язык</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Work log</source>
         <translation>Журнал</translation>
     </message>
@@ -1408,7 +1413,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+62"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+69"/>
         <source>Controller response timed out</source>
         <translation>Истекло время ожидания ответа контроллера</translation>
     </message>
@@ -1516,7 +1521,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblGCodeState</name>
     <message>
-        <location filename="../QtGrbl/grblgcodestate.cpp" line="+393"/>
+        <location filename="../QtGrbl/grblgcodestate.cpp" line="+399"/>
         <source>rapid</source>
         <translation>ускоренно</translation>
     </message>
@@ -1747,7 +1752,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblStatus</name>
     <message>
-        <location filename="../QtGrbl/grblstatus.cpp" line="+254"/>
+        <location filename="../QtGrbl/grblstatus.cpp" line="+255"/>
         <source>Idle</source>
         <translation>Ожидание</translation>
     </message>

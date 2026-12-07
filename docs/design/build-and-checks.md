@@ -32,9 +32,21 @@ text stay literal. After changing text, refresh the catalogue with
 `src/grbl/i18n/qtgrbl_en.ts` (English source) and the Russian and German
 catalogues, `qtgrbl_ru.ts` and `qtgrbl_de.ts`. New or changed texts in those two arrive
 unfinished: translate them, then check that they fit. Fixed-width controls (the
-jog row, toolbar buttons) take about 6–12 characters. Add a language as another
-`i18n/qtgrbl_<lang>.ts` in `qt_add_translations`. `main.cpp` loads the
-system locale's `qtbase` and `qtgrbl` catalogues and falls back to English.
+jog row, toolbar buttons) take about 6–12 characters. To add a language, add another
+`i18n/qtgrbl_<lang>.ts` to `qt_add_translations`. Then add its code to
+`GrblLanguage` and its native two-letter label to `LanguageSelector.qml`.
+
+`GrblLanguage` (QML singleton) owns the language. At startup it installs the
+saved choice, else the first supported system UI language, else English. The
+`LanguageSelector` beside the theme switches it at runtime: the translators are
+swapped, the choice is saved in `appearance.ini`, and the QML engine is
+retranslated. QML text in `qsTr()` bindings follows automatically. Text that C++ translates when it is
+read must be re-announced on `GrblLanguage::languageChanged`; `GrblEngine` does
+this for the G-code state, machine state and settings models. The state text
+uses its own notify signal, so a language change is never a machine state
+change. Imperatively set text (popup texts, connection errors, engine errors)
+keeps the language it was set in unless its owner listens for the change, as
+`GrblMessagePopup` does.
 
 Root `include(CTest)` registers these tests:
 

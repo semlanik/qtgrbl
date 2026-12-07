@@ -14,6 +14,7 @@ qt_add_qml_module(QtGrbl
         SideToolbar.qml
         BookmarkTab.qml
         ThemeSelector.qml
+        LanguageSelector.qml
         WindowControls.qml
         DigitalNumberDisplay.qml
         GCodeStateItem.qml
@@ -40,6 +41,7 @@ qt_add_qml_module(QtGrbl
         grblsettingsmodel.h grblsettingsmodel.cpp
         grblerrorcodemapper.h grblerrorcodemapper.cpp
         grblalarmcodemapper.h grblalarmcodemapper.cpp
+        grbllanguage.h grbllanguage.cpp
         digitalnumberdisplay.h digitalnumberdisplay.cpp
         ProbeControl/grblprobecontroller.cpp ProbeControl/grblprobecontroller.h
         ProbeControl/grblnumeric.h

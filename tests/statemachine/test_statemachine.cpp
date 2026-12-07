@@ -24,6 +24,8 @@
  */
 
 #include "digitalnumberdisplay.h"
+#include "grblengine.h"
+#include "grbllanguage.h"
 #include "grblstatus.h"
 #include "statepolicy.h"
 #include <QEvent>
@@ -34,6 +36,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QtTest>
@@ -188,6 +191,7 @@ private slots:
     void mainWindowPolicies();
     void messagePopupIsShared();
     void themeSelection();
+    void languageSelection();
     void framelessWindowControls();
     void bottomMargin();
     void sidePanelsCollapse_data();
@@ -751,6 +755,72 @@ void TestStateMachine::themeSelection()
     // Unknown names are ignored.
     QVERIFY(QMetaObject::invokeMethod(theme, "setTheme", Q_ARG(QVariant, "sepia")));
     QCOMPARE(theme->property("name").toString(), QString("light"));
+}
+void TestStateMachine::languageSelection()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> window(component.create());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    QCoreApplication::processEvents();
+    auto *language = QtGrbl::GrblLanguage::instance();
+    QCOMPARE(qml->singletonInstance<QtGrbl::GrblLanguage *>("QtGrbl", "GrblLanguage"), language);
+    const auto restore = qScopeGuard([language] { language->setLanguage("en"); });
+    const auto find = [&](const QString &objectName) -> QQuickItem * {
+        QList<QQuickItem *> queue{ qobject_cast<QQuickWindow *>(window.get())->contentItem() };
+        while (!queue.isEmpty()) {
+            auto *item = queue.takeFirst();
+            if (item->objectName() == objectName)
+                return item;
+            queue += item->childItems();
+        }
+        return nullptr;
+    };
+    // Text from C++ follows the language without a state change.
+    auto *status = QtGrbl::GrblEngine::instance()->grblStatus();
+    status->parseRawData("<Idle|MPos:0,0,0>");
+    QSignalSpy stateChanges(status, &QtGrbl::GrblStatus::grblStateChanged);
+    QSignalSpy stateTextChanges(status, &QtGrbl::GrblStatus::grblStateStringChanged);
+    auto *themeSection = find("themeSection");
+    QVERIFY(themeSection);
+
+    struct Row
+    {
+        QString code, label, theme, idle;
+    };
+    const QList<Row> rows{
+        { "de", "DE", "Design", "Bereit"   },
+        { "ru", "РУ", "Тема",   "Ожидание" },
+        { "en", "EN", "Theme",  "Idle"     }
+    };
+    for (const auto &row : rows) {
+        auto *button = find("language_" + row.code);
+        QVERIFY2(button, qPrintable(row.code));
+        // Codes are written in their own language, whatever the current one.
+        QCOMPARE(button->property("text").toString(), row.label);
+        stateTextChanges.clear();
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QCOMPARE(language->language(), row.code);
+        for (const auto &other : rows)
+            QCOMPARE(find("language_" + other.code)->property("checked").toBool(),
+                     other.code == row.code);
+        QCOMPARE(themeSection->property("title").toString(), row.theme);
+        QCOMPARE(status->grblStateString(), row.idle);
+        QCOMPARE(stateTextChanges.count(), 1);
+        // The choice is kept with the theme.
+        QSettings saved(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
+                            + "/appearance.ini",
+                        QSettings::IniFormat);
+        QCOMPARE(saved.value("appearance/language").toString(), row.code);
+    }
+    QCOMPARE(stateChanges.count(), 0);
+    // Unsupported codes are ignored.
+    language->setLanguage("fr");
+    QCOMPARE(language->language(), QString("en"));
 }
 void TestStateMachine::messagePopupIsShared()
 {

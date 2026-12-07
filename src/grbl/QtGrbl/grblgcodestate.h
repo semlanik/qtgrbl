@@ -64,7 +64,7 @@ class GrblGCodeState : public GrblAbstractDataModel
                    arcIJKDistanceModeChanged)
 
     // Display text: the G/M code and a short name, or "-" while the state is
-    // not read. Each also changes with isValid (see the constructor).
+    // not read. Each also changes with isValid and the language (retranslate()).
     Q_PROPERTY(QString motionModeString READ motionModeString NOTIFY motionModeChanged)
     Q_PROPERTY(QString planeSelectString READ planeSelectString NOTIFY planeSelectChanged)
     Q_PROPERTY(QString distanceModeString READ distanceModeString NOTIFY distanceModeChanged)
@@ -162,6 +162,8 @@ public:
     QString programModeString() const;
     QString spindleStateString() const;
     QString coolantStateString() const;
+    // Re-announces every display string, e.g. after a language change.
+    void retranslate();
 
     void setToolNumber(int toolNumber);
     void setSpindleSpeed(qreal spindleSpeed);
