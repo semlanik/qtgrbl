@@ -41,10 +41,8 @@ T.ToolBar {
     font.family: Theme.monoFamily
     font.pointSize: Theme.fontSize
 
-    background: Rectangle {
-        implicitHeight: Theme.controlHeight + 2 * Theme.padding
-        color: Theme.panel
-        border.color: Theme.ink
-        border.width: Theme.line
+    background: DashedRect {
+        implicitHeight: Theme.controlHeight
+        fillColor: Theme.panel
     }
 }

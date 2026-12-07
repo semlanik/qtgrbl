@@ -24,12 +24,13 @@
  */
 import QtQuick
 
-// Blueprint paper: plain blue with a drafting grid (minor 16 px, major 80 px).
+// Blueprint paper: plain blue with the drafting grid (Theme.grid / Theme.majorGrid).
+// Lines sit on pixel columns/rows that are multiples of the step.
 Rectangle {
     id: root
     property bool showGrid: true
-    property int minorStep: 16
-    property int majorStep: 80
+    property int minorStep: Theme.grid
+    property int majorStep: Theme.majorGrid
     color: Theme.paper
 
     Canvas {

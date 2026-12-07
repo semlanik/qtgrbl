@@ -28,6 +28,10 @@ import QtQuick.Shapes
 
 // Rectangle outline that can be dashed, like a hidden line on a drawing.
 // Rectangle.border cannot dash, so disabled controls use this instead.
+// The outline is drawn on the box's edges, not inside them: an item at x
+// spanning width w strokes pixel columns x and x + w (one past its right
+// edge), so a grid-sized item lines up with two grid lines and neighbouring
+// items share a line.
 // The Shape sits inside a plain Item: a Shape derives its implicit size from
 // its path, and a path that follows the control's size would otherwise make
 // the control's implicit size depend on itself (binding/polish loops).
@@ -50,8 +54,8 @@ Item {
             PathRectangle {
                 x: root.strokeWidth / 2
                 y: root.strokeWidth / 2
-                width: Math.max(0, root.width - root.strokeWidth)
-                height: Math.max(0, root.height - root.strokeWidth)
+                width: root.width
+                height: root.height
             }
         }
     }

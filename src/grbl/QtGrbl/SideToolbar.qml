@@ -27,26 +27,27 @@ import QtQuick
 import QtQuick.Controls
 import BlueprintTheme
 
-Rectangle {
+// Column of tool panels along the left or right window edge. Its position,
+// width and content margins are whole grid cells; the right-hand one is
+// snapped to the last full cell rather than to the (arbitrary) window edge.
+Item {
     id: root
     property int maxWidth
     property int minWidth: 200
     property alias headerText: _headerText.text
     property alias content: _toolList.model
     property string position: "left" //might be left or right, better to use enum here
-    color: "transparent"
-    anchors {
-        left: position == "left" ? parent.left : undefined
-        right: position == "right" ? parent.right : undefined
-        top: parent.top
-        bottom: parent.bottom
-    }
-    width: 400
+    x: position === "right" && parent ? Theme.snap(parent.width - width) : 0
+    y: 0
+    height: parent ? parent.height : 0
+    width: 26 * Theme.grid
 
     Row {
         id: _header
+        height: Theme.controlHeight
         Text {
             id: _headerText //Should display active settings name
+            anchors.verticalCenter: parent.verticalCenter
             color: Theme.ink
         }
 
@@ -56,16 +57,17 @@ Rectangle {
     }
 
     Column {
-        anchors.top: _header.bottom
-        anchors.topMargin: Theme.padding
-        anchors.left: parent.left
-        anchors.leftMargin: 12
-        anchors.right: parent.right
-        anchors.rightMargin: 12
-        spacing: 12
+        anchors {
+            top: _header.bottom
+            topMargin: Theme.grid
+            left: parent.left
+            leftMargin: Theme.grid
+            right: parent.right
+            rightMargin: Theme.grid
+        }
+        spacing: Theme.grid
         Repeater {
             id: _toolList
-            anchors.fill: parent
         }
     }
 }

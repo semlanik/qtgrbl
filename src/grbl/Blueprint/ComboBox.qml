@@ -35,11 +35,11 @@ import BlueprintTheme
 T.ComboBox {
     id: control
 
-    implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
-                            implicitContentWidth + leftPadding + rightPadding)
-    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
+    implicitWidth: Theme.snapUp(Math.max(implicitBackgroundWidth + leftInset + rightInset,
+                                         implicitContentWidth + leftPadding + rightPadding))
+    implicitHeight: Theme.snapUp(Math.max(implicitBackgroundHeight + topInset + bottomInset,
                              implicitContentHeight + topPadding + bottomPadding,
-                             implicitIndicatorHeight + topPadding + bottomPadding)
+                             implicitIndicatorHeight + topPadding + bottomPadding))
 
     font.family: Theme.monoFamily
     font.pointSize: Theme.fontSize
@@ -120,7 +120,7 @@ T.ComboBox {
     opacity: enabled ? 1 : Theme.disabledOpacity
 
     background: DashedRect {
-        implicitWidth: 140
+        implicitWidth: 9 * Theme.grid
         implicitHeight: Theme.controlHeight
         strokeColor: control.enabled ? Theme.ink : Theme.faintInk
         strokeWidth: control.visualFocus ? Theme.lineStrong : Theme.line

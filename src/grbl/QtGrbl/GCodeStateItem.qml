@@ -27,18 +27,24 @@ import QtQuick
 
 import BlueprintTheme
 
-// One label/value row of the G-code state panel: label dim, value in ink.
-Row {
+// One label/value row of the G-code state panel: one grid row high, label
+// dim, value in ink.
+Item {
     id: root
     property string label
     property string value
+    width: parent ? parent.width : 0
+    height: Theme.grid
     Text {
-        width: 110
+        anchors.verticalCenter: parent.verticalCenter
+        width: 7 * Theme.grid
         text: root.label
         color: Theme.dimInk
         font { family: Theme.monoFamily; pointSize: Theme.smallFontSize + 1 }
     }
     Text {
+        anchors.verticalCenter: parent.verticalCenter
+        x: 7 * Theme.grid
         text: root.value
         color: Theme.ink
         font { family: Theme.monoFamily; pointSize: Theme.fontSize - 1 }

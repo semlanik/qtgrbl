@@ -30,12 +30,19 @@ import BlueprintTheme
 // Plan view of the machine's X/Y travel, drawn like a blueprint detail.
 // GRBL machine coordinates run from 0 at home down to -$130/-$131, so machine
 // zero is the top-right corner (X+ right, Y+ up) and the tool is drawn at MPos.
+// The view itself sits on the grid, so local multiples of Theme.grid are grid
+// lines. The envelope is sized in whole cells: X and Y scales may differ by
+// up to one cell's worth, and the tool marker uses the per-axis scale.
 Item {
     id: root
     readonly property real travelX: Math.max(Math.abs(GrblEngine.jog.xUpperLimit), Math.abs(GrblEngine.jog.xLowerLimit))
     readonly property real travelY: Math.max(Math.abs(GrblEngine.jog.yUpperLimit), Math.abs(GrblEngine.jog.yLowerLimit))
     readonly property bool known: travelX > 0 && travelY > 0
-    readonly property real scale: known ? Math.min((width - 140) / travelX, (height - 150) / travelY) : 0
+    // Room for the dimension lines (right, top) and the title block (bottom).
+    readonly property real fitScale: known ? Math.min((width - 10 * Theme.grid) / travelX,
+                                                      (height - 12 * Theme.grid) / travelY) : 0
+    readonly property int envelopeWidth: Math.max(Theme.grid, Theme.snap(travelX * fitScale))
+    readonly property int envelopeHeight: Math.max(Theme.grid, Theme.snap(travelY * fitScale))
 
     DashedRect {
         anchors.fill: parent
@@ -43,7 +50,9 @@ Item {
         strokeColor: Theme.faintInk
     }
     Text {
-        x: 12; y: 8
+        x: Theme.grid
+        height: 2 * Theme.grid
+        verticalAlignment: Text.AlignVCenter
         text: qsTr("work envelope — plan view")
         color: Theme.dimInk
         font { family: Theme.handFamily; pointSize: 12 }
@@ -51,7 +60,7 @@ Item {
     Text {
         anchors.centerIn: parent
         visible: !root.known
-        width: parent.width - 40
+        width: parent.width - 4 * Theme.grid
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         text: qsTr("Connect to draw the work envelope from $130 / $131")
@@ -59,117 +68,145 @@ Item {
         font { family: Theme.handFamily; pointSize: 13 }
     }
 
+    // Dimension text breaks its line: paper behind the label hides the line
+    // and the grid under it.
+    component DimensionLabel: Rectangle {
+        property alias text: label.text
+        width: label.implicitWidth + Theme.grid
+        height: Theme.grid
+        color: Theme.paper
+        Text {
+            id: label
+            anchors.centerIn: parent
+            color: Theme.dimInk
+            font { family: Theme.monoFamily; pointSize: Theme.smallFontSize; letterSpacing: 1 }
+        }
+    }
+
     Item {
         id: envelope
         visible: root.known
-        width: root.travelX * root.scale
-        height: root.travelY * root.scale
-        anchors.centerIn: parent
-        // Shift up so the dimension line under the envelope stays clear of the title block.
-        anchors.verticalCenterOffset: -20
+        width: root.envelopeWidth
+        height: root.envelopeHeight
+        // Machine zero (top-right corner) on a grid intersection; the envelope
+        // sits a little above centre so its lower edge clears the title block.
+        x: Theme.snap((root.width + width) / 2) - width
+        y: Theme.snap((root.height - height) / 2 - Theme.grid)
+        readonly property real scaleX: width / root.travelX
+        readonly property real scaleY: height / root.travelY
 
-        Rectangle {
+        DashedRect {
             anchors.fill: parent
-            color: "transparent"
-            border.color: Theme.ink
-            border.width: Theme.lineStrong
+            strokeWidth: Theme.lineStrong
         }
-        // X dimension line above the envelope.
-        Row {
-            anchors { bottom: parent.top; bottomMargin: 14; horizontalCenter: parent.horizontalCenter }
+        // X dimension line one cell above the envelope.
+        Item {
+            y: -Theme.grid
             width: parent.width
-            spacing: 6
-            Rectangle { width: (parent.width - xDim.width) / 2 - 6; height: 1; color: Theme.faintInk; anchors.verticalCenter: parent.verticalCenter }
-            Text {
-                id: xDim
+            Rectangle { width: parent.width; height: Theme.line; color: Theme.faintInk }
+            DimensionLabel {
+                anchors.centerIn: parent
                 text: "X " + root.travelX.toFixed(0) + " MM · $130"
-                color: Theme.dimInk
-                font { family: Theme.monoFamily; pointSize: Theme.smallFontSize; letterSpacing: 1 }
             }
-            Rectangle { width: (parent.width - xDim.width) / 2 - 6; height: 1; color: Theme.faintInk; anchors.verticalCenter: parent.verticalCenter }
         }
-        // Y dimension line right of the envelope.
-        Column {
-            anchors { left: parent.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
+        // Y dimension line one cell right of the envelope.
+        Item {
+            x: parent.width + Theme.grid
             height: parent.height
-            spacing: 6
-            Rectangle { height: (parent.height - yDim.width) / 2 - 6; width: 1; color: Theme.faintInk; anchors.horizontalCenter: parent.horizontalCenter }
-            Item {
-                width: yDim.height; height: yDim.width
-                Text {
-                    id: yDim
-                    anchors.centerIn: parent
-                    rotation: 90
-                    text: "Y " + root.travelY.toFixed(0) + " MM · $131"
-                    color: Theme.dimInk
-                    font { family: Theme.monoFamily; pointSize: Theme.smallFontSize; letterSpacing: 1 }
-                }
+            Rectangle { width: Theme.line; height: parent.height; color: Theme.faintInk }
+            DimensionLabel {
+                anchors.centerIn: parent
+                rotation: 90
+                text: "Y " + root.travelY.toFixed(0) + " MM · $131"
             }
-            Rectangle { height: (parent.height - yDim.width) / 2 - 6; width: 1; color: Theme.faintInk; anchors.horizontalCenter: parent.horizontalCenter }
         }
-        // Machine zero (home) at the top-right corner.
+        // Machine zero (home) at the top-right corner: crosshair three cells
+        // long, circle one cell in radius.
         Item {
             x: parent.width; y: 0
-            Rectangle { x: -22; y: -0.5; width: 44; height: 1; color: Theme.ink }
-            Rectangle { x: -0.5; y: -22; width: 1; height: 44; color: Theme.ink }
-            Rectangle { x: -12; y: -12; width: 24; height: 24; radius: 12; color: "transparent"; border.color: Theme.ink; border.width: Theme.line }
+            Rectangle { x: -1.5 * Theme.grid; y: 0; width: 3 * Theme.grid; height: Theme.line; color: Theme.ink }
+            Rectangle { x: 0; y: -1.5 * Theme.grid; width: Theme.line; height: 3 * Theme.grid; color: Theme.ink }
+            Rectangle {
+                x: -Theme.grid; y: -Theme.grid
+                width: 2 * Theme.grid; height: 2 * Theme.grid; radius: Theme.grid
+                color: "transparent"
+                border.color: Theme.ink
+                border.width: Theme.line
+            }
             Text {
-                anchors { right: parent.left; rightMargin: 16; top: parent.top; topMargin: 8 }
+                anchors { right: parent.left; rightMargin: 2 * Theme.grid; top: parent.top }
+                height: 2 * Theme.grid
+                verticalAlignment: Text.AlignVCenter
                 text: qsTr("machine zero (home)")
                 color: Theme.ink
                 font { family: Theme.handFamily; pointSize: 11 }
             }
         }
-        // Tool position.
+        // Tool position: a measured value, so it is not snapped.
         Item {
             visible: GrblEngine.grblStatus.isValid
-            x: parent.width + GrblEngine.grblStatus.mPos.x * root.scale
-            y: -GrblEngine.grblStatus.mPos.y * root.scale
-            Rectangle { x: -7; y: -7; width: 14; height: 14; radius: 7; color: Theme.ink }
-            Rectangle { x: -14; y: -0.5; width: 28; height: 1; color: Theme.ink }
-            Rectangle { x: -0.5; y: -14; width: 1; height: 28; color: Theme.ink }
+            x: parent.width + GrblEngine.grblStatus.mPos.x * envelope.scaleX
+            y: -GrblEngine.grblStatus.mPos.y * envelope.scaleY
+            Rectangle { x: -Theme.grid / 2; y: -Theme.grid / 2; width: Theme.grid; height: Theme.grid; radius: Theme.grid / 2; color: Theme.ink }
+            Rectangle { x: -Theme.grid; y: 0; width: 2 * Theme.grid; height: Theme.line; color: Theme.ink }
+            Rectangle { x: 0; y: -Theme.grid; width: Theme.line; height: 2 * Theme.grid; color: Theme.ink }
         }
     }
 
-    // Drawing title block.
-    Rectangle {
-        anchors { right: parent.right; bottom: parent.bottom }
-        width: 300
-        height: titleColumn.height
-        color: Theme.paper
-        border.color: Theme.ink
-        border.width: Theme.line
-        Column {
-            id: titleColumn
-            width: parent.width
-            Text {
-                leftPadding: 10; topPadding: 4; bottomPadding: 4
-                text: "QtGrbl CNC Controller"
-                color: Theme.ink
-                font { family: Theme.handFamily; pointSize: 14 }
-            }
-            Rectangle { width: parent.width; height: 1; color: Theme.ink }
-            Row {
-                Repeater {
-                    model: [
-                        { label: qsTr("STATUS"), value: GrblEngine.grblStatus.isValid ? GrblEngine.grblStatus.grblStateString.toUpperCase() : "—" },
-                        { label: qsTr("UNITS"), value: GrblEngine.gcodeState.unitsModeString || "—" },
-                        { label: qsTr("SHEET"), value: "1 / 1" }
-                    ]
-                    delegate: Rectangle {
-                        required property var modelData
-                        required property int index
-                        width: titleColumn.width / 3
-                        height: cell.height
-                        color: "transparent"
-                        Rectangle { visible: index > 0; width: 1; height: parent.height; color: Theme.ink }
-                        Column {
-                            id: cell
-                            padding: 6
-                            Text { text: modelData.label; color: Theme.dimInk; font { family: Theme.monoFamily; pointSize: Theme.captionFontSize; letterSpacing: 1 } }
-                            Text { text: modelData.value; color: Theme.ink; font { family: Theme.monoFamily; pointSize: Theme.smallFontSize } }
-                        }
-                    }
+    // Drawing title block in the bottom-right corner: 18 x 4 cells, a title
+    // row and a row of three 6-cell fields. It shares its right and bottom
+    // lines with the view's frame.
+    Item {
+        id: titleBlock
+        readonly property int cellWidth: 6 * Theme.grid
+        x: root.width - width
+        y: root.height - height
+        width: 3 * cellWidth
+        height: 4 * Theme.grid
+
+        DashedRect {
+            anchors.fill: parent
+            fillColor: Theme.paper
+        }
+        Text {
+            x: Theme.padding
+            height: 2 * Theme.grid
+            verticalAlignment: Text.AlignVCenter
+            text: "QtGrbl CNC Controller"
+            color: Theme.ink
+            font { family: Theme.handFamily; pointSize: 14 }
+        }
+        Rectangle { y: 2 * Theme.grid; width: parent.width; height: Theme.line; color: Theme.ink }
+        Repeater {
+            model: [
+                { label: qsTr("STATUS"), value: GrblEngine.grblStatus.isValid ? GrblEngine.grblStatus.grblStateString.toUpperCase() : "—" },
+                { label: qsTr("UNITS"), value: GrblEngine.gcodeState.unitsModeString || "—" },
+                { label: qsTr("SHEET"), value: "1 / 1" }
+            ]
+            delegate: Item {
+                required property var modelData
+                required property int index
+                x: index * titleBlock.cellWidth
+                y: 2 * Theme.grid
+                width: titleBlock.cellWidth
+                height: 2 * Theme.grid
+                Rectangle { visible: index > 0; width: Theme.line; height: parent.height; color: Theme.ink }
+                Text {
+                    x: Theme.padding
+                    height: Theme.grid
+                    verticalAlignment: Text.AlignBottom
+                    text: modelData.label
+                    color: Theme.dimInk
+                    font { family: Theme.monoFamily; pointSize: Theme.captionFontSize; letterSpacing: 1 }
+                }
+                Text {
+                    x: Theme.padding
+                    y: Theme.grid
+                    height: Theme.grid
+                    verticalAlignment: Text.AlignVCenter
+                    text: modelData.value
+                    color: Theme.ink
+                    font { family: Theme.monoFamily; pointSize: Theme.smallFontSize }
                 }
             }
         }

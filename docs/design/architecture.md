@@ -51,7 +51,10 @@ The `Blueprint` style restyles the Quick Controls the app uses and falls back to
 Basic for the rest; `Main.qml` sets a matching palette for those. `main.cpp`
 selects the style and registers the bundled fonts (IBM Plex Mono, Architects
 Daughter, DSEG14 for the digit readouts). Use `Theme` values instead of literal
-colors. A `DashedRect` keeps its `Shape` inside an `Item`: a `Shape` sizes itself
+colors. Anything with a visible edge snaps to the 16 px drafting grid: sizes in
+whole `Theme.grid` cells, positions from window-relative edges or centres
+rounded with `Theme.snap()`; `DashedRect` strokes on the box edge so
+neighbouring boxes share a grid line. A `DashedRect` keeps its `Shape` inside an `Item`: a `Shape` sizes itself
 from its path, so as a control background directly it creates layout loops.
 Tests keep the Fusion style; only the theme module is needed to load views.
 

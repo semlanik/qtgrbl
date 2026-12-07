@@ -43,8 +43,12 @@ QtObject {
 
     readonly property int line: 1
     readonly property int lineStrong: 2
-    readonly property int controlHeight: 32
-    readonly property int padding: 8
+    // Drafting grid. Everything with a visible edge sits on it: positions and
+    // sizes are whole cells, counted from the window's top-left corner.
+    readonly property int grid: 16
+    readonly property int majorGrid: 5 * grid
+    readonly property int controlHeight: 2 * grid
+    readonly property int padding: grid / 2   // text inset inside a cell
     readonly property real disabledOpacity: 0.55
 
     readonly property string monoFamily: "IBM Plex Mono"
@@ -54,4 +58,8 @@ QtObject {
     readonly property int smallFontSize: 8    // panel headers, letter-spaced
     readonly property int captionFontSize: 7  // cell captions under headers
     readonly property int iconSize: 20
+
+    // Round a length or coordinate down / up to whole grid cells.
+    function snap(value) { return Math.floor(value / grid) * grid }
+    function snapUp(value) { return Math.ceil(value / grid) * grid }
 }

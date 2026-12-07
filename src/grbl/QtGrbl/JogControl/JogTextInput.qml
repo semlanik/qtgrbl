@@ -31,12 +31,14 @@ import BlueprintTheme
 
 Column {
     id: root
-    width: 80
+    // Limit above, field, limit below: one, two and one grid rows.
+    width: 5 * Theme.grid
     property real upperLimit
     property real lowerLimit
     property alias value: value.text
     property bool isValid: value.acceptableInput
     DigitalNumberDisplay {
+        height: Theme.grid
         pointSize: 8
         color: Theme.dimInk
         value: root.upperLimit > root.lowerLimit ? root.upperLimit : root.lowerLimit
@@ -47,7 +49,8 @@ Column {
     }
     TextField {
         id: value
-        width: 80
+        width: parent.width
+        height: Theme.controlHeight
         validator: DoubleValidator {
             top: root.upperLimit > root.lowerLimit ? root.upperLimit : root.lowerLimit
             bottom: root.upperLimit < root.lowerLimit ? root.upperLimit : root.lowerLimit
@@ -60,6 +63,7 @@ Column {
         ToolTip.text: qsTr("Value out of bounds")
     }
     DigitalNumberDisplay {
+        height: Theme.grid
         pointSize: 8
         color: Theme.dimInk
         value: root.upperLimit < root.lowerLimit ? root.upperLimit : root.lowerLimit

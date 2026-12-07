@@ -30,35 +30,32 @@ import BlueprintTheme
 T.Switch {
     id: control
 
-    implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
-                            implicitContentWidth + leftPadding + rightPadding)
-    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
+    implicitWidth: Theme.snapUp(Math.max(implicitBackgroundWidth + leftInset + rightInset,
+                                         implicitContentWidth + leftPadding + rightPadding))
+    implicitHeight: Theme.snapUp(Math.max(implicitBackgroundHeight + topInset + bottomInset,
                              implicitContentHeight + topPadding + bottomPadding,
-                             implicitIndicatorHeight + topPadding + bottomPadding)
+                             implicitIndicatorHeight + topPadding + bottomPadding))
 
     font.family: Theme.monoFamily
     font.pointSize: Theme.fontSize
 
-    padding: 6
+    padding: 0
+    spacing: Theme.padding
     opacity: enabled ? 1 : Theme.disabledOpacity
-    spacing: 6
 
-    indicator: Rectangle {
-        implicitWidth: 40
-        implicitHeight: 18
+    indicator: DashedRect {
+        implicitWidth: 3 * Theme.grid
+        implicitHeight: Theme.controlHeight
 
         x: control.text ? (control.mirrored ? control.width - width - control.rightPadding : control.leftPadding) : control.leftPadding + (control.availableWidth - width) / 2
         y: control.topPadding + (control.availableHeight - height) / 2
 
-        color: "transparent"
-        border.color: Theme.ink
-        border.width: Theme.line
-
         Rectangle {
-            x: Math.max(0, Math.min(parent.width - width, control.visualPosition * parent.width - (width / 2)))
-            y: (parent.height - height) / 2
-            width: 14
-            height: 14
+            readonly property real inset: (parent.height - height) / 2
+            x: inset + control.visualPosition * (parent.width - width - 2 * inset)
+            y: inset
+            width: Theme.grid
+            height: Theme.grid
             color: control.checked ? Theme.ink : "transparent"
             border.color: control.checked ? "transparent" : Theme.faintInk
             border.width: Theme.line

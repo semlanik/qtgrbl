@@ -32,7 +32,7 @@ BlueprintPanel {
     width: parent ? parent.width : 0
 
     Column {
-        spacing: 2
+        width: parent.width
         GCodeStateItem { label: qsTr("MOTION"); value: GrblEngine.gcodeState.motionModeString }
         GCodeStateItem { label: qsTr("PLANE"); value: GrblEngine.gcodeState.planeSelectString }
         GCodeStateItem { label: qsTr("DISTANCE"); value: GrblEngine.gcodeState.distanceModeString }

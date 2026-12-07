@@ -33,9 +33,9 @@ import BlueprintTheme
 
 Column {
     id: root
-    spacing: 8
+    spacing: Theme.grid
     Row {
-        spacing: 6
+        spacing: Theme.grid
         Button {
             text: qsTr("Clear")
             onClicked: {
@@ -51,7 +51,6 @@ Column {
         Switch {
             id: followLog
             text: qsTr("Follow logs")
-            anchors.verticalCenter: parent.verticalCenter
             onCheckedChanged: {
                 viewport.positionViewAtEnd()
             }
@@ -60,15 +59,16 @@ Column {
     ListView {
         id: viewport
         model: GrblConsole
-        height: 500
+        height: 32 * Theme.grid
         width: parent.width
         clip: true
         ScrollBar.vertical: ScrollBar { }
         highlightMoveDuration: 100
         highlightMoveVelocity: -1
+        // One grid row per record.
         delegate: Row {
-            height: childrenRect.height
-            spacing: 5
+            height: Theme.grid
+            spacing: Theme.padding
             IconImage {
                 anchors.verticalCenter: parent.verticalCenter
                 source: model.type === GrblConsoleRecord.Command ? "qrc:/qtgrbl/res/arrow-left-48.png" : "qrc:/qtgrbl/res/arrow-right-48.png"
@@ -80,8 +80,7 @@ Column {
                 font.pointSize: 8
                 font.family: Theme.monoFamily
                 color: Theme.faintInk
-                width: implicitWidth
-                height: implicitHeight
+                anchors.verticalCenter: parent.verticalCenter
             }
             TextEdit {
                 font.pointSize: 9
@@ -90,8 +89,7 @@ Column {
                 selectionColor: Theme.ink
                 selectedTextColor: Theme.paper
                 text: model.log.trim()
-                width: implicitWidth
-                height: implicitHeight
+                anchors.verticalCenter: parent.verticalCenter
                 selectByMouse: true
                 readOnly: true
             }

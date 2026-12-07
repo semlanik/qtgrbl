@@ -30,29 +30,27 @@ import BlueprintTheme
 T.CheckBox {
     id: control
 
-    implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
-                            implicitContentWidth + leftPadding + rightPadding)
-    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
+    implicitWidth: Theme.snapUp(Math.max(implicitBackgroundWidth + leftInset + rightInset,
+                                         implicitContentWidth + leftPadding + rightPadding))
+    implicitHeight: Theme.snapUp(Math.max(implicitBackgroundHeight + topInset + bottomInset,
                              implicitContentHeight + topPadding + bottomPadding,
-                             implicitIndicatorHeight + topPadding + bottomPadding)
+                             implicitIndicatorHeight + topPadding + bottomPadding))
 
     font.family: Theme.monoFamily
     font.pointSize: Theme.fontSize
 
-    padding: 6
+    padding: 0
     opacity: enabled ? 1 : Theme.disabledOpacity
-    spacing: 6
+    spacing: Theme.padding
 
-    indicator: Rectangle {
-        implicitWidth: 18
-        implicitHeight: 18
+    indicator: DashedRect {
+        implicitWidth: Theme.grid
+        implicitHeight: Theme.grid
 
         x: control.text ? (control.mirrored ? control.width - width - control.rightPadding : control.leftPadding) : control.leftPadding + (control.availableWidth - width) / 2
         y: control.topPadding + (control.availableHeight - height) / 2
 
-        color: "transparent"
-        border.color: Theme.ink
-        border.width: control.visualFocus ? Theme.lineStrong : Theme.line
+        strokeWidth: control.visualFocus ? Theme.lineStrong : Theme.line
 
         ColorImage {
             x: (parent.width - width) / 2

@@ -39,8 +39,8 @@ T.ProgressBar {
     font.pointSize: Theme.fontSize
 
     contentItem: ProgressBarImpl {
-        implicitHeight: 6
-        implicitWidth: 116
+        implicitHeight: Theme.grid
+        implicitWidth: 7 * Theme.grid
         scale: control.mirrored ? -1 : 1
         progress: control.position
         indeterminate: control.visible && control.indeterminate
@@ -48,10 +48,8 @@ T.ProgressBar {
     }
 
     background: DashedRect {
-        implicitWidth: 200
-        implicitHeight: 6
-        y: (control.height - height) / 2
-        height: 6
+        implicitWidth: 13 * Theme.grid
+        implicitHeight: Theme.grid
         strokeColor: Theme.ink
         dashed: false
         fillColor: "transparent"

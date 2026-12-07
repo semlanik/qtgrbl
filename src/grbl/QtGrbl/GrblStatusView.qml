@@ -27,6 +27,8 @@ import QtQuick
 
 import BlueprintTheme
 
+// Work position (large) over machine position (small) per axis. Rows are whole
+// grid cells: a caption row, then three cells for WPos and one for MPos.
 BlueprintPanel {
     id: root
     title: qsTr("Position")
@@ -35,19 +37,25 @@ BlueprintPanel {
 
     Column {
         width: parent.width
-        Text {
+        Row {
             anchors.right: parent.right
-            text: qsTr("WPOS")
-            color: Theme.ink
-            font { family: Theme.monoFamily; pointSize: Theme.smallFontSize; letterSpacing: 1.5 }
-        }
-        Text {
-            anchors.right: parent.right
-            text: qsTr("MPOS")
-            color: Theme.dimInk
-            font { family: Theme.monoFamily; pointSize: Theme.captionFontSize; letterSpacing: 1.5 }
+            height: Theme.grid
+            spacing: Theme.padding
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("WPOS")
+                color: Theme.ink
+                font { family: Theme.monoFamily; pointSize: Theme.smallFontSize; letterSpacing: 1.5 }
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("/ MPOS")
+                color: Theme.dimInk
+                font { family: Theme.monoFamily; pointSize: Theme.captionFontSize; letterSpacing: 1.5 }
+            }
         }
         DigitalNumberDisplay {
+            height: 3 * Theme.grid
             pointSize: 24
             color: Theme.ink
             value: GrblEngine.grblStatus.wPos.x
@@ -57,12 +65,14 @@ BlueprintPanel {
         }
         DigitalNumberDisplay {
             width: parent.width
+            height: Theme.grid
             pointSize: 12
             color: Theme.dimInk
             value: GrblEngine.grblStatus.mPos.x
             isValid: GrblEngine.grblStatus.isValid
         }
         DigitalNumberDisplay {
+            height: 3 * Theme.grid
             pointSize: 24
             color: Theme.ink
             value: GrblEngine.grblStatus.wPos.y
@@ -72,12 +82,14 @@ BlueprintPanel {
         }
         DigitalNumberDisplay {
             width: parent.width
+            height: Theme.grid
             pointSize: 12
             color: Theme.dimInk
             value: GrblEngine.grblStatus.mPos.y
             isValid: GrblEngine.grblStatus.isValid
         }
         DigitalNumberDisplay {
+            height: 3 * Theme.grid
             pointSize: 24
             color: Theme.ink
             value: GrblEngine.grblStatus.wPos.z
@@ -87,6 +99,7 @@ BlueprintPanel {
         }
         DigitalNumberDisplay {
             width: parent.width
+            height: Theme.grid
             pointSize: 12
             color: Theme.dimInk
             value: GrblEngine.grblStatus.mPos.z

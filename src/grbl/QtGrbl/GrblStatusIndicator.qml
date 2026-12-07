@@ -33,17 +33,17 @@ import BlueprintTheme
 // red-pencil disc; not connected: faint empty circle.
 Item {
     id: root
-    width: 26
-    height: 26
+    width: Theme.controlHeight
+    height: Theme.controlHeight
     readonly property int status: GrblSerial.status
     readonly property bool alarm: status === GrblSerial.Error || status === GrblSerial.Alarm
 
     Rectangle {
         id: disc
         anchors.centerIn: parent
-        width: 14
-        height: 14
-        radius: 7
+        width: Theme.grid
+        height: Theme.grid
+        radius: width / 2
         color: root.alarm ? Theme.redPencil : root.status === GrblSerial.Idle ? Theme.ink : "transparent"
         border.color: root.alarm ? Theme.redPencilLine : root.status === GrblSerial.Unknown ? Theme.faintInk : Theme.ink
         border.width: Theme.lineStrong

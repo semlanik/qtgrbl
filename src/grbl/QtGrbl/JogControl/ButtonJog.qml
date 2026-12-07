@@ -32,23 +32,28 @@ import QtGrbl
 import PolicyStateMachine
 import BlueprintTheme
 
+// Jog panel on the drafting grid: a "Jog to" row with one field per axis,
+// then the XY cross and the Z pair as 3x3-cell buttons.
 Column {
     id: root
+    readonly property int jogButtonSize: 3 * Theme.grid
     StatePolicy.allowed: "idle|jog"
-    spacing: 10
+    spacing: Theme.grid
     Row {
-        height: childrenRect.height
-        spacing: 5
         Button {
             anchors.verticalCenter: parent.verticalCenter
+            width: 5 * Theme.grid
             text: qsTr("Jog to")
             onClicked: {
                 GrblEngine.jog.jog(jogX.value, jogY.value, jogZ.value)
             }
             enabled: jogX.isValid && jogY.isValid && jogZ.isValid
         }
+        Item { width: Theme.grid; height: 1 }
         Text {
+            width: Theme.grid
             anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignHCenter
             color: Theme.ink
             font.family: Theme.monoFamily
             text: "x"
@@ -59,7 +64,9 @@ Column {
             lowerLimit: GrblEngine.jog.xLowerLimit
         }
         Text {
+            width: Theme.grid
             anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignHCenter
             color: Theme.ink
             font.family: Theme.monoFamily
             text: "y"
@@ -70,7 +77,9 @@ Column {
             lowerLimit: GrblEngine.jog.yLowerLimit
         }
         Text {
+            width: Theme.grid
             anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignHCenter
             color: Theme.ink
             font.family: Theme.monoFamily
             text: "z"
@@ -82,23 +91,17 @@ Column {
         }
     }
     Item {
-        id: buttonJog
-        anchors {
-            left: parent.left
-            right: parent.right
-        }
-        height: childrenRect.height
-        property int defaultMargin: 10
-        property int wideMargin: 30
+        // XY cross in cells 0-8, Z pair in cells 12-14; centred on whole cells.
+        x: Theme.snap((parent.width - width) / 2)
+        width: 15 * Theme.grid
+        height: 3 * root.jogButtonSize
         Button {
             id: jogBack
+            x: 3 * Theme.grid
+            y: 0 * Theme.grid
+            width: root.jogButtonSize
+            height: root.jogButtonSize
             icon.source: "qrc:/qtgrbl/res/jog-up-48.png"
-            anchors {
-                top: parent.top
-                topMargin: buttonJog.defaultMargin
-                left: jogLeft.right
-                leftMargin: buttonJog.defaultMargin
-            }
             onPressedChanged: {
                 if (pressed)
                     GrblEngine.jog.jog(GrblJogController.Back)
@@ -108,13 +111,11 @@ Column {
         }
         Button {
             id: jogLeft
+            x: 0 * Theme.grid
+            y: 3 * Theme.grid
+            width: root.jogButtonSize
+            height: root.jogButtonSize
             icon.source: "qrc:/qtgrbl/res/jog-left-48.png"
-            anchors {
-                top: jogBack.bottom
-                topMargin: buttonJog.defaultMargin
-                left: parent.left
-                leftMargin: buttonJog.defaultMargin
-            }
             onPressedChanged: {
                 if (pressed)
                     GrblEngine.jog.jog(GrblJogController.Left)
@@ -124,12 +125,11 @@ Column {
         }
         Button {
             id: jogRight
+            x: 6 * Theme.grid
+            y: 3 * Theme.grid
+            width: root.jogButtonSize
+            height: root.jogButtonSize
             icon.source: "qrc:/qtgrbl/res/jog-right-48.png"
-            anchors {
-                verticalCenter: jogLeft.verticalCenter
-                left: jogBack.right
-                leftMargin: buttonJog.defaultMargin
-            }
             onPressedChanged: {
                 if (pressed)
                     GrblEngine.jog.jog(GrblJogController.Right)
@@ -139,12 +139,11 @@ Column {
         }
         Button {
             id: jogFront
+            x: 3 * Theme.grid
+            y: 6 * Theme.grid
+            width: root.jogButtonSize
+            height: root.jogButtonSize
             icon.source: "qrc:/qtgrbl/res/jog-down-48.png"
-            anchors {
-                top: jogLeft.bottom
-                topMargin: buttonJog.defaultMargin
-                horizontalCenter: jogBack.horizontalCenter
-            }
             onPressedChanged: {
                 if (pressed)
                     GrblEngine.jog.jog(GrblJogController.Front)
@@ -152,15 +151,13 @@ Column {
                     GrblEngine.jog.cancel()
             }
         }
-
         Button {
             id: jogUp
+            x: 12 * Theme.grid
+            y: 0 * Theme.grid
+            width: root.jogButtonSize
+            height: root.jogButtonSize
             icon.source: "qrc:/qtgrbl/res/jog-up-48.png"
-            anchors {
-                verticalCenter: jogBack.verticalCenter
-                left: jogRight.right
-                leftMargin: buttonJog.wideMargin
-            }
             onPressedChanged: {
                 if (pressed)
                     GrblEngine.jog.jog(GrblJogController.Up)
@@ -170,12 +167,11 @@ Column {
         }
         Button {
             id: jogDown
+            x: 12 * Theme.grid
+            y: 6 * Theme.grid
+            width: root.jogButtonSize
+            height: root.jogButtonSize
             icon.source: "qrc:/qtgrbl/res/jog-down-48.png"
-            anchors {
-                verticalCenter: jogFront.verticalCenter
-                left: jogRight.right
-                leftMargin: buttonJog.wideMargin
-            }
             onPressedChanged: {
                 if (pressed)
                     GrblEngine.jog.jog(GrblJogController.Down)
@@ -184,24 +180,20 @@ Column {
             }
         }
 
+        Item { id: xyCentre; x: 3 * Theme.grid; y: 3 * Theme.grid; width: root.jogButtonSize; height: root.jogButtonSize }
         IconImage {
-            source:  "qrc:/qtgrbl/res/x-y-axis-48.png"
+            source: "qrc:/qtgrbl/res/x-y-axis-48.png"
             sourceSize: Qt.size(40, 40)
             color: Theme.dimInk
-            anchors {
-                horizontalCenter: jogBack.horizontalCenter
-                verticalCenter: jogLeft.verticalCenter
-            }
+            anchors.centerIn: xyCentre
         }
 
+        Item { id: zCentre; x: 12 * Theme.grid; y: 3 * Theme.grid; width: root.jogButtonSize; height: root.jogButtonSize }
         IconImage {
-            source:  "qrc:/qtgrbl/res/z-axis-48.png"
+            source: "qrc:/qtgrbl/res/z-axis-48.png"
             sourceSize: Qt.size(40, 40)
             color: Theme.dimInk
-            anchors {
-                horizontalCenter: jogUp.horizontalCenter
-                verticalCenter: jogLeft.verticalCenter
-            }
+            anchors.centerIn: zCentre
         }
     }
 }

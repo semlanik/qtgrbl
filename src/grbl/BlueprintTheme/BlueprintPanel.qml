@@ -25,8 +25,9 @@
 import QtQuick
 
 // Titled panel from the drawing: translucent navy, ink outline and a
-// letter-spaced header with an optional right-hand note.
-Rectangle {
+// letter-spaced header with an optional right-hand note. The header is one
+// grid row and the total height is rounded up to whole cells.
+Item {
     id: root
     property string title
     property string note
@@ -34,15 +35,16 @@ Rectangle {
     property alias contentItem: body
     property int contentPadding: Theme.padding
 
-    color: Theme.panel
-    border.color: Theme.ink
-    border.width: Theme.line
-    implicitHeight: header.height + body.childrenRect.height + 2 * contentPadding
+    implicitHeight: Theme.snapUp(header.height + body.height + 2 * contentPadding)
 
+    DashedRect {
+        anchors.fill: parent
+        fillColor: Theme.panel
+    }
     Item {
         id: header
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: title.length || note.length ? headerText.implicitHeight + 8 : 0
+        height: title.length || note.length ? Theme.grid : 0
         visible: height > 0
         Text {
             id: headerText
@@ -57,8 +59,8 @@ Rectangle {
             color: Theme.dimInk
             font { family: Theme.monoFamily; pointSize: Theme.smallFontSize; letterSpacing: 1.5 }
         }
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        Rectangle {   // on the grid line below the header row
+            anchors { left: parent.left; right: parent.right; top: parent.bottom }
             height: Theme.line
             color: Theme.ink
         }

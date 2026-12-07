@@ -82,11 +82,11 @@ Window {
             GrblStatusView {}
             Item {
                 width: parent ? parent.width : 0
-                height: reset0Button.height
+                height: Theme.controlHeight
                 Button {
                     id: reset0Button
                     anchors.left: parent.left
-                    width: parent.width / 2
+                    width: Theme.snap(parent.width / 2)
                     objectName: "reset0Button"
                     text: "Reset to 0"
                     StatePolicy.allowed: "idle"
@@ -95,8 +95,8 @@ Window {
                     }
                 }
                 Button {
-                    width: parent.width / 2
-                    anchors.right: parent.right
+                    x: reset0Button.width
+                    width: parent.width - reset0Button.width
                     objectName: "return0Button"
                     text: "Return to 0"
                     StatePolicy.allowed: "idle"
@@ -126,12 +126,17 @@ Window {
         id: preview
         property int minWidth: 200
         WorkEnvelopeView {
-            anchors { fill: parent; margins: 12 }
+            anchors { fill: parent; margins: Theme.grid }
         }
         Column {
-            anchors.top: parent.top
-            width: parent.width
-            Label { width: parent.width; wrapMode: Text.WordWrap; color: Theme.redPencil; text: stateMachine.connectionError.length ? stateMachine.connectionError : GrblEngine.error }
+            anchors { top: parent.top; left: parent.left; right: parent.right; margins: 2 * Theme.grid }
+            Label {
+                width: parent.width
+                height: text.length ? Theme.snapUp(implicitHeight) : 0
+                wrapMode: Text.WordWrap
+                color: Theme.redPencil
+                text: stateMachine.connectionError.length ? stateMachine.connectionError : GrblEngine.error
+            }
             ProgressBar { width: parent.width; visible: GrblEngine.busy; value: GrblEngine.jobProgress }
             Button { text: qsTr("Cancel operation"); visible: GrblEngine.busy; onClicked: GrblEngine.cancelOperation() }
         }
@@ -153,16 +158,18 @@ Window {
 
     GrblSettingsView {
         id: settings
-        anchors.centerIn: parent
-        contentHeight: parent.height/2
-        contentWidth: 600
+        x: Theme.snap((parent.width - width) / 2)
+        y: Theme.snap((parent.height - height) / 2)
+        contentHeight: Theme.snap(parent.height / 2)
+        contentWidth: 37 * Theme.grid
     }
 
     ProbeDialog {
         id: probeControl
-        anchors.centerIn: parent
-        contentHeight: Math.min(560, parent.height - 60)
-        contentWidth: Math.min(920, parent.width - 30)
+        x: Theme.snap((parent.width - width) / 2)
+        y: Theme.snap((parent.height - height) / 2)
+        contentHeight: Theme.snap(Math.min(560, parent.height - 4 * Theme.grid))
+        contentWidth: Theme.snap(Math.min(912, parent.width - 4 * Theme.grid))
     }
 
     TextField {
@@ -175,11 +182,10 @@ Window {
             forceActiveFocus()
         }
 
-        width: parent.width/4
-        anchors {
-            horizontalCenter: parent.horizontalCenter
-            bottom: parent.bottom
-        }
+        width: Theme.snap(parent.width / 4)
+        height: Theme.controlHeight
+        x: Theme.snap((parent.width - width) / 2)
+        y: Theme.snap(parent.height - height)
 
         Keys.onUpPressed: {
             consoleInput.text = GrblConsole.moveHistoryUp()
@@ -201,13 +207,13 @@ Window {
 
     ToolBar {
         id: toolBar
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: parent.top
-        width: toolBarContent.width + 10
+        x: Theme.snap((parent.width - width) / 2)
+        y: 0
+        width: Theme.snapUp(toolBarContent.width)
+        height: Theme.controlHeight
         Row {
             id: toolBarContent
             GrblStatusIndicator {
-                anchors.verticalCenter: parent.verticalCenter
                 id: grblTransferStatus
             }
             ComboBox {

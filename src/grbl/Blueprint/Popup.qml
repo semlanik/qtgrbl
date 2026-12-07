@@ -38,12 +38,10 @@ T.Popup {
     font.family: Theme.monoFamily
     font.pointSize: Theme.fontSize
 
-    padding: 12
+    padding: Theme.grid
 
-    background: Rectangle {
-        color: Theme.paperDark
-        border.color: Theme.ink
-        border.width: Theme.line
+    background: DashedRect {
+        fillColor: Theme.paperDark
     }
 
     T.Overlay.modal: Rectangle {

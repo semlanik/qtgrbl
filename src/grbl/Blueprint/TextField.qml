@@ -31,11 +31,11 @@ import BlueprintTheme
 T.TextField {
     id: control
 
-    implicitWidth: implicitBackgroundWidth + leftInset + rightInset
-                   || Math.max(contentWidth, placeholder.implicitWidth) + leftPadding + rightPadding
-    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
-                             contentHeight + topPadding + bottomPadding,
-                             placeholder.implicitHeight + topPadding + bottomPadding)
+    implicitWidth: Theme.snapUp(implicitBackgroundWidth + leftInset + rightInset
+                                || Math.max(contentWidth, placeholder.implicitWidth) + leftPadding + rightPadding)
+    implicitHeight: Theme.snapUp(Math.max(implicitBackgroundHeight + topInset + bottomInset,
+                                          contentHeight + topPadding + bottomPadding,
+                                          placeholder.implicitHeight + topPadding + bottomPadding))
 
     padding: 6
     leftPadding: padding + 4
@@ -72,7 +72,7 @@ T.TextField {
     }
 
     background: DashedRect {
-        implicitWidth: 200
+        implicitWidth: 13 * Theme.grid
         implicitHeight: Theme.controlHeight
         strokeColor: control.enabled ? Theme.ink : Theme.faintInk
         strokeWidth: control.activeFocus ? Theme.lineStrong : Theme.line
