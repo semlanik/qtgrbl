@@ -27,5 +27,4 @@
 
 UniversalListModelBase::UniversalListModelBase(QObject *parent) : QAbstractListModel(parent)
 {
-
 }

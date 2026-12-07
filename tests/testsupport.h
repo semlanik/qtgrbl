@@ -30,60 +30,84 @@
 #include <cmath>
 
 namespace TestSupport {
-inline QByteArray number(double value) { return QByteArray::number(value,'g',17); }
-inline QtGrbl::MachineSnapshot snapshot(QtGrbl::Numeric::Position position={0,0,5},bool inches=false,
-                                       QByteArray modes="G0 G54 G17 G21 G90 G94",double feed=120)
+inline QByteArray number(double value)
+{
+    return QByteArray::number(value, 'g', 17);
+}
+inline QtGrbl::MachineSnapshot snapshot(QtGrbl::Numeric::Position position = { 0, 0, 5 },
+                                        bool inches = false,
+                                        QByteArray modes = "G0 G54 G17 G21 G90 G94",
+                                        double feed = 120)
 {
     QtGrbl::MachineSnapshot state;
-    const double scale=inches ? 25.4 : 1;
+    const double scale = inches ? 25.4 : 1;
     state.consume(inches ? "$13=1" : "$13=0");
-    state.consume("[GC:"+modes+" M5 M9 T0 F"+number(feed/scale)+" S0]");
-    QtGrbl::Numeric::Position offset{10.123,-20.765,30.125};
-    state.consume("[G54:"+number(offset[0]/scale)+","+number(offset[1]/scale)+","+number(offset[2]/scale)+"]");
-    state.consume("[G92:0,0,0]"); state.consume("[TLO:0]");
-    state.consume("<Idle|MPos:"+number((position[0]+offset[0])/scale)+","+number((position[1]+offset[1])/scale)
-        +","+number((position[2]+offset[2])/scale)+">");
+    state.consume("[GC:" + modes + " M5 M9 T0 F" + number(feed / scale) + " S0]");
+    QtGrbl::Numeric::Position offset{ 10.123, -20.765, 30.125 };
+    state.consume("[G54:" + number(offset[0] / scale) + "," + number(offset[1] / scale) + ","
+                  + number(offset[2] / scale) + "]");
+    state.consume("[G92:0,0,0]");
+    state.consume("[TLO:0]");
+    state.consume("<Idle|MPos:" + number((position[0] + offset[0]) / scale) + ","
+                  + number((position[1] + offset[1]) / scale) + ","
+                  + number((position[2] + offset[2]) / scale) + ">");
     return state;
 }
-inline double word(const QByteArray &line,char letter,double fallback=0)
+inline double word(const QByteArray &line, char letter, double fallback = 0)
 {
     const QRegularExpression expression(QString("%1([+-]?[0-9.]+)").arg(QChar(letter)));
-    const auto match=expression.match(QString::fromLatin1(line));
+    const auto match = expression.match(QString::fromLatin1(line));
     return match.hasMatch() ? match.captured(1).toDouble() : fallback;
 }
-inline bool near(double a,double b,double tolerance=1e-10)
-{ return std::isfinite(a) && std::isfinite(b) && std::abs(a-b)<=tolerance; }
-inline double plane(double x,double y) { return 0.123456789012345+0.1*x+0.2*y; }
-inline bool completeScan(QtGrbl::GrblProbeController &probe,const QtGrbl::MachineSnapshot &state,
-                         QByteArrayList *transcript=nullptr)
+inline bool near(double a, double b, double tolerance = 1e-10)
+{
+    return std::isfinite(a) && std::isfinite(b) && std::abs(a - b) <= tolerance;
+}
+inline double plane(double x, double y)
+{
+    return 0.123456789012345 + 0.1 * x + 0.2 * y;
+}
+inline bool completeScan(QtGrbl::GrblProbeController &probe, const QtGrbl::MachineSnapshot &state,
+                         QByteArrayList *transcript = nullptr)
 {
     QByteArrayList requests;
-    const auto connection=QObject::connect(&probe,&QtGrbl::GrblProbeController::commandRequested,&probe,
-                                           [&](const QByteArray &command) { requests.append(command); });
-    bool started=probe.begin(state);
-    double x=state.position[0],y=state.position[1];
-    int next=0;
-    while (probe.busy() && next<requests.size() && next<10000) {
-        const auto command=requests[next++];
-        if (command.startsWith("G0 X")) { x=word(command,'X'); y=word(command,'Y'); }
-        if (command.startsWith("G38.2")) {
-            probe.receiveResponse("[PRB:"+number((x+state.offset[0])/state.reportScale)+","+
-                number((y+state.offset[1])/state.reportScale)+","+number((plane(x,y)+state.offset[2])/state.reportScale)+":1]");
+    const auto connection = QObject::connect(&probe, &QtGrbl::GrblProbeController::commandRequested,
+                                             &probe, [&](const QByteArray &command) {
+                                                 requests.append(command);
+                                             });
+    bool started = probe.begin(state);
+    double x = state.position[0], y = state.position[1];
+    int next = 0;
+    while (probe.busy() && next < requests.size() && next < 10000) {
+        const auto command = requests[next++];
+        if (command.startsWith("G0 X")) {
+            x = word(command, 'X');
+            y = word(command, 'Y');
         }
-        probe.commandFinished(command,true);
+        if (command.startsWith("G38.2")) {
+            probe.receiveResponse("[PRB:" + number((x + state.offset[0]) / state.reportScale) + ","
+                                  + number((y + state.offset[1]) / state.reportScale) + ","
+                                  + number((plane(x, y) + state.offset[2]) / state.reportScale)
+                                  + ":1]");
+        }
+        probe.commandFinished(command, true);
     }
     QObject::disconnect(connection);
-    if (transcript) *transcript=requests;
+    if (transcript)
+        *transcript = requests;
     return started && !probe.busy() && probe.hasMap();
 }
-inline QtGrbl::HeightMap map(QRectF rect={0,0,4,4},QtGrbl::GridSize size={3,3},bool flat=false)
+inline QtGrbl::HeightMap map(QRectF rect = { 0, 0, 4, 4 }, QtGrbl::GridSize size = { 3, 3 },
+                             bool flat = false)
 {
     QtGrbl::HeightMap result;
-    result.setRect(rect); result.setSize(size);
-    for (int row=0;row<size.rows;++row) for (int column=0;column<size.columns;++column) {
-        const auto p=result.position(column,row);
-        result.setVertexHeight(column,row,flat ? 0 : plane(p.x(),p.y()));
-    }
+    result.setRect(rect);
+    result.setSize(size);
+    for (int row = 0; row < size.rows; ++row)
+        for (int column = 0; column < size.columns; ++column) {
+            const auto p = result.position(column, row);
+            result.setVertexHeight(column, row, flat ? 0 : plane(p.x(), p.y()));
+        }
     return result;
 }
-}
+} // namespace TestSupport

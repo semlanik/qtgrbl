@@ -25,16 +25,17 @@
 
 #pragma once
 
-#include <QQuick3DGeometry>
-#include <QPointer>
 #include "grblprobecontroller.h"
+#include <QPointer>
+#include <QQuick3DGeometry>
 
 namespace QtGrbl {
 class HeightMapSurface : public QQuick3DGeometry
 {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(QtGrbl::GrblProbeController *controller READ controller WRITE setController NOTIFY controllerChanged)
+    Q_PROPERTY(QtGrbl::GrblProbeController *controller READ controller WRITE setController NOTIFY
+                   controllerChanged)
     Q_PROPERTY(double minimumHeight READ minimumHeight NOTIFY dataChanged)
     Q_PROPERTY(double maximumHeight READ maximumHeight NOTIFY dataChanged)
     Q_PROPERTY(double surfaceWidth READ surfaceWidth NOTIFY dataChanged)
@@ -56,10 +57,11 @@ signals:
     void controllerChanged();
     void dataChanged();
     void wireframeChanged();
+
 private:
     void updateData();
     QPointer<GrblProbeController> m_controller;
     double m_minimumHeight = 0, m_maximumHeight = 0, m_width = 0, m_height = 0;
     bool m_hasData = false, m_wireframe = false;
 };
-}
+} // namespace QtGrbl

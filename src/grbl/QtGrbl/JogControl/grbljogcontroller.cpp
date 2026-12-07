@@ -43,27 +43,28 @@ constexpr QLatin1StringView xGCode(" X%1");
 constexpr QLatin1StringView yGCode(" Y%1");
 constexpr QLatin1StringView zGCode(" Z%1");
 constexpr QLatin1StringView feedGCode(" F%1");
-}
+} // namespace
 
 namespace QtGrbl {
 
-GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *engine, QObject *parent)
+GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *engine,
+                                     QObject *parent)
     : QObject(parent), m_engine(engine)
 {
     Q_ASSERT(settings != nullptr);
     Q_ASSERT(engine != nullptr);
-    connect(settings, &GrblSettingsModel::settingUpdated, this, [settings, this] (int code) {
+    connect(settings, &GrblSettingsModel::settingUpdated, this, [settings, this](int code) {
         decltype(&GrblJogController::setXLimits) setter = nullptr;
         switch (code) {
         case 130:
             setter = &GrblJogController::setXLimits;
-        break;
+            break;
         case 131:
             setter = &GrblJogController::setYLimits;
-        break;
+            break;
         case 132:
             setter = &GrblJogController::setZLimits;
-        break;
+            break;
         case 25:
             if (const auto *setting = static_cast<const FloatSetting *>(settings->setting(code))) {
                 setFeedRate(setting->value);
@@ -79,7 +80,6 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
                 (this->*setter)(0.0, 0.0);
             else
                 (this->*setter)(setting->value * -1.0, -1.0);
-
         }
     });
 }
@@ -92,9 +92,9 @@ bool GrblJogController::jog(QString x, QString y, QString z)
 bool GrblJogController::jog(JogDirections directions)
 {
     qDebug() << "Jog" << directions;
-    if (directions.testFlags({JogDirection::Front, JogDirection::Back})
-        || directions.testFlags({JogDirection::Left, JogDirection::Right})
-        || directions.testFlags({JogDirection::Up, JogDirection::Down})) {
+    if (directions.testFlags({ JogDirection::Front, JogDirection::Back })
+        || directions.testFlags({ JogDirection::Left, JogDirection::Right })
+        || directions.testFlags({ JogDirection::Up, JogDirection::Down })) {
         qCritical() << "Invalid jog motion in oposite directions" << directions;
         return false;
     }
@@ -105,7 +105,6 @@ bool GrblJogController::jog(JogDirections directions)
         gcode.append(valueToGCode(xGCode, m_xUpperLimit));
     else if (directions.testFlag(JogDirection::Right))
         gcode.append(valueToGCode(xGCode, m_xLowerLimit));
-
 
     if (directions.testFlag(JogDirection::Back))
         gcode.append(valueToGCode(yGCode, m_yUpperLimit));
@@ -136,8 +135,7 @@ bool GrblJogController::jogImpl(qreal x, qreal y, qreal z)
 bool GrblJogController::jogImpl(const QByteArray &command)
 {
     auto *engine = m_engine;
-    switch (engine->grblStatus()->grblState())
-    {
+    switch (engine->grblStatus()->grblState()) {
     case GrblStatus::GrblState::Jog:
         qCDebug(JogTraces, "Another jog is active cancel it");
         cancel();
@@ -145,7 +143,8 @@ bool GrblJogController::jogImpl(const QByteArray &command)
     case GrblStatus::GrblState::Idle:
         break;
     default:
-        qCDebug(JogTraces) << "Jog is disabled in " << engine->grblStatus()->grblState() << " state";
+        qCDebug(JogTraces) << "Jog is disabled in " << engine->grblStatus()->grblState()
+                           << " state";
         return false;
     }
 
@@ -154,7 +153,6 @@ bool GrblJogController::jogImpl(const QByteArray &command)
     engine->sendCommand(command, QtGrbl::CommandPriority::Back);
     return true;
 }
-
 
 bool GrblJogController::cancel()
 {
@@ -252,4 +250,4 @@ void GrblJogController::setFeedRate(qreal newFeedRate)
     emit feedRateChanged();
 }
 
-}
+} // namespace QtGrbl

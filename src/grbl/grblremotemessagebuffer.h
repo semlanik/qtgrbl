@@ -41,15 +41,15 @@ public:
     GrblRemoteMessageBuffer() = default;
     virtual ~GrblRemoteMessageBuffer() = default;
 
-    bool test(const QByteArray &command) {
+    bool test(const QByteArray &command)
+    {
         return (m_buffer.size() + command.size()) < GrblMaxCommandLineSize;
     }
 
-    void push(const QByteArray &buffer) {
-        m_buffer.append(buffer);
-    }
+    void push(const QByteArray &buffer) { m_buffer.append(buffer); }
 
-    QByteArray take() {
+    QByteArray take()
+    {
         int lastMessageLen = m_buffer.indexOf('\n') + 1;
         if (lastMessageLen > 0) {
             auto lastMessage = m_buffer.mid(0, lastMessageLen);
@@ -64,16 +64,12 @@ public:
         return QByteArray();
     }
 
-    int size() const {
-        return m_buffer.size();
-    }
+    int size() const { return m_buffer.size(); }
 
-    void clear() {
-        m_buffer.clear();
-    }
+    void clear() { m_buffer.clear(); }
 
 private:
     QByteArray m_buffer;
 };
 
-}
+} // namespace QtGrbl

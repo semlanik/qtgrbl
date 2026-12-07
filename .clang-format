@@ -1,0 +1,48 @@
+---
+Standard: c++20
+BasedOnStyle: WebKit
+ColumnLimit: 100
+BreakBeforeBinaryOperators: NonAssignment
+PointerAlignment: Right
+AllowShortEnumsOnASingleLine: true
+IndentPPDirectives: AfterHash
+PPIndentWidth: 2
+CommentPragmas: "^ SPDX-License-Identifier:|^ Copyright|\\since|\\overload|\\reentrant|\\value|\\li|\\l"
+ForEachMacros:   [ foreach, Q_FOREACH, BOOST_FOREACH, forever, Q_FOREVER, QBENCHMARK, QBENCHMARK_ONCE ]
+SpaceAfterTemplateKeyword: true
+BreakConstructorInitializers: BeforeColon
+FixNamespaceComments: true
+ConstructorInitializerIndentWidth: 4
+SpaceBeforeCpp11BracedList: false
+ContinuationIndentWidth: 4
+NamespaceIndentation: None
+BreakBeforeBraces: Custom
+BraceWrapping:
+    AfterClass: true
+    AfterControlStatement: false
+    AfterEnum: false
+    AfterFunction: true
+    AfterNamespace: false
+    AfterObjCDeclaration: false
+    AfterStruct: true
+    AfterUnion: false
+    BeforeCatch: false
+    BeforeElse: false
+    IndentBraces: false
+    SplitEmptyRecord: true
+AllowShortFunctionsOnASingleLine: InlineOnly
+SortIncludes: true
+IncludeBlocks: Preserve
+PackConstructorInitializers: BinPack
+AlignEscapedNewlines: Left
+PenaltyBreakAssignment: 1000
+BreakAfterReturnType: Automatic
+PenaltyReturnTypeOnItsOwnLine: 100
+AlignAfterOpenBracket: Align
+AlignArrayOfStructures: Left
+BreakTemplateDeclarations: Yes
+BinPackParameters: BinPack
+BinPackArguments: true
+PenaltyBreakOpenParenthesis: 1000
+AllowAllArgumentsOnNextLine: false
+ShortNamespaceLines: 10

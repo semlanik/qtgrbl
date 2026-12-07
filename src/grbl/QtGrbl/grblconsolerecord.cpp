@@ -27,12 +27,9 @@
 
 namespace QtGrbl {
 
-GrblConsoleRecord::GrblConsoleRecord(Type type, const QDateTime &timestamp, const QString &log) : QObject(),
-    m_type(type),
-    m_timestamp(timestamp),
-    m_log(log)
+GrblConsoleRecord::GrblConsoleRecord(Type type, const QDateTime &timestamp, const QString &log)
+    : QObject(), m_type(type), m_timestamp(timestamp), m_log(log)
 {
-
 }
 
 }

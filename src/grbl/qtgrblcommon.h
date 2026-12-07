@@ -25,28 +25,28 @@
 
 #pragma once
 
-#include <string_view>
-#include <QString>
 #include <QMetaEnum>
+#include <QString>
+#include <string_view>
 
 namespace QtGrbl {
-    enum CommandPriority {
-        Back,     //! Push to end of queue(default)
-        Front,    //! Push to front of queue
-        Realtime //! Realtime send command without avaiting of previous acknowledge
-    };
+enum CommandPriority {
+    Back, //! Push to end of queue(default)
+    Front, //! Push to front of queue
+    Realtime //! Realtime send command without avaiting of previous acknowledge
+};
 
-    constexpr unsigned int GrblMaxCommandLineSize = 128 - 2; //Allow sending realtime commands anytime
+constexpr unsigned int GrblMaxCommandLineSize = 128 - 2; //Allow sending realtime commands anytime
 
-    constexpr std::string_view GCodeStatePrefix = "[GC:";
-    constexpr std::string_view GCodeStatePostfix = "]";
+constexpr std::string_view GCodeStatePrefix = "[GC:";
+constexpr std::string_view GCodeStatePostfix = "]";
 
-    constexpr std::string_view GrblStatusPrefix = "<";
-    constexpr std::string_view GrblStatusPostfix = ">\r\n";
+constexpr std::string_view GrblStatusPrefix = "<";
+constexpr std::string_view GrblStatusPostfix = ">\r\n";
 
-    template<typename T>
-    QString enumToString(T value, bool isValid = true)
-    {
-        return isValid ? QMetaEnum::fromType<T>().valueToKey(quint64(value)) : "-";
-    }
+template <typename T>
+QString enumToString(T value, bool isValid = true)
+{
+    return isValid ? QMetaEnum::fromType<T>().valueToKey(quint64(value)) : "-";
+}
 }

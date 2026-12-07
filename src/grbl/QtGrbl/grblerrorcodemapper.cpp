@@ -27,12 +27,14 @@
 #include <QCoreApplication>
 
 namespace {
-struct ErrorCodeMapping {
+struct ErrorCodeMapping
+{
     std::string_view errorString;
     std::string_view details;
 };
 
 // Marked for lupdate here, translated when read.
+// clang-format off: one code per entry, kept as a table.
 std::array ErrorCodeMappings = {
     ErrorCodeMapping{QT_TRANSLATE_NOOP("GrblErrorCodeMapper", "Expected command letter"),
                      QT_TRANSLATE_NOOP("GrblErrorCodeMapper", "G-code words consist of a letter and a value. Letter was not found.")},
@@ -111,21 +113,28 @@ std::array ErrorCodeMappings = {
     ErrorCodeMapping{QT_TRANSLATE_NOOP("GrblErrorCodeMapper", "Invalid gcode ID:38"),
                      QT_TRANSLATE_NOOP("GrblErrorCodeMapper", "Tool number greater than max supported value.")},
 };
+// clang-format on
 
 constexpr size_t ErrorCodeMax = ErrorCodeMappings.size();
 }
-GrblErrorCodeMapper::GrblErrorCodeMapper(QObject *parent) : QObject(parent) {}
+GrblErrorCodeMapper::GrblErrorCodeMapper(QObject *parent) : QObject(parent)
+{
+}
 
 QString GrblErrorCodeMapper::getString(int errorCode) const
 {
     --errorCode;
-    Q_ASSERT_X(errorCode >= 0 && errorCode < ErrorCodeMax, "GrblErrorCodeMapper::getString", "Error code is out of bounds");
-    return QCoreApplication::translate("GrblErrorCodeMapper", ErrorCodeMappings[errorCode].errorString.data());
+    Q_ASSERT_X(errorCode >= 0 && errorCode < ErrorCodeMax, "GrblErrorCodeMapper::getString",
+               "Error code is out of bounds");
+    return QCoreApplication::translate("GrblErrorCodeMapper",
+                                       ErrorCodeMappings[errorCode].errorString.data());
 }
 
 QString GrblErrorCodeMapper::getDetails(int errorCode) const
 {
     --errorCode;
-    Q_ASSERT_X(errorCode >= 0 && errorCode < ErrorCodeMax, "GrblErrorCodeMapper::getDetails", "Error code is out of bounds");
-    return QCoreApplication::translate("GrblErrorCodeMapper", ErrorCodeMappings[errorCode].details.data());
+    Q_ASSERT_X(errorCode >= 0 && errorCode < ErrorCodeMax, "GrblErrorCodeMapper::getDetails",
+               "Error code is out of bounds");
+    return QCoreApplication::translate("GrblErrorCodeMapper",
+                                       ErrorCodeMappings[errorCode].details.data());
 }

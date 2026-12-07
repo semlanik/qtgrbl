@@ -35,16 +35,20 @@
 namespace QtGrbl::Numeric {
 using Position = std::array<double, 3>;
 inline bool finite(const Position &p)
-{ return std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]); }
+{
+    return std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]);
+}
 inline bool triplet(const QByteArray &text, Position &result, double scale = 1)
 {
     const auto fields = text.split(',');
-    if (fields.size() != 3) return false;
+    if (fields.size() != 3)
+        return false;
     Position parsed;
-    for (int i=0; i<3; ++i) {
+    for (int i = 0; i < 3; ++i) {
         bool ok = false;
         parsed[i] = fields[i].toDouble(&ok) * scale;
-        if (!ok || !std::isfinite(parsed[i])) return false;
+        if (!ok || !std::isfinite(parsed[i]))
+            return false;
     }
     result = parsed;
     return true;
@@ -53,16 +57,20 @@ inline bool triplet(const QByteArray &text, Position &result, double scale = 1)
 // done only at the transport boundary; never reuse rounded output as geometry.
 inline QByteArray format(double value)
 {
-    if (!std::isfinite(value) || std::abs(value) > 1e9) return {};
-    if (std::abs(value) < 0.0000005) value = 0;
-    const auto text=QByteArray::number(value, 'f', 6);
-    return text=="-0.000000" ? QByteArray("0.000000") : text;
+    if (!std::isfinite(value) || std::abs(value) > 1e9)
+        return { };
+    if (std::abs(value) < 0.0000005)
+        value = 0;
+    const auto text = QByteArray::number(value, 'f', 6);
+    return text == "-0.000000" ? QByteArray("0.000000") : text;
 }
 inline bool close(const Position &a, const Position &b, double tolerance)
 {
-    if (!finite(a) || !finite(b)) return false;
-    for (int i=0; i<3; ++i)
-        if (std::abs(a[i]-b[i]) > tolerance) return false;
+    if (!finite(a) || !finite(b))
+        return false;
+    for (int i = 0; i < 3; ++i)
+        if (std::abs(a[i] - b[i]) > tolerance)
+            return false;
     return true;
 }
-}
+} // namespace QtGrbl::Numeric

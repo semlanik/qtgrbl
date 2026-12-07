@@ -32,104 +32,96 @@
 namespace QtGrbl {
 
 namespace {
-template<typename T>
-std::pair<QByteArray, QVariant> make_pair(const char *code, T value) {
-    return {code, QVariant::fromValue<T>(value)};
+template <typename T>
+std::pair<QByteArray, QVariant> make_pair(const char *code, T value)
+{
+    return { code, QVariant::fromValue<T>(value) };
 }
 
 static std::unordered_map<QByteArray, QVariant> valueMap = {
-    make_pair("G0", GrblGCodeState::RapidPositioning)
-    ,make_pair("G1", GrblGCodeState::LinearInterpolation)
-    ,make_pair("G2", GrblGCodeState::CircularInterpolationCW)
-    ,make_pair("G3", GrblGCodeState::CircularInterpolationCCW)
-    ,make_pair("G38.2", GrblGCodeState::ProbeToward)
-    ,make_pair("G38.3", GrblGCodeState::ProbeTowardNoError)
-    ,make_pair("G38.4", GrblGCodeState::ProbeAway)
-    ,make_pair("G38.5", GrblGCodeState::ProbeAwayNoError)
-    ,make_pair("G80", GrblGCodeState::CancelCannedCycle)
-    ,make_pair("G54", 54)
-    ,make_pair("G55", 55)
-    ,make_pair("G56", 56)
-    ,make_pair("G57", 57)
-    ,make_pair("G58", 58)
-    ,make_pair("G59", 59)
-    ,make_pair("G17", GrblGCodeState::XYPlane)
-    ,make_pair("G18", GrblGCodeState::ZXPlane)
-    ,make_pair("G19", GrblGCodeState::YZPlane)
-    ,make_pair("G90", GrblGCodeState::AbsoluteProgramming)
-    ,make_pair("G91", GrblGCodeState::IncrementalProgramming)
-    ,make_pair("G91.1", true)
-    ,make_pair("G93", GrblGCodeState::InverseTime)
-    ,make_pair("G94", GrblGCodeState::PerMinute)
-    ,make_pair("G20", GrblGCodeState::Inches)
-    ,make_pair("G21", GrblGCodeState::Millimeters)
-    ,make_pair("G40", true)
-    ,make_pair("M0", GrblGCodeState::CompulsoryStop)
-    ,make_pair("M1", GrblGCodeState::OptionalStop)
-    ,make_pair("M2", GrblGCodeState::EndOfProgram)
-    ,make_pair("M30", GrblGCodeState::EndOfProgramWithReturn)
-    ,make_pair("M3", GrblGCodeState::SpindleOnCW)
-    ,make_pair("M4", GrblGCodeState::SpindleOnCCW)
-    ,make_pair("M5", GrblGCodeState::SpindleStop)
-    ,make_pair("M7", GrblGCodeState::CoolantMist)
-    ,make_pair("M8", GrblGCodeState::CoolantFlood)
-    ,make_pair("M9", GrblGCodeState::CoolantOff)
+    make_pair("G0", GrblGCodeState::RapidPositioning),
+    make_pair("G1", GrblGCodeState::LinearInterpolation),
+    make_pair("G2", GrblGCodeState::CircularInterpolationCW),
+    make_pair("G3", GrblGCodeState::CircularInterpolationCCW),
+    make_pair("G38.2", GrblGCodeState::ProbeToward),
+    make_pair("G38.3", GrblGCodeState::ProbeTowardNoError),
+    make_pair("G38.4", GrblGCodeState::ProbeAway),
+    make_pair("G38.5", GrblGCodeState::ProbeAwayNoError),
+    make_pair("G80", GrblGCodeState::CancelCannedCycle),
+    make_pair("G54", 54),
+    make_pair("G55", 55),
+    make_pair("G56", 56),
+    make_pair("G57", 57),
+    make_pair("G58", 58),
+    make_pair("G59", 59),
+    make_pair("G17", GrblGCodeState::XYPlane),
+    make_pair("G18", GrblGCodeState::ZXPlane),
+    make_pair("G19", GrblGCodeState::YZPlane),
+    make_pair("G90", GrblGCodeState::AbsoluteProgramming),
+    make_pair("G91", GrblGCodeState::IncrementalProgramming),
+    make_pair("G91.1", true),
+    make_pair("G93", GrblGCodeState::InverseTime),
+    make_pair("G94", GrblGCodeState::PerMinute),
+    make_pair("G20", GrblGCodeState::Inches),
+    make_pair("G21", GrblGCodeState::Millimeters),
+    make_pair("G40", true),
+    make_pair("M0", GrblGCodeState::CompulsoryStop),
+    make_pair("M1", GrblGCodeState::OptionalStop),
+    make_pair("M2", GrblGCodeState::EndOfProgram),
+    make_pair("M30", GrblGCodeState::EndOfProgramWithReturn),
+    make_pair("M3", GrblGCodeState::SpindleOnCW),
+    make_pair("M4", GrblGCodeState::SpindleOnCCW),
+    make_pair("M5", GrblGCodeState::SpindleStop),
+    make_pair("M7", GrblGCodeState::CoolantMist),
+    make_pair("M8", GrblGCodeState::CoolantFlood),
+    make_pair("M9", GrblGCodeState::CoolantOff)
 };
 static std::unordered_map<QByteArray, QByteArray> propertyMap = {
-    {"G0", "motionMode"}
-    ,{"G1", "motionMode"}
-    ,{"G2", "motionMode"}
-    ,{"G3", "motionMode"}
-    ,{"G38.2", "motionMode"}
-    ,{"G38.3", "motionMode"}
-    ,{"G38.4", "motionMode"}
-    ,{"G38.5", "motionMode"}
-    ,{"G80", "motionMode"}
-    ,{"G54", "coordinateSystem"}
-    ,{"G55", "coordinateSystem"}
-    ,{"G56", "coordinateSystem"}
-    ,{"G57", "coordinateSystem"}
-    ,{"G58", "coordinateSystem"}
-    ,{"G59", "coordinateSystem"}
-    ,{"G17", "planeSelect"}
-    ,{"G18", "planeSelect"}
-    ,{"G19", "planeSelect"}
-    ,{"G90", "distanceMode"}
-    ,{"G91", "distanceMode"}
-    ,{"G91.1", "arcIJKDistanceMode"}
-    ,{"G93", "feedRateMode"}
-    ,{"G94", "feedRateMode"}
-    ,{"G20", "unitsMode"}
-    ,{"G21", "unitsMode"}
-    ,{"G40", "cutterRadiusCompensation"}
-    ,{"M0", "programMode"}
-    ,{"M1", "programMode"}
-    ,{"M2", "programMode"}
-    ,{"M30", "programMode"}
-    ,{"M3", "spindleState"}
-    ,{"M4", "spindleState"}
-    ,{"M5", "spindleState"}
-    ,{"M7", "coolantState"}
-    ,{"M8", "coolantState"}
-    ,{"M9", "coolantState"}
+    { "G0",    "motionMode"               },
+    { "G1",    "motionMode"               },
+    { "G2",    "motionMode"               },
+    { "G3",    "motionMode"               },
+    { "G38.2", "motionMode"               },
+    { "G38.3", "motionMode"               },
+    { "G38.4", "motionMode"               },
+    { "G38.5", "motionMode"               },
+    { "G80",   "motionMode"               },
+    { "G54",   "coordinateSystem"         },
+    { "G55",   "coordinateSystem"         },
+    { "G56",   "coordinateSystem"         },
+    { "G57",   "coordinateSystem"         },
+    { "G58",   "coordinateSystem"         },
+    { "G59",   "coordinateSystem"         },
+    { "G17",   "planeSelect"              },
+    { "G18",   "planeSelect"              },
+    { "G19",   "planeSelect"              },
+    { "G90",   "distanceMode"             },
+    { "G91",   "distanceMode"             },
+    { "G91.1", "arcIJKDistanceMode"       },
+    { "G93",   "feedRateMode"             },
+    { "G94",   "feedRateMode"             },
+    { "G20",   "unitsMode"                },
+    { "G21",   "unitsMode"                },
+    { "G40",   "cutterRadiusCompensation" },
+    { "M0",    "programMode"              },
+    { "M1",    "programMode"              },
+    { "M2",    "programMode"              },
+    { "M30",   "programMode"              },
+    { "M3",    "spindleState"             },
+    { "M4",    "spindleState"             },
+    { "M5",    "spindleState"             },
+    { "M7",    "coolantState"             },
+    { "M8",    "coolantState"             },
+    { "M9",    "coolantState"             }
 };
 }
 
-GrblGCodeState::GrblGCodeState(const QByteArray &stateData, QObject *parent) : GrblAbstractDataModel(parent)
-  , m_motionMode(CancelCannedCycle)
-  , m_planeSelect(XYPlane)
-  , m_distanceMode(AbsoluteProgramming)
-  , m_arcIJKDistanceMode(true)
-  , m_feedRateMode(PerMinute)
-  , m_feedRate(0)
-  , m_toolNumber(0)
-  , m_unitsMode(Millimeters)
-  , m_cutterRadiusCompensation(true)
-  , m_coordinateSystem(54)
-  , m_programMode(ProgramRunning)
-  , m_spindleState(SpindleStop)
-  , m_spindleSpeed(0)
-  , m_coolantState(CoolantOff)
+GrblGCodeState::GrblGCodeState(const QByteArray &stateData, QObject *parent)
+    : GrblAbstractDataModel(parent), m_motionMode(CancelCannedCycle), m_planeSelect(XYPlane),
+      m_distanceMode(AbsoluteProgramming), m_arcIJKDistanceMode(true), m_feedRateMode(PerMinute),
+      m_feedRate(0), m_toolNumber(0), m_unitsMode(Millimeters), m_cutterRadiusCompensation(true),
+      m_coordinateSystem(54), m_programMode(ProgramRunning), m_spindleState(SpindleStop),
+      m_spindleSpeed(0), m_coolantState(CoolantOff)
 {
     // The display strings read "-" until the state is valid, so they change
     // with isValid as well as with their value.
@@ -234,7 +226,8 @@ bool GrblGCodeState::parseData()
             continue;
         }
 
-        qDebug() << "Parameter: " << param << " is mapped to " << propertyName->second << found->second;
+        qDebug() << "Parameter: " << param << " is mapped to " << propertyName->second
+                 << found->second;
         if (propertyName->second == "programMode") {
             programMode = found->second.value<ProgramMode>();
         } else if (propertyName->second == "coolantState") {
@@ -250,8 +243,8 @@ bool GrblGCodeState::parseData()
 
     setProgramMode(programMode);
     setCoolantState(mist && flood ? CoolantMistAndFlood
-                    : mist        ? CoolantMist
-                    : flood       ? CoolantFlood
+                        : mist    ? CoolantMist
+                        : flood   ? CoolantFlood
                                   : CoolantOff);
     return true;
 }
@@ -384,7 +377,7 @@ void GrblGCodeState::setArcIJKDistanceMode(bool arcIJKDistanceMode)
 
 namespace {
 // A G/M code followed by its translated name, e.g. "G1 linear".
-QString display(bool valid, const char *code, const QString &name = {})
+QString display(bool valid, const char *code, const QString &name = { })
 {
     if (!valid)
         return QStringLiteral("-");
@@ -396,15 +389,24 @@ QString display(bool valid, const char *code, const QString &name = {})
 QString GrblGCodeState::motionModeString() const
 {
     switch (m_motionMode) {
-    case RapidPositioning: return display(isValid(), "G0", tr("rapid"));
-    case LinearInterpolation: return display(isValid(), "G1", tr("linear"));
-    case CircularInterpolationCW: return display(isValid(), "G2", tr("arc CW"));
-    case CircularInterpolationCCW: return display(isValid(), "G3", tr("arc CCW"));
-    case CancelCannedCycle: return display(isValid(), "G80", tr("no motion"));
-    case ProbeToward: return display(isValid(), "G38.2", tr("probe"));
-    case ProbeTowardNoError: return display(isValid(), "G38.3", tr("probe"));
-    case ProbeAway: return display(isValid(), "G38.4", tr("probe away"));
-    case ProbeAwayNoError: return display(isValid(), "G38.5", tr("probe away"));
+    case RapidPositioning:
+        return display(isValid(), "G0", tr("rapid"));
+    case LinearInterpolation:
+        return display(isValid(), "G1", tr("linear"));
+    case CircularInterpolationCW:
+        return display(isValid(), "G2", tr("arc CW"));
+    case CircularInterpolationCCW:
+        return display(isValid(), "G3", tr("arc CCW"));
+    case CancelCannedCycle:
+        return display(isValid(), "G80", tr("no motion"));
+    case ProbeToward:
+        return display(isValid(), "G38.2", tr("probe"));
+    case ProbeTowardNoError:
+        return display(isValid(), "G38.3", tr("probe"));
+    case ProbeAway:
+        return display(isValid(), "G38.4", tr("probe away"));
+    case ProbeAwayNoError:
+        return display(isValid(), "G38.5", tr("probe away"));
     }
     return display(isValid(), "?");
 }
@@ -412,9 +414,12 @@ QString GrblGCodeState::motionModeString() const
 QString GrblGCodeState::planeSelectString() const
 {
     switch (m_planeSelect) {
-    case XYPlane: return display(isValid(), "G17 XY");
-    case ZXPlane: return display(isValid(), "G18 ZX");
-    case YZPlane: return display(isValid(), "G19 YZ");
+    case XYPlane:
+        return display(isValid(), "G17 XY");
+    case ZXPlane:
+        return display(isValid(), "G18 ZX");
+    case YZPlane:
+        return display(isValid(), "G19 YZ");
     }
     return display(isValid(), "?");
 }
@@ -422,8 +427,10 @@ QString GrblGCodeState::planeSelectString() const
 QString GrblGCodeState::distanceModeString() const
 {
     switch (m_distanceMode) {
-    case AbsoluteProgramming: return display(isValid(), "G90", tr("absolute"));
-    case IncrementalProgramming: return display(isValid(), "G91", tr("incremental"));
+    case AbsoluteProgramming:
+        return display(isValid(), "G90", tr("absolute"));
+    case IncrementalProgramming:
+        return display(isValid(), "G91", tr("incremental"));
     }
     return display(isValid(), "?");
 }
@@ -431,8 +438,10 @@ QString GrblGCodeState::distanceModeString() const
 QString GrblGCodeState::feedRateModeString() const
 {
     switch (m_feedRateMode) {
-    case InverseTime: return display(isValid(), "G93", tr("inverse time"));
-    case PerMinute: return display(isValid(), "G94", tr("per minute"));
+    case InverseTime:
+        return display(isValid(), "G93", tr("inverse time"));
+    case PerMinute:
+        return display(isValid(), "G94", tr("per minute"));
     }
     return display(isValid(), "?");
 }
@@ -440,8 +449,10 @@ QString GrblGCodeState::feedRateModeString() const
 QString GrblGCodeState::unitsModeString() const
 {
     switch (m_unitsMode) {
-    case Inches: return display(isValid(), "G20", tr("inch"));
-    case Millimeters: return display(isValid(), "G21", tr("mm"));
+    case Inches:
+        return display(isValid(), "G20", tr("inch"));
+    case Millimeters:
+        return display(isValid(), "G21", tr("mm"));
     }
     return display(isValid(), "?");
 }
@@ -449,11 +460,16 @@ QString GrblGCodeState::unitsModeString() const
 QString GrblGCodeState::programModeString() const
 {
     switch (m_programMode) {
-    case ProgramRunning: return display(isValid(), "", tr("running"));
-    case CompulsoryStop: return display(isValid(), "M0", tr("paused"));
-    case OptionalStop: return display(isValid(), "M1", tr("optional stop"));
-    case EndOfProgram: return display(isValid(), "M2", tr("end"));
-    case EndOfProgramWithReturn: return display(isValid(), "M30", tr("end"));
+    case ProgramRunning:
+        return display(isValid(), "", tr("running"));
+    case CompulsoryStop:
+        return display(isValid(), "M0", tr("paused"));
+    case OptionalStop:
+        return display(isValid(), "M1", tr("optional stop"));
+    case EndOfProgram:
+        return display(isValid(), "M2", tr("end"));
+    case EndOfProgramWithReturn:
+        return display(isValid(), "M30", tr("end"));
     }
     return display(isValid(), "?");
 }
@@ -461,9 +477,12 @@ QString GrblGCodeState::programModeString() const
 QString GrblGCodeState::spindleStateString() const
 {
     switch (m_spindleState) {
-    case SpindleOnCW: return display(isValid(), "M3", tr("CW"));
-    case SpindleOnCCW: return display(isValid(), "M4", tr("CCW"));
-    case SpindleStop: return display(isValid(), "M5", tr("off", "spindle"));
+    case SpindleOnCW:
+        return display(isValid(), "M3", tr("CW"));
+    case SpindleOnCCW:
+        return display(isValid(), "M4", tr("CCW"));
+    case SpindleStop:
+        return display(isValid(), "M5", tr("off", "spindle"));
     }
     return display(isValid(), "?");
 }
@@ -471,12 +490,16 @@ QString GrblGCodeState::spindleStateString() const
 QString GrblGCodeState::coolantStateString() const
 {
     switch (m_coolantState) {
-    case CoolantMist: return display(isValid(), "M7", tr("mist"));
-    case CoolantFlood: return display(isValid(), "M8", tr("flood"));
-    case CoolantMistAndFlood: return display(isValid(), "M7 M8", tr("mist, flood"));
-    case CoolantOff: return display(isValid(), "M9", tr("off", "coolant"));
+    case CoolantMist:
+        return display(isValid(), "M7", tr("mist"));
+    case CoolantFlood:
+        return display(isValid(), "M8", tr("flood"));
+    case CoolantMistAndFlood:
+        return display(isValid(), "M7 M8", tr("mist, flood"));
+    case CoolantOff:
+        return display(isValid(), "M9", tr("off", "coolant"));
     }
     return display(isValid(), "?");
 }
 
-}
+} // namespace QtGrbl

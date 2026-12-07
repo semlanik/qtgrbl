@@ -28,8 +28,8 @@
 #include "grblabstractdatamodel.h"
 
 #include <QObject>
-#include <grblconsolerecord.h>
 #include <QtQmlIntegration>
+#include <grblconsolerecord.h>
 
 namespace QtGrbl {
 
@@ -44,6 +44,7 @@ class GrblCoordinates
     constexpr static size_t X = 0;
     constexpr static size_t Y = 1;
     constexpr static size_t Z = 2;
+
 public:
     qreal x() const;
     qreal y() const;
@@ -67,7 +68,7 @@ public:
         return *this;
     }
 
-    friend GrblCoordinates operator+(GrblCoordinates lhs, const GrblCoordinates& rhs)
+    friend GrblCoordinates operator+(GrblCoordinates lhs, const GrblCoordinates &rhs)
     {
         lhs.m_coord[X] += rhs.m_coord[X];
         lhs.m_coord[Y] += rhs.m_coord[Y];
@@ -75,7 +76,7 @@ public:
         return lhs;
     }
 
-    friend GrblCoordinates operator-(GrblCoordinates lhs, const GrblCoordinates& rhs)
+    friend GrblCoordinates operator-(GrblCoordinates lhs, const GrblCoordinates &rhs)
     {
         lhs.m_coord[X] -= rhs.m_coord[X];
         lhs.m_coord[Y] -= rhs.m_coord[Y];
@@ -86,10 +87,11 @@ public:
     friend bool operator==(const GrblCoordinates &lhs, const GrblCoordinates &rhs)
     {
         return lhs.m_coord[X] == rhs.m_coord[X] && lhs.m_coord[Y] == rhs.m_coord[Y]
-                && lhs.m_coord[Z] == rhs.m_coord[Z];
+            && lhs.m_coord[Z] == rhs.m_coord[Z];
     }
 
     friend QDebug operator<<(QDebug debug, const GrblCoordinates &coord);
+
 private:
     qreal m_coord[3]{ 0.0, 0.0, 0.0 };
 };
@@ -126,10 +128,7 @@ public:
     GrblStatus();
     ~GrblStatus() = default;
 
-    GrblState grblState() const
-    {
-        return m_grblState;
-    }
+    GrblState grblState() const { return m_grblState; }
 
     GrblCoordinates mPos() const { return m_mPos; }
     GrblCoordinates wPos() const { return m_wPos; }
@@ -152,7 +151,8 @@ protected:
 
 private:
     Q_DISABLE_COPY_MOVE(GrblStatus)
-    void setGrblState(GrblState state) {
+    void setGrblState(GrblState state)
+    {
         if (state != m_grblState) {
             m_grblState = state;
             emit grblStateChanged();
@@ -173,8 +173,7 @@ private:
     bool m_wasValid = false;
 };
 
-}
+} // namespace QtGrbl
 
 Q_DECLARE_METATYPE(QtGrbl::GrblStatus::GrblState)
 Q_DECLARE_METATYPE(QtGrbl::GrblCoordinates)
-

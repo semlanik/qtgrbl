@@ -24,12 +24,12 @@
  */
 
 #include "grblserial.h"
-#include "grblerrorcodemapper.h"
 #include "grblalarmcodemapper.h"
+#include "grblerrorcodemapper.h"
 
-#include <QSerialPortInfo>
-#include <QSerialPort>
 #include <QDebug>
+#include <QSerialPort>
+#include <QSerialPortInfo>
 #include <qloggingcategory.h>
 
 Q_STATIC_LOGGING_CATEGORY(SerialDumps, "qtgrbl.serial.dump")
@@ -41,7 +41,6 @@ GrblSerial::GrblSerial() : QObject()
 {
     updatePortList();
 }
-
 
 GrblSerial::~GrblSerial()
 {
@@ -82,7 +81,8 @@ void GrblSerial::connectPort(int portIndex)
 
 bool GrblSerial::connectPortName(const QString &name)
 {
-    if (m_port) return false;
+    if (m_port)
+        return false;
     m_port = std::make_unique<QSerialPort>(name);
     m_port->setBaudRate(QSerialPort::Baud115200);
     m_port->setFlowControl(QSerialPort::NoFlowControl);
@@ -129,9 +129,12 @@ bool GrblSerial::connectPortName(const QString &name)
 
             static constexpr QByteArrayView AlarmIdentifier("ALARM:");
             if (grblData.startsWith(AlarmIdentifier)) {
-                qCritical() << "Alarm occured: " << QString::fromLatin1(grblData) << " active command: " << m_activeCommand;
+                qCritical() << "Alarm occured: " << QString::fromLatin1(grblData)
+                            << " active command: " << m_activeCommand;
                 const int alarmCode = std::atoi(grblData.data() + AlarmIdentifier.size());
-                qCritical("%s. %s", qPrintable(GrblAlarmCodeMapper::instance()->getString(alarmCode)), qPrintable(GrblAlarmCodeMapper::instance()->getDetails(alarmCode)));
+                qCritical("%s. %s",
+                          qPrintable(GrblAlarmCodeMapper::instance()->getString(alarmCode)),
+                          qPrintable(GrblAlarmCodeMapper::instance()->getDetails(alarmCode)));
                 setStatus(Status::Alarm);
                 setAlarmCode(alarmCode);
                 const auto command = m_activeCommand;
@@ -142,9 +145,12 @@ bool GrblSerial::connectPortName(const QString &name)
 
             static constexpr QByteArrayView ErrorIdentifier("error:");
             if (grblData.startsWith(ErrorIdentifier)) {
-                qCritical("Error occured: %s Active command: %s", qPrintable(grblData), qPrintable(m_activeCommand));
+                qCritical("Error occured: %s Active command: %s", qPrintable(grblData),
+                          qPrintable(m_activeCommand));
                 const int errorCode = std::atoi(grblData.data() + ErrorIdentifier.size());
-                qCritical("%s. %s", qPrintable(GrblErrorCodeMapper::instance()->getString(errorCode)), qPrintable(GrblErrorCodeMapper::instance()->getDetails(errorCode)));
+                qCritical("%s. %s",
+                          qPrintable(GrblErrorCodeMapper::instance()->getString(errorCode)),
+                          qPrintable(GrblErrorCodeMapper::instance()->getDetails(errorCode)));
                 // During an alarm GRBL answers every command with error:9
                 // (locked out). Keep the Alarm status: only the alarm's reset
                 // unlocks the controller, so clearing this error must not.
@@ -184,7 +190,8 @@ bool GrblSerial::isConnected() const
 
 void GrblSerial::onError(QSerialPort::SerialPortError error)
 {
-    if (error == QSerialPort::NoError) return;
+    if (error == QSerialPort::NoError)
+        return;
 
     setStatus(Status::Error);
     qCritical() << "Error " << error << " occured on serial port. Closing it.";
@@ -199,23 +206,37 @@ void GrblSerial::sendCommand(const QString &command, QtGrbl::CommandPriority pri
 
 bool GrblSerial::acquire(QObject *owner)
 {
-    if (!owner || m_owner || !isConnected() || m_status!=Status::Idle || hasPendingCommands()) return false;
-    m_owner=owner;
+    if (!owner || m_owner || !isConnected() || m_status != Status::Idle || hasPendingCommands())
+        return false;
+    m_owner = owner;
     return true;
 }
 void GrblSerial::release(QObject *owner)
-{ if (m_owner==owner) m_owner.clear(); }
-void GrblSerial::sendOwnedCommand(QObject *owner,const QByteArray &command)
-{ if (owner && m_owner==owner) enqueue(owner,{command},CommandPriority::Back); }
+{
+    if (m_owner == owner)
+        m_owner.clear();
+}
+void GrblSerial::sendOwnedCommand(QObject *owner, const QByteArray &command)
+{
+    if (owner && m_owner == owner)
+        enqueue(owner, { command }, CommandPriority::Back);
+}
 void GrblSerial::discardPendingCommands(bool keepActive)
-{ m_queue.clear(); m_sent.clear(); if (!keepActive) m_activeCommand.clear(); }
+{
+    m_queue.clear();
+    m_sent.clear();
+    if (!keepActive)
+        m_activeCommand.clear();
+}
 
 void GrblSerial::sendCommand(QByteArrayList commands, QtGrbl::CommandPriority prio)
-{ enqueue(nullptr,std::move(commands),prio); }
-
-void GrblSerial::enqueue(QObject *owner,QByteArrayList commands,QtGrbl::CommandPriority prio)
 {
-    if (m_owner && m_owner!=owner && prio!=CommandPriority::Realtime) {
+    enqueue(nullptr, std::move(commands), prio);
+}
+
+void GrblSerial::enqueue(QObject *owner, QByteArrayList commands, QtGrbl::CommandPriority prio)
+{
+    if (m_owner && m_owner != owner && prio != CommandPriority::Realtime) {
         qWarning() << "Command rejected: a probing/file session owns the transport";
         return;
     }
@@ -229,9 +250,12 @@ void GrblSerial::enqueue(QObject *owner,QByteArrayList commands,QtGrbl::CommandP
     }
 
     for (auto command : commands) {
-        command=command.trimmed();
-        if (command.isEmpty()) continue;
-        if (command.startsWith(';') || (command.startsWith('(') && command.endsWith(')') && command.count('(')==1 && command.count(')')==1)) { // Commands commented out
+        command = command.trimmed();
+        if (command.isEmpty())
+            continue;
+        if (command.startsWith(';')
+            || (command.startsWith('(') && command.endsWith(')') && command.count('(') == 1
+                && command.count(')') == 1)) { // Commands commented out
             qDebug() << "Skip command: " << command;
             continue;
         }
@@ -269,7 +293,9 @@ void GrblSerial::processQueue()
             if (buffer.size() > GrblMaxCommandLineSize) {
                 qCritical() << "Invalid command size: " << buffer.size() << "Maximum command size"
                             << "is" << GrblMaxCommandLineSize << "bytes";
-                m_queue.clear(); setStatus(Status::Error); emit commandFinished(buffer,false);
+                m_queue.clear();
+                setStatus(Status::Error);
+                emit commandFinished(buffer, false);
                 return;
             }
             m_activeCommand = buffer;
@@ -277,7 +303,7 @@ void GrblSerial::processQueue()
             if (!write(buffer)) {
                 discardPendingCommands();
                 setStatus(Status::Error);
-                emit commandFinished(buffer,false);
+                emit commandFinished(buffer, false);
             }
         }
         break;

@@ -30,7 +30,6 @@ using namespace QtGrbl;
 
 GrblAbstractDataModel::GrblAbstractDataModel(QObject *parent) : QObject(parent)
 {
-
 }
 
 void GrblAbstractDataModel::parseRawData(const QByteArray &data)
@@ -53,4 +52,3 @@ void GrblAbstractDataModel::clear()
         emit isValidChanged();
     }
 }
-

@@ -27,12 +27,14 @@
 #include <QCoreApplication>
 
 namespace {
-struct AlarmCodeMapping {
+struct AlarmCodeMapping
+{
     std::string_view errorString;
     std::string_view details;
 };
 
 // Marked for lupdate here, translated when read.
+// clang-format off: one code per entry, kept as a table.
 std::array AlarmCodeMappings = {
     AlarmCodeMapping{QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Hard limit triggered"),
                      QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Machine position is likely lost due to sudden and immediate halt. Re-homing is highly recommended.")},
@@ -53,21 +55,28 @@ std::array AlarmCodeMappings = {
     AlarmCodeMapping{QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Homing fail"),
                      QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Could not find limit switch within search distance. Defined as `1.5 * max_travel` on search and `5 * pulloff` on locate phases.")}
 };
+// clang-format on
 
 constexpr size_t ErrorCodeMax = AlarmCodeMappings.size();
 }
-GrblAlarmCodeMapper::GrblAlarmCodeMapper(QObject *parent) : QObject(parent) {}
+GrblAlarmCodeMapper::GrblAlarmCodeMapper(QObject *parent) : QObject(parent)
+{
+}
 
 QString GrblAlarmCodeMapper::getString(int errorCode) const
 {
     --errorCode;
-    Q_ASSERT_X(errorCode >= 0 && errorCode < ErrorCodeMax, "GrblAlarmCodeMapper::getString", "Error code is out of bounds");
-    return QCoreApplication::translate("GrblAlarmCodeMapper", AlarmCodeMappings[errorCode].errorString.data());
+    Q_ASSERT_X(errorCode >= 0 && errorCode < ErrorCodeMax, "GrblAlarmCodeMapper::getString",
+               "Error code is out of bounds");
+    return QCoreApplication::translate("GrblAlarmCodeMapper",
+                                       AlarmCodeMappings[errorCode].errorString.data());
 }
 
 QString GrblAlarmCodeMapper::getDetails(int errorCode) const
 {
     --errorCode;
-    Q_ASSERT_X(errorCode >= 0 && errorCode < ErrorCodeMax, "GrblAlarmCodeMapper::getDetails", "Error code is out of bounds");
-    return QCoreApplication::translate("GrblAlarmCodeMapper", AlarmCodeMappings[errorCode].details.data());
+    Q_ASSERT_X(errorCode >= 0 && errorCode < ErrorCodeMax, "GrblAlarmCodeMapper::getDetails",
+               "Error code is out of bounds");
+    return QCoreApplication::translate("GrblAlarmCodeMapper",
+                                       AlarmCodeMappings[errorCode].details.data());
 }

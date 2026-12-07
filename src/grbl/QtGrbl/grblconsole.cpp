@@ -29,8 +29,8 @@
 
 using namespace QtGrbl;
 
-GrblConsole::GrblConsole(QObject *parent) : UniversalListModel({}, parent)
-  , m_inputHistoryPointer(m_inputHistory.end())
+GrblConsole::GrblConsole(QObject *parent)
+    : UniversalListModel({ }, parent), m_inputHistoryPointer(m_inputHistory.end())
 {
 }
 
@@ -51,18 +51,17 @@ void GrblConsole::writeResponse(const QByteArray &buffer)
         }
         type = GrblConsoleRecord::Status;
     }
-    append(new GrblConsoleRecord(type, QDateTime::currentDateTime(),
-                                 QString::fromLatin1(buffer)));
+    append(new GrblConsoleRecord(type, QDateTime::currentDateTime(), QString::fromLatin1(buffer)));
 }
 
 void GrblConsole::clear()
 {
-    reset({});
+    reset({ });
 }
 
 void GrblConsole::save(const QString &filePath)
 {
-    //TODO:
+    // TODO:
 }
 
 void GrblConsole::sendCommand(const QString &command)
@@ -83,7 +82,7 @@ void GrblConsole::setSaveToFile(bool value)
 {
     if (m_logFile.isOpen() && !value) {
         m_logFile.close();
-    } else if(!m_logFile.isOpen() && value) {
+    } else if (!m_logFile.isOpen() && value) {
         if (!m_logFile.open(QFile::WriteOnly)) {
             qCritical() << "Unable to open log file for writing";
         }
@@ -102,7 +101,6 @@ QString GrblConsole::moveHistoryUp()
         return *--m_inputHistoryPointer;
     }
     return *m_inputHistoryPointer;
-
 }
 
 QString GrblConsole::moveHistoryDown()

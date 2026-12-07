@@ -23,10 +23,10 @@
 
 #pragma once
 
-#include <QObject>
-#include <QQmlEngine>
 #include <QList>
+#include <QObject>
 #include <QPointer>
+#include <QQmlEngine>
 
 class StatePolicyAttached : public QObject
 {
@@ -38,15 +38,9 @@ class StatePolicyAttached : public QObject
 public:
     StatePolicyAttached(QObject *parent) : QObject(parent) { }
 
-    QString allowed() const
-    {
-        return m_allowed;
-    }
+    QString allowed() const { return m_allowed; }
 
-    QString forbidden() const
-    {
-        return m_forbidden;
-    }
+    QString forbidden() const { return m_forbidden; }
 
 public slots:
     void setAllowed(QString allowed);
@@ -95,7 +89,6 @@ struct QmlStatePolicyCollection
     QML_SINGLETON
     QML_NAMED_ELEMENT(StatePolicyCollection)
 public:
-
     static StatePolicyCollection *create(QQmlEngine *, QJSEngine *engine)
     {
         // The instance has to exist before it is used. We cannot replace it.
@@ -128,4 +121,3 @@ class StatePolicy : public QObject
 public:
     static StatePolicyAttached *qmlAttachedProperties(QObject *object);
 };
-

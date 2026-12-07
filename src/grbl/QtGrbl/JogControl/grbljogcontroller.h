@@ -53,8 +53,7 @@ class GrblJogController : public QObject
     Q_PROPERTY(qreal feedRate READ feedRate WRITE setFeedRate NOTIFY feedRateChanged FINAL)
 
 public:
-    enum class JogDirection : uint8_t
-    {
+    enum class JogDirection : uint8_t {
         None = 0,
         Left = 1u << 1,
         Right = 1u << 2,
@@ -116,4 +115,4 @@ private:
     GrblEngine *m_engine = nullptr;
 };
 
-}
+} // namespace QtGrbl

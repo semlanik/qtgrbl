@@ -36,8 +36,8 @@ struct MachineSnapshot
     bool ready() const;
     QByteArray restoreModes() const;
     double reportTolerance() const { return reportScale == 1 ? 0.002 : 0.00508; }
-    Numeric::Position position{}; // Work position, always mm.
-    Numeric::Position offset{};   // WCS + G92 + tool length, always mm.
+    Numeric::Position position{ }; // Work position, always mm.
+    Numeric::Position offset{ }; // WCS + G92 + tool length, always mm.
     double reportScale = 1;
     double unitScale = 1;
     double feed = 0; // mm/minute, or inverse minutes; $G uses $13 reporting units.
@@ -48,6 +48,7 @@ struct MachineSnapshot
     int plane = 17;
     int coordinateSystem = 54;
     bool idle = false;
+
 private:
     bool m_invalid = false;
     bool m_reporting = false;
@@ -56,7 +57,7 @@ private:
     bool m_g92 = false;
     bool m_tlo = false;
     bool m_position = false;
-    Numeric::Position m_wcsValue{}, m_g92Value{};
+    Numeric::Position m_wcsValue{ }, m_g92Value{ };
     double m_tloValue = 0;
 };
-}
+} // namespace QtGrbl

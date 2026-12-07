@@ -25,11 +25,11 @@
 
 #pragma once
 
+#include <QJSEngine>
 #include <QObject>
 #include <QQmlEngine>
-#include <QJSEngine>
 
-template<typename T>
+template <typename T>
 class QmlSingletoneBase
 {
 public:
@@ -52,7 +52,7 @@ public:
         QJSEngine::setObjectOwnership(T::instance(), QJSEngine::CppOwnership);
         return T::instance();
     }
+
 private:
     inline static QJSEngine *s_engine = nullptr;
 };
-

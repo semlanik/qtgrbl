@@ -29,11 +29,12 @@
 #include <QPointF>
 #include <QRectF>
 #include <QtQmlIntegration>
-#include <vector>
 #include <limits>
+#include <vector>
 
 namespace QtGrbl {
-static_assert(std::numeric_limits<qreal>::digits >= 53, "Height maps require double-precision Qt coordinates");
+static_assert(std::numeric_limits<qreal>::digits >= 53,
+              "Height maps require double-precision Qt coordinates");
 
 class GridSize
 {
@@ -44,11 +45,13 @@ class GridSize
     Q_PROPERTY(int columns MEMBER columns)
 public:
     GridSize() = default;
-    Q_INVOKABLE GridSize(int columns_, int rows_) : columns(columns_), rows(rows_) {}
+    Q_INVOKABLE GridSize(int columns_, int rows_) : columns(columns_), rows(rows_) { }
     int columns = 0;
     int rows = 0;
     friend bool operator==(const GridSize &a, const GridSize &b)
-    { return a.columns == b.columns && a.rows == b.rows; }
+    {
+        return a.columns == b.columns && a.rows == b.rows;
+    }
     friend bool operator!=(const GridSize &a, const GridSize &b) { return !(a == b); }
 };
 
@@ -70,6 +73,7 @@ public:
     bool setRect(const QRectF &rect);
     double value(int column, int row) const;
     QPointF position(int column, int row) const;
+
 private:
     bool validPoint(int column, int row) const;
     size_t indexOf(int column, int row) const;
@@ -79,4 +83,4 @@ private:
     QRectF m_rect;
     size_t m_filled = 0;
 };
-}
+} // namespace QtGrbl

@@ -30,14 +30,13 @@
 #include <QMetaObject>
 #include <QSortFilterProxyModel>
 #include <QString>
-#include <QtTypes>
 #include <QtQmlIntegration>
+#include <QtTypes>
 
 #include <cstdint>
 #include <string_view>
 
-namespace QtGrbl
-{
+namespace QtGrbl {
 
 struct SettingBase
 {
@@ -45,7 +44,7 @@ struct SettingBase
     Q_PROPERTY(int code MEMBER m_code CONSTANT FINAL)
     Q_PROPERTY(QString name READ name CONSTANT FINAL)
 public:
-    SettingBase(int code, std::string_view name) : m_code(code), m_name(name){}
+    SettingBase(int code, std::string_view name) : m_code(code), m_name(name) { }
     // Names and units are marked for lupdate in grblsettingsmodel.cpp.
     QString name() const { return QCoreApplication::translate("GrblSettingsModel", m_name.data()); }
     uint8_t code() const { return m_code; }
@@ -58,7 +57,10 @@ private:
 template <typename T>
 struct Setting : public SettingBase
 {
-    Setting(int code_, std::string_view name_, T default_) : SettingBase(code_, name_), value(default_) {}
+    Setting(int code_, std::string_view name_, T default_)
+        : SettingBase(code_, name_), value(default_)
+    {
+    }
 
     T value;
 };
@@ -66,7 +68,10 @@ struct Setting : public SettingBase
 template <typename T>
 struct UnitSetting : public Setting<T>
 {
-    UnitSetting(int code_, std::string_view name_, T default_, std::string_view unit_) : Setting<T>(code_, name_, default_), m_unit(unit_) {}
+    UnitSetting(int code_, std::string_view name_, T default_, std::string_view unit_)
+        : Setting<T>(code_, name_, default_), m_unit(unit_)
+    {
+    }
     std::string_view m_unit;
 };
 
@@ -77,8 +82,10 @@ struct BoolSetting : public Setting<bool>
 
     Q_PROPERTY(bool value MEMBER value FINAL)
 public:
-    BoolSetting() : Setting(-1, "", false) {}
-    BoolSetting(int code_, std::string_view name_, bool default_) : Setting(code_, name_, default_){}
+    BoolSetting() : Setting(-1, "", false) { }
+    BoolSetting(int code_, std::string_view name_, bool default_) : Setting(code_, name_, default_)
+    {
+    }
 };
 
 struct IntSetting : public UnitSetting<int>
@@ -89,8 +96,11 @@ struct IntSetting : public UnitSetting<int>
     Q_PROPERTY(QString unit READ unit CONSTANT FINAL)
     Q_PROPERTY(int value MEMBER value FINAL)
 public:
-    IntSetting() : UnitSetting(-1, "", 0, "") {}
-    IntSetting(int code_, std::string_view name_, int default_, std::string_view unit_) : UnitSetting(code_, name_, default_, unit_){}
+    IntSetting() : UnitSetting(-1, "", 0, "") { }
+    IntSetting(int code_, std::string_view name_, int default_, std::string_view unit_)
+        : UnitSetting(code_, name_, default_, unit_)
+    {
+    }
 
     QString unit() const { return QCoreApplication::translate("GrblSettingsModel", m_unit.data()); }
 };
@@ -103,8 +113,11 @@ struct FloatSetting : public UnitSetting<qreal>
     Q_PROPERTY(QString unit READ unit CONSTANT FINAL)
     Q_PROPERTY(qreal value MEMBER value FINAL)
 public:
-    FloatSetting() : UnitSetting(-1, "", 0, "") {}
-    FloatSetting(int code_, std::string_view name_, qreal default_, std::string_view unit_) : UnitSetting(code_, name_, default_, unit_){}
+    FloatSetting() : UnitSetting(-1, "", 0, "") { }
+    FloatSetting(int code_, std::string_view name_, qreal default_, std::string_view unit_)
+        : UnitSetting(code_, name_, default_, unit_)
+    {
+    }
 
     QString unit() const { return QCoreApplication::translate("GrblSettingsModel", m_unit.data()); }
 };
@@ -116,8 +129,10 @@ struct MaskSetting : public Setting<int>
 
     Q_PROPERTY(int value MEMBER value FINAL)
 public:
-    MaskSetting() : Setting(-1, "", 0) {}
-    MaskSetting(int code_, std::string_view name_, int default_) : Setting(code_, name_, default_){}
+    MaskSetting() : Setting(-1, "", 0) { }
+    MaskSetting(int code_, std::string_view name_, int default_) : Setting(code_, name_, default_)
+    {
+    }
 };
 
 struct SettingsRawData;
@@ -129,17 +144,10 @@ class GrblSettingsModel : public QAbstractListModel
 
     Q_PROPERTY(bool hasChanges READ hasChanges NOTIFY hasChangesChanged FINAL)
 public:
-    enum class SettingType : uint8_t
-    {
-        Bool,
-        Int,
-        Float,
-        Mask
-    };
+    enum class SettingType : uint8_t { Bool, Int, Float, Mask };
     Q_ENUM(SettingType)
 
-    enum class SerializeMode : uint8_t
-    {
+    enum class SerializeMode : uint8_t {
         All, // If the value is changed serializes it, otherwise serializes saved value
         Saved, // Ignores changes and serializes only saved values
         Changed // Serializes only changed values, the unchanged values are ignored
@@ -181,9 +189,9 @@ class GrblSettingsSortingModel : public QSortFilterProxyModel
     QML_UNCREATABLE("Can be only created in C++")
 
 public:
-    GrblSettingsSortingModel(QObject* parent = nullptr);
+    GrblSettingsSortingModel(QObject *parent = nullptr);
 
 protected:
     bool lessThan(const QModelIndex &sourceLeft, const QModelIndex &sourceRight) const override;
 };
-}
+} // namespace QtGrbl

@@ -49,10 +49,10 @@ signals:
 protected:
     virtual bool parseData() = 0;
     // Called by clear(): forget values cached from earlier reports.
-    virtual void resetData() {}
+    virtual void resetData() { }
     QByteArray m_raw;
 };
 
-}
+} // namespace QtGrbl
 
 //Q_DECLARE_METATYPE(QtGrbl::GrblAbstractDataModel)
