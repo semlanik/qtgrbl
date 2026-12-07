@@ -128,6 +128,7 @@ private slots:
     void modalStateRefreshAfterReset();
     void jogDoesNotRefreshModalState();
     void errorDuringAlarmKeepsAlarm();
+    void alarmSurvivesResetBanner();
 private:
     void jogLeft();
     std::unique_ptr<SimulatedGrbl> m_fake;
@@ -210,6 +211,10 @@ void TestProbingIntegration::abortFailureAndDisconnect()
     QVERIFY(!m_engine->probe()->hasMap()); QVERIFY(!m_engine->error().isEmpty());
     const auto probes=m_fake->probes;
     QTest::qWait(30); QCOMPARE(m_fake->probes,probes);
+    // ALARM:5 and the abort's reset leave the alarm until the user dismisses it.
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(),5,1000);
+    QCOMPARE(m_serial->status(),GrblSerial::Status::Alarm);
+    m_serial->clearAlarm();
     QTRY_COMPARE_WITH_TIMEOUT(m_serial->status(),GrblSerial::Status::Idle,1000);
     m_fake->failProbe=false; m_fake->pauseProbe=true;
     m_engine->startProbing(); QTRY_COMPARE_WITH_TIMEOUT(m_fake->probes,probes+1,5000);
@@ -428,6 +433,23 @@ void TestProbingIntegration::errorDuringAlarmKeepsAlarm()
     m_serial->clearAlarm();
     QCOMPARE(m_serial->alarmCode(),0); QCOMPARE(m_serial->errorCode(),0);
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount,1,2000);
+}
+void TestProbingIntegration::alarmSurvivesResetBanner()
+{
+    // Seen on hardware: an abort during a probe move sends "!" and a soft
+    // reset; GRBL answers ALARM:3 and then reboots with its banner.
+    m_fake->reply("ALARM:3\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(),3,2000);
+    m_fake->reply("Grbl 1.1h ['$' for help]\r\n[MSG:'$H'|'$X' to unlock]\r\n");
+    QTest::qWait(50);
+    // The alarm stays, and dismissing it works.
+    QCOMPARE(m_serial->status(),GrblSerial::Status::Alarm);
+    QCOMPARE(m_serial->alarmCode(),3);
+    const int resets=m_fake->resetCount;
+    m_serial->clearAlarm();
+    QCOMPARE(m_serial->alarmCode(),0);
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount,resets+1,2000);
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->status(),GrblSerial::Status::Idle,2000);
 }
 void TestProbingIntegration::modalStateRefreshAfterCommand()
 {

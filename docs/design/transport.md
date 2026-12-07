@@ -30,7 +30,9 @@ failure; errors also send realtime hold. An `error:` during an alarm (GRBL's
 error:9 lockout) keeps status Alarm: `clearError()` then only dismisses the code,
 and the alarm's soft reset (`clearAlarm()`) clears both. The UI shows both in the
 single `GrblMessagePopup`, whose content follows the condition raised last. A GRBL startup banner drops stale
-commands and returns transport to Idle. Serial-port errors close the port.
+commands and returns transport to Idle, except after an alarm: GRBL comes back
+locked (e.g. ALARM:3 from an abort's reset during motion), so Alarm and its code
+stay until `clearAlarm()`. `clearAlarm()` acts whenever an alarm code is set. Serial-port errors close the port.
 Disconnect clears ownership and buffers. `NoError` notifications are ignored.
 
 ## Owned probing and file sessions

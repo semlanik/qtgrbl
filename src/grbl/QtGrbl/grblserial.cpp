@@ -119,7 +119,11 @@ bool GrblSerial::connectPortName(const QString &name)
             }
             if (grblData.startsWith("Grbl ")) {
                 discardPendingCommands();
-                setStatus(Status::Idle);
+                // A reset that follows an alarm (e.g. ALARM:3 after an abort
+                // during motion) leaves GRBL locked: keep the alarm until it
+                // is cleared, or its popup could no longer be dismissed.
+                if (m_status != Status::Alarm)
+                    setStatus(Status::Idle);
                 continue;
             }
 
@@ -317,7 +321,8 @@ void GrblSerial::clearError()
 
 void GrblSerial::clearAlarm()
 {
-    if (m_status == Status::Alarm) {
+    // An alarm code still set is an alarm still shown: always let it be cleared.
+    if (m_status == Status::Alarm || m_alarmCode != 0) {
         qWarning() << "Manual alarm unlock triggered";
         setStatus(Status::Idle);
         // The soft reset also ends any error raised during the alarm; clear
