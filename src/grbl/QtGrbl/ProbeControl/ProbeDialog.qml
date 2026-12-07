@@ -28,6 +28,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import QtGrbl
+import BlueprintTheme
 
 Popup {
     id: root
@@ -55,7 +56,7 @@ Popup {
     }
     contentItem: ColumnLayout {
         spacing: 10
-        Label { text: qsTr("Probe surface and compensate G-code"); font.bold: true }
+        Label { text: qsTr("Probe surface and compensate G-code"); font { family: Theme.handFamily; pointSize: 15 } }
         Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
@@ -126,7 +127,7 @@ Popup {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            color: "#c0392b"
+            color: Theme.redPencil
             text: GrblEngine.error.length ? GrblEngine.error : root.probe.error
         }
         RowLayout {

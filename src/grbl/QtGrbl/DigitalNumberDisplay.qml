@@ -26,6 +26,7 @@
 import QtQuick
 
 import QtGrbl
+import BlueprintTheme
 
 Item {
     id: root
@@ -52,6 +53,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         anchors.left: parent.left
         font.pointSize: valueText.font.pointSize
+        font.family: Theme.monoFamily
+        color: valueText.color
         height: implicitHeight
         visible: false
     }
@@ -68,7 +71,7 @@ Item {
             g: valueText.color.g
             b: valueText.color.b
         }
-        font.family: "DSEG14 Classic"
+        font.family: Theme.lcdFamily
         font.pointSize: valueText.font.pointSize
         height: implicitHeight
         text: " ".repeat(privateRoot.spacingSize) +
@@ -87,7 +90,7 @@ Item {
             g: valueText.color.g
             b: valueText.color.b
         }
-        font.family: "DSEG14 Classic"
+        font.family: Theme.lcdFamily
         font.pointSize: decimalText.font.pointSize
         height: implicitHeight
         text: "~".repeat(root.digitsAfter)
@@ -98,7 +101,8 @@ Item {
             verticalCenter: parent.verticalCenter
             right: decimalText.left
         }
-        font.family: "DSEG14 Classic"
+        font.family: Theme.lcdFamily
+        color: Theme.ink
         height: implicitHeight
         width: implicitWidth
         text: {
@@ -117,8 +121,9 @@ Item {
             bottom: valueText.bottom
             right: parent.right
         }
-        font.family: "DSEG14 Classic"
+        font.family: Theme.lcdFamily
         font.pointSize: valueText.font.pointSize - 2
+        color: valueText.color
         height: implicitHeight
         width: implicitWidth
         text: {

@@ -1,7 +1,7 @@
 /*
  * MIT License
  *
- * Copyright (c) 2020 Petr Mironychev <artifeks92@gmail.com>
+ * Copyright (c) 2026 Alexey Edelev <semlanik@gmail.com>
  *
  * This file is part of QtGrbl project https://github.com/semlanik/qtgrbl
  *
@@ -22,51 +22,38 @@
  * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
  * DEALINGS IN THE SOFTWARE.
  */
+import QtQuick
+import QtQuick.Templates as T
+import BlueprintTheme
 
-import QtQuick 2.0
-import QtQuick3D 1.15
+T.ToolTip {
+    id: control
 
-Node {
-    id: root
+    x: parent ? (parent.width - implicitWidth) / 2 : 0
+    y: -implicitHeight - 3
 
-    Model {
-        position: Qt.vector3d(0, 0, 0)
-        source: "#Sphere"
-        materials: PlainMaterial {
-            baseColor: "grey"
-        }
+    implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
+                            implicitContentWidth + leftPadding + rightPadding)
+    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
+                             implicitContentHeight + topPadding + bottomPadding)
+
+    margins: 6
+    padding: 6
+    font.family: Theme.monoFamily
+    font.pointSize: Theme.fontSize
+
+    closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent | T.Popup.CloseOnReleaseOutsideParent
+
+    contentItem: Text {
+        text: control.text
+        font: control.font
+        wrapMode: Text.Wrap
+        color: Theme.ink
     }
 
-    GizmoArrow {
-        objectName: "z+"
-        eulerRotation: Qt.vector3d(0, 0, 0)
-        arrowColor: "blue"
-    }
-
-    GizmoArrow {
-        objectName: "x+"
-        eulerRotation: Qt.vector3d(-90, 0, -90)
-        arrowColor: "red"
-    }
-
-    GizmoArrow {
-        objectName: "y+"
-        eulerRotation: Qt.vector3d(0, 90, 90)
-        arrowColor: "green"
-    }
-
-    GizmoJogPlane {
-        color: "blue"
-        eulerRotation: Qt.vector3d(0, 0, 0)
-    }
-
-    GizmoJogPlane {
-        eulerRotation: Qt.vector3d(-90, 0, -90)
-        color: "red"
-    }
-
-    GizmoJogPlane {
-        eulerRotation: Qt.vector3d(0, 90, 90)
-        color: "green"
+    background: Rectangle {
+        color: Theme.paperDark
+        border.color: Theme.ink
+        border.width: Theme.line
     }
 }

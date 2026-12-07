@@ -1,7 +1,7 @@
 /*
  * MIT License
  *
- * Copyright (c) 2020 Alexey Edelev <semlanik@gmail.com>
+ * Copyright (c) 2026 Alexey Edelev <semlanik@gmail.com>
  *
  * This file is part of QtGrbl project https://github.com/semlanik/qtgrbl
  *
@@ -22,39 +22,32 @@
  * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
  * DEALINGS IN THE SOFTWARE.
  */
+import QtQuick
+import QtQuick.Templates as T
+import BlueprintTheme
 
-import QtQuick 2.0
-import QtQuick3D 1.15
+// Outline shared by the button-like controls: solid ink when enabled, a dashed
+// "hidden line" when disabled, ink fill when pressed/checked, wash on hover,
+// and a dashed ring outside the control for keyboard focus.
+Item {
+    id: root
+    required property T.AbstractButton button
+    property bool outlined: true
+    property bool filled: button.down || button.checked
 
-Node {
-    property alias color: rect.color
-    pivot: Qt.vector3d(-350, -350, -24)
-    Item {
-        width: childrenRect.width
-        height: childrenRect.height
-        Row {
-            spacing: 30
-            height: 100
-            Text {
-                text: "<"
-                font.pixelSize: 100
-                color: "black"
-                anchors.verticalCenter: parent.verticalCenter
-            }
+    implicitWidth: 64
+    implicitHeight: Theme.controlHeight
 
-            Rectangle {
-                id: rect
-                width: 100
-                height: 100
-                color: "grey"
-            }
-
-            Text {
-                text: ">"
-                font.pixelSize: 100
-                color: "black"
-                anchors.verticalCenter: parent.verticalCenter
-            }
-        }
+    DashedRect {
+        anchors.fill: parent
+        visible: root.outlined || root.filled || root.button.hovered
+        dashed: !root.button.enabled
+        strokeColor: root.button.enabled ? Theme.ink : Theme.faintInk
+        fillColor: root.filled ? Theme.ink : root.button.hovered ? Theme.wash : "transparent"
+    }
+    DashedRect {
+        anchors { fill: parent; margins: -3 }
+        visible: root.button.visualFocus
+        dashed: true
     }
 }

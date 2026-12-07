@@ -25,10 +25,12 @@
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.impl
 
 import QtGrbl
 
 import PolicyStateMachine
+import BlueprintTheme
 
 Column {
     id: root
@@ -47,6 +49,8 @@ Column {
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
+            color: Theme.ink
+            font.family: Theme.monoFamily
             text: "x"
         }
         JogTextInput {
@@ -56,6 +60,8 @@ Column {
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
+            color: Theme.ink
+            font.family: Theme.monoFamily
             text: "y"
         }
         JogTextInput {
@@ -65,6 +71,8 @@ Column {
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
+            color: Theme.ink
+            font.family: Theme.monoFamily
             text: "z"
         }
         JogTextInput {
@@ -176,20 +184,20 @@ Column {
             }
         }
 
-        Image {
+        IconImage {
             source:  "qrc:/qtgrbl/res/x-y-axis-48.png"
-            height: 40
-            fillMode: Image.PreserveAspectFit
+            sourceSize: Qt.size(40, 40)
+            color: Theme.dimInk
             anchors {
                 horizontalCenter: jogBack.horizontalCenter
                 verticalCenter: jogLeft.verticalCenter
             }
         }
 
-        Image {
+        IconImage {
             source:  "qrc:/qtgrbl/res/z-axis-48.png"
-            height: 40
-            fillMode: Image.PreserveAspectFit
+            sourceSize: Qt.size(40, 40)
+            color: Theme.dimInk
             anchors {
                 horizontalCenter: jogUp.horizontalCenter
                 verticalCenter: jogLeft.verticalCenter

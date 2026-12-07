@@ -22,31 +22,37 @@
  * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
  * DEALINGS IN THE SOFTWARE.
  */
+
 import QtQuick
 
+import QtGrbl
+import BlueprintTheme
+
+// Transport status drawn as on the blueprint sheet: shape and fill differ per
+// state, not only colour. Idle: filled disc; Busy: half disc; Alarm/Error:
+// red-pencil disc; not connected: faint empty circle.
 Item {
     id: root
-    width: indicator.width + 10
-    height: indicator.height + 10
+    width: 26
+    height: 26
+    readonly property int status: GrblSerial.status
+    readonly property bool alarm: status === GrblSerial.Error || status === GrblSerial.Alarm
+
     Rectangle {
-        id: indicator
+        id: disc
         anchors.centerIn: parent
-        height: 15
-        width: 15
-        radius: width/5
-        color: {
-            switch (GrblSerial.status) {
-                case GrblSerial.Error:
-                    return "red"
-                case GrblSerial.Busy:
-                    return "yellow"
-                case GrblSerial.Alarm:
-                    return "orange"
-                case GrblSerial.Idle:
-                    return "green"
-                default:
-                    return "gray"
-            }
+        width: 14
+        height: 14
+        radius: 7
+        color: root.alarm ? Theme.redPencil : root.status === GrblSerial.Idle ? Theme.ink : "transparent"
+        border.color: root.alarm ? Theme.redPencilLine : root.status === GrblSerial.Unknown ? Theme.faintInk : Theme.ink
+        border.width: Theme.lineStrong
+        clip: true
+        Rectangle {
+            visible: root.status === GrblSerial.Busy
+            width: parent.width / 2
+            height: parent.height
+            color: Theme.ink
         }
     }
 }

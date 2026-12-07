@@ -25,6 +25,7 @@
 
 import QtQuick
 import QtQuick.Controls
+import BlueprintTheme
 
 Rectangle {
     id: root
@@ -33,7 +34,7 @@ Rectangle {
     property alias headerText: _headerText.text
     property alias content: _toolList.model
     property string position: "left" //might be left or right, better to use enum here
-    color: "#cccccc"
+    color: "transparent"
     anchors {
         left: position == "left" ? parent.left : undefined
         right: position == "right" ? parent.right : undefined
@@ -46,6 +47,7 @@ Rectangle {
         id: _header
         Text {
             id: _headerText //Should display active settings name
+            color: Theme.ink
         }
 
         Button {
@@ -55,8 +57,12 @@ Rectangle {
 
     Column {
         anchors.top: _header.bottom
+        anchors.topMargin: Theme.padding
         anchors.left: parent.left
+        anchors.leftMargin: 12
         anchors.right: parent.right
+        anchors.rightMargin: 12
+        spacing: 12
         Repeater {
             id: _toolList
             anchors.fill: parent

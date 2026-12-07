@@ -1,7 +1,7 @@
 # Build and checks
 
-Use CMake 3.21+, C++17 and Qt 6.10+ with Core, Quick, LinguistTools,
-SerialPort, Scxml, Quick3D, Qml and Test. Runtime QML plugins include
+Use CMake 3.21+, C++17 and Qt 6.10+ with Core, Quick, QuickControls2,
+QuickShapes, LinguistTools, SerialPort, Scxml, Quick3D, Qml and Test. Runtime QML plugins include
 QtQml.StateMachine and Quick Controls/Dialogs/Layouts. Firmware is not built.
 
 ```sh
@@ -12,7 +12,9 @@ QT_QPA_PLATFORM=offscreen timeout 5s /tmp/qtgrbl-build/src/grbl/qtgrbl
 ```
 
 The UI smoke test should reach its event loop without import/object errors;
-exit 124 from timeout is expected. Do not select or connect a hardware port.
+exit 124 from timeout is expected. Run it with `QT_FORCE_STDERR_LOGGING=1`:
+otherwise Qt may log to the system journal and the output looks clean even
+when QML warnings occur. Do not select or connect a hardware port.
 Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/<version>/<kit>` for a non-system kit.
 Use `-DBUILD_TESTING=OFF` to build the application without QtTest dependencies.
 

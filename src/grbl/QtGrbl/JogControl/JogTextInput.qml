@@ -27,6 +27,7 @@ import QtQuick
 import QtQuick.Controls
 
 import QtGrbl
+import BlueprintTheme
 
 Column {
     id: root
@@ -37,6 +38,7 @@ Column {
     property bool isValid: value.acceptableInput
     DigitalNumberDisplay {
         pointSize: 8
+        color: Theme.dimInk
         value: root.upperLimit > root.lowerLimit ? root.upperLimit : root.lowerLimit
         isValid: root.upperLimit !== root.lowerLimit
         anchors {
@@ -53,12 +55,13 @@ Column {
             decimals: 3
             locale: "C"
         }
-        color: value.acceptableInput || value.text === "" ? "black" : "red"
+        color: value.acceptableInput || value.text === "" ? Theme.ink : Theme.redPencil
         ToolTip.visible: !value.acceptableInput && hovered && value.text !== ""
         ToolTip.text: qsTr("Value out of bounds")
     }
     DigitalNumberDisplay {
         pointSize: 8
+        color: Theme.dimInk
         value: root.upperLimit < root.lowerLimit ? root.upperLimit : root.lowerLimit
         isValid: root.lowerLimit !== root.upperLimit
         anchors {

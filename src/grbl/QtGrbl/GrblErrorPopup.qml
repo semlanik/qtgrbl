@@ -26,9 +26,11 @@ import QtQuick
 import QtQuick.Controls
 
 import QtGrbl
+import BlueprintTheme
 
 GrblPopup {
     id: root
+    accent: Theme.redPencil
     buttonText: qsTr("Clear error")
     onClicked: GrblSerial.clearError()
     Connections {

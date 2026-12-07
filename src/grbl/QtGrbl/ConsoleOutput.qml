@@ -24,14 +24,18 @@
  */
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.impl
 
 import QtGrbl
 
 import PolicyStateMachine
+import BlueprintTheme
 
 Column {
     id: root
+    spacing: 8
     Row {
+        spacing: 6
         Button {
             text: qsTr("Clear")
             onClicked: {
@@ -65,19 +69,26 @@ Column {
         delegate: Row {
             height: childrenRect.height
             spacing: 5
-            Image {
+            IconImage {
+                anchors.verticalCenter: parent.verticalCenter
                 source: model.type === GrblConsoleRecord.Command ? "qrc:/qtgrbl/res/arrow-left-48.png" : "qrc:/qtgrbl/res/arrow-right-48.png"
-                width: 10
-                height: 10
+                sourceSize: Qt.size(10, 10)
+                color: model.type === GrblConsoleRecord.Command ? Theme.ink : Theme.dimInk
             }
             Text {
                 text: Qt.formatDateTime(model.timestamp,"yyyy-MM-dd hh:mm:ss.zzz")
                 font.pointSize: 8
+                font.family: Theme.monoFamily
+                color: Theme.faintInk
                 width: implicitWidth
                 height: implicitHeight
             }
             TextEdit {
                 font.pointSize: 9
+                font.family: Theme.monoFamily
+                color: model.type === GrblConsoleRecord.Command ? Theme.ink : Theme.dimInk
+                selectionColor: Theme.ink
+                selectedTextColor: Theme.paper
                 text: model.log.trim()
                 width: implicitWidth
                 height: implicitHeight

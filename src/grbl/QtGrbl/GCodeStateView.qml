@@ -24,43 +24,23 @@
  */
 import QtQuick
 
-//ToDo: SidebarItem should be here
-Rectangle {
-    color: "#dddddd"
-    border.width: 1
+import BlueprintTheme
+
+BlueprintPanel {
+    title: qsTr("G-code state")
+    note: GrblEngine.gcodeState.isValid ? "$G" : qsTr("NOT READ")
     width: parent ? parent.width : 0
-    height: childrenRect.height
 
     Column {
-        anchors.left: parent.left
-        anchors.right: parent.right
-
-        GCodeStateItem {
-            text: "Motion Mode: " + GrblEngine.gcodeState.motionModeString
-        }
-        GCodeStateItem {
-            text: "Plane Select: " + GrblEngine.gcodeState.planeSelectString
-        }
-        GCodeStateItem {
-            text: "Distance Mode: " + GrblEngine.gcodeState.distanceModeString
-        }
-        GCodeStateItem {
-            text: "Feed Rate Mode: " + GrblEngine.gcodeState.feedRateModeString
-        }
-        GCodeStateItem {
-            text: "Units Mode: " + GrblEngine.gcodeState.unitsModeString
-        }
-        GCodeStateItem {
-            text: "Tool Length Offset: " + GrblEngine.gcodeState.toolLengthOffsetString
-        }
-        GCodeStateItem {
-            text: "Program Mode: " + GrblEngine.gcodeState.programModeString
-        }
-        GCodeStateItem {
-            text: "Spindle State: " + GrblEngine.gcodeState.spindleStateString
-        }
-        GCodeStateItem {
-            text: "Coolant State: " + GrblEngine.gcodeState.coolantStateString
-        }
+        spacing: 2
+        GCodeStateItem { label: qsTr("MOTION"); value: GrblEngine.gcodeState.motionModeString }
+        GCodeStateItem { label: qsTr("PLANE"); value: GrblEngine.gcodeState.planeSelectString }
+        GCodeStateItem { label: qsTr("DISTANCE"); value: GrblEngine.gcodeState.distanceModeString }
+        GCodeStateItem { label: qsTr("FEED MODE"); value: GrblEngine.gcodeState.feedRateModeString }
+        GCodeStateItem { label: qsTr("UNITS"); value: GrblEngine.gcodeState.unitsModeString }
+        GCodeStateItem { label: qsTr("TOOL OFFSET"); value: GrblEngine.gcodeState.toolLengthOffsetString }
+        GCodeStateItem { label: qsTr("PROGRAM"); value: GrblEngine.gcodeState.programModeString }
+        GCodeStateItem { label: qsTr("SPINDLE"); value: GrblEngine.gcodeState.spindleStateString }
+        GCodeStateItem { label: qsTr("COOLANT"); value: GrblEngine.gcodeState.coolantStateString }
     }
 }

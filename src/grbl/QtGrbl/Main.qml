@@ -37,12 +37,41 @@ import "Settings"
 import "ProbeControl"
 
 import PolicyStateMachine
+import BlueprintTheme
 
 Window {
     id: root
-    width: 640
-    height: 480
+    width: 1280
+    height: 800
     title: qsTr("QtGrbl")
+    color: Theme.paper
+    // Controls the Blueprint style does not define fall back to Basic, which
+    // draws from the palette: keep them in blueprint ink as well.
+    palette {
+        window: Theme.paperDark
+        windowText: Theme.ink
+        base: Theme.paperDark
+        alternateBase: Theme.paper
+        text: Theme.ink
+        button: Theme.paper
+        buttonText: Theme.ink
+        brightText: Theme.paper
+        highlight: Theme.ink
+        highlightedText: Theme.paper
+        placeholderText: Theme.dimInk
+        light: Theme.wash
+        midlight: Theme.faintInk
+        mid: Theme.faintInk
+        dark: Theme.ink
+        shadow: Theme.paperDark
+        toolTipBase: Theme.paperDark
+        toolTipText: Theme.ink
+        link: Theme.ink
+    }
+
+    BlueprintPaper {
+        anchors.fill: parent
+    }
 
     SideToolbar {
         id: leftToolbar
@@ -90,33 +119,19 @@ Window {
             ConsoleOutput {
                 width: parent ? parent.width : 0
             }
-            Item {
-                height: 500
-                width: parent ? parent.width : 0
-                Switch { //TODO: replace with multistate button(like radio button)
-                    id: controlType
-                    text: "Control type"
-                    checked: true
-                }
-//                Jog3dControl {
-//                    id: jog
-//                    type: controlType.checked
-//                    anchors.top: controlType.top
-//                    anchors.bottom: parent.bottom
-//                    anchors.left: parent.left
-//                    anchors.right: parent.right
-//                }
-            }
         }
     }
 
     Item {
         id: preview
         property int minWidth: 200
+        WorkEnvelopeView {
+            anchors { fill: parent; margins: 12 }
+        }
         Column {
             anchors.top: parent.top
             width: parent.width
-            Label { width: parent.width; wrapMode: Text.WordWrap; color: "#c0392b"; text: stateMachine.connectionError.length ? stateMachine.connectionError : GrblEngine.error }
+            Label { width: parent.width; wrapMode: Text.WordWrap; color: Theme.redPencil; text: stateMachine.connectionError.length ? stateMachine.connectionError : GrblEngine.error }
             ProgressBar { width: parent.width; visible: GrblEngine.busy; value: GrblEngine.jobProgress }
             Button { text: qsTr("Cancel operation"); visible: GrblEngine.busy; onClicked: GrblEngine.cancelOperation() }
         }

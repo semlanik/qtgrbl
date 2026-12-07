@@ -23,82 +23,74 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
-import QtQuick 2.0
+import QtQuick
 
-//ToDo: SidebarItem should be here
-Rectangle {
+import BlueprintTheme
+
+BlueprintPanel {
     id: root
-    color: "#dddddd"
-    border.width: 1
+    title: qsTr("Position")
+    note: qsTr("STATUS: ") + (GrblEngine.grblStatus.isValid ? GrblEngine.grblStatus.grblStateString.toUpperCase() : "—")
     width: parent ? parent.width : 0
-    height: childrenRect.height
 
     Column {
-        anchors.left: parent.left
-        anchors.leftMargin: 5
-        anchors.right: parent.right
-        anchors.rightMargin: 5
+        width: parent.width
         Text {
-            width: root.width
-            height: implicitHeight
-            font.pointSize: 13
-            text: "Status: " + GrblEngine.grblStatus.grblStateString
+            anchors.right: parent.right
+            text: qsTr("WPOS")
+            color: Theme.ink
+            font { family: Theme.monoFamily; pointSize: Theme.smallFontSize; letterSpacing: 1.5 }
         }
-        Column {
+        Text {
+            anchors.right: parent.right
+            text: qsTr("MPOS")
+            color: Theme.dimInk
+            font { family: Theme.monoFamily; pointSize: Theme.captionFontSize; letterSpacing: 1.5 }
+        }
+        DigitalNumberDisplay {
+            pointSize: 24
+            color: Theme.ink
+            value: GrblEngine.grblStatus.wPos.x
+            labelText: "X"
+            displayLabel: true
+            isValid: GrblEngine.grblStatus.isValid
+        }
+        DigitalNumberDisplay {
             width: parent.width
-            Text {
-                width: implicitWidth
-                anchors.right: parent.right
-                font.pointSize: 13
-                height: implicitHeight
-                text: "WPos"
-            }
-            Text {
-                width: implicitWidth
-                anchors.right: parent.right
-                font.pointSize: 8
-                height: implicitHeight
-                text: "MPos"
-            }
-            DigitalNumberDisplay {
-                pointSize: 14
-                value: GrblEngine.grblStatus.wPos.x
-                labelText: "X"
-                displayLabel: true
-                isValid: GrblEngine.grblStatus.isValid
-            }
-            DigitalNumberDisplay {
-                width: parent.width
-                pointSize: 8
-                value: GrblEngine.grblStatus.mPos.x
-                isValid: GrblEngine.grblStatus.isValid
-            }
-            DigitalNumberDisplay {
-                pointSize: 14
-                value: GrblEngine.grblStatus.wPos.y
-                labelText: "Y"
-                displayLabel: true
-                isValid: GrblEngine.grblStatus.isValid
-            }
-            DigitalNumberDisplay {
-                width: parent.width
-                pointSize: 8
-                value: GrblEngine.grblStatus.mPos.y
-                isValid: GrblEngine.grblStatus.isValid
-            }
-            DigitalNumberDisplay {
-                pointSize: 14
-                value: GrblEngine.grblStatus.wPos.z
-                labelText: "Z"
-                displayLabel: true
-                isValid: GrblEngine.grblStatus.isValid
-            }
-            DigitalNumberDisplay {
-                width: parent.width
-                pointSize: 8
-                value: GrblEngine.grblStatus.mPos.z
-                isValid: GrblEngine.grblStatus.isValid
-            }
+            pointSize: 12
+            color: Theme.dimInk
+            value: GrblEngine.grblStatus.mPos.x
+            isValid: GrblEngine.grblStatus.isValid
+        }
+        DigitalNumberDisplay {
+            pointSize: 24
+            color: Theme.ink
+            value: GrblEngine.grblStatus.wPos.y
+            labelText: "Y"
+            displayLabel: true
+            isValid: GrblEngine.grblStatus.isValid
+        }
+        DigitalNumberDisplay {
+            width: parent.width
+            pointSize: 12
+            color: Theme.dimInk
+            value: GrblEngine.grblStatus.mPos.y
+            isValid: GrblEngine.grblStatus.isValid
+        }
+        DigitalNumberDisplay {
+            pointSize: 24
+            color: Theme.ink
+            value: GrblEngine.grblStatus.wPos.z
+            labelText: "Z"
+            displayLabel: true
+            isValid: GrblEngine.grblStatus.isValid
+        }
+        DigitalNumberDisplay {
+            width: parent.width
+            pointSize: 12
+            color: Theme.dimInk
+            value: GrblEngine.grblStatus.mPos.z
+            isValid: GrblEngine.grblStatus.isValid
         }
     }
 }

@@ -8,7 +8,7 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 COMPONENTS Core Quick LinguistTools SerialPort Scxml Quick3D REQUIRED)
+find_package(Qt6 COMPONENTS Core Quick QuickControls2 QuickShapes LinguistTools SerialPort Scxml Quick3D REQUIRED)
 
 qt_standard_project_setup(REQUIRES 6.10)
 
@@ -24,6 +24,10 @@ qt_add_resources(qtgrbl fonts
     PREFIX "/qtgrbl"
     FILES
         fonts/DSEG14.ttf
+        fonts/IBMPlexMono-Regular.ttf
+        fonts/IBMPlexMono-Medium.ttf
+        fonts/IBMPlexMono-SemiBold.ttf
+        fonts/ArchitectsDaughter-Regular.ttf
 )
 
 qt_add_resources(qtgrbl res
@@ -53,9 +57,12 @@ qt_add_library(QtGrblCommon SHARED
 target_link_libraries(QtGrblCommon PUBLIC Qt::Core)
 target_include_directories(QtGrblCommon INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>)
 
+add_subdirectory(BlueprintTheme)
+add_subdirectory(Blueprint)
 add_subdirectory(QtGrbl)
 
-target_link_libraries(qtgrbl PRIVATE Qt::Core Qt::Quick Qt::SerialPort PolicyStateMachine QtGrbl QtGrblCommon)
+target_link_libraries(qtgrbl PRIVATE Qt::Core Qt::Quick Qt::QuickControls2 Qt::SerialPort PolicyStateMachine
+    BlueprintTheme BlueprintStyle QtGrbl QtGrblCommon)
 
 qt_create_translation(QM_FILES ${CMAKE_SOURCE_DIR} ${ts_files})
 
