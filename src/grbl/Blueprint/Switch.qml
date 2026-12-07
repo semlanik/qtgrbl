@@ -23,6 +23,7 @@
  * DEALINGS IN THE SOFTWARE.
  */
 import QtQuick
+import QtQuick.Shapes
 import QtQuick.Templates as T
 import QtQuick.Controls.impl
 import BlueprintTheme
@@ -43,27 +44,103 @@ T.Switch {
     spacing: Theme.padding
     opacity: enabled ? 1 : Theme.disabledOpacity
 
-    indicator: DashedRect {
+    // Pill switch (option B of the toggle sheet): a fully rounded 3 x 2-cell
+    // track with a round knob. Off: outlined track, ink knob, an "O" mark in
+    // the free part. On: ink track, paper knob, an "I" mark. The marks give
+    // the state without relying on the knob's position. Disabled: dashed.
+    indicator: Item {
+        id: indicator
         implicitWidth: 3 * Theme.grid
         implicitHeight: Theme.controlHeight
 
         x: control.text ? (control.mirrored ? control.width - width - control.rightPadding : control.leftPadding) : control.leftPadding + (control.availableWidth - width) / 2
         y: control.topPadding + (control.availableHeight - height) / 2
 
-        Rectangle {
-            readonly property real inset: (parent.height - height) / 2
-            x: inset + control.visualPosition * (parent.width - width - 2 * inset)
-            y: inset
-            width: Theme.grid
-            height: Theme.grid
-            color: control.checked ? Theme.ink : "transparent"
-            border.color: control.checked ? "transparent" : Theme.faintInk
-            border.width: Theme.line
+        readonly property real knobInset: 4
+        // The I/O mark sits in the free space beside the knob, 12 px in from
+        // the track's end (the knob covers 4-28 of the 48 px track).
+        readonly property bool markOnLeft: control.checked !== control.mirrored
+        readonly property real markCentre: markOnLeft ? 12 : width - 12
 
-            Behavior on x {
+        Shape {
+            anchors.fill: parent
+            // The default (geometry) renderer draws curves without
+            // antialiasing: the pill's ends come out stair-stepped on screen.
+            // The curve renderer antialiases solid and dashed strokes.
+            preferredRendererType: Shape.CurveRenderer
+            // Outline on the box edges, like DashedRect.
+            ShapePath {
+                strokeColor: control.enabled ? Theme.ink : Theme.faintInk
+                strokeWidth: Theme.line
+                strokeStyle: control.enabled ? ShapePath.SolidLine : ShapePath.DashLine
+                dashPattern: [4, 3]
+                fillColor: control.checked ? (control.enabled ? Theme.ink : Theme.faintInk)
+                                           : control.hovered ? Theme.wash : "transparent"
+                PathRectangle {
+                    x: Theme.line / 2; y: Theme.line / 2
+                    width: indicator.width; height: indicator.height
+                    radius: indicator.height / 2
+                }
+            }
+            // Keyboard focus: a dashed ring outside the track, as on buttons.
+            ShapePath {
+                strokeColor: control.visualFocus ? Theme.ink : "transparent"
+                strokeWidth: Theme.line
+                strokeStyle: ShapePath.DashLine
+                dashPattern: [4, 3]
+                fillColor: "transparent"
+                PathRectangle {
+                    x: -2.5; y: -2.5
+                    width: indicator.width + 6; height: indicator.height + 6
+                    radius: indicator.height / 2 + 3
+                }
+            }
+        }
+
+        // "I" (on) and "O" (off), the IEC power marks.
+        Rectangle {
+            // Hidden while pressed: the stretched knob would cover it.
+            visible: control.checked && !control.down
+            x: indicator.markCentre - width / 2
+            y: (indicator.height - height) / 2
+            width: 2
+            height: 12
+            color: Theme.paper
+        }
+        Rectangle {
+            visible: !control.checked && !control.down
+            x: indicator.markCentre - width / 2
+            y: (indicator.height - height) / 2
+            width: 11
+            height: 11
+            radius: width / 2
+            color: "transparent"
+            border.color: control.enabled ? Theme.ink : Theme.faintInk
+            border.width: 1.5
+        }
+
+        Rectangle {
+            id: knob
+            // Rest position of a 24 px knob. Only this is animated: its target
+            // depends on the state alone, so the slide never re-aims mid-way
+            // (animating x against a changing width made it bounce).
+            readonly property real restWidth: 24
+            property real restX: indicator.knobInset + control.visualPosition
+                                 * (indicator.width - restWidth - 2 * indicator.knobInset)
+            Behavior on restX {
                 enabled: !control.down
                 SmoothedAnimation { velocity: 200 }
             }
+            // While pressed the knob stretches toward the middle of the track,
+            // like a finger pushing it; released, it is its rest size at once.
+            readonly property real stretch: control.down ? 4 : 0
+            readonly property bool onRight: restX > (indicator.width - restWidth) / 2
+            width: restWidth + stretch
+            x: onRight ? restX - stretch : restX
+            height: indicator.height - 2 * indicator.knobInset
+            radius: height / 2
+            y: indicator.knobInset
+            color: control.checked ? Theme.paper : (control.enabled ? Theme.ink : Theme.faintInk)
         }
     }
 

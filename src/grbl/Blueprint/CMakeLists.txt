@@ -27,4 +27,4 @@ qt_add_qml_module(BlueprintStyle
         ${CMAKE_BINARY_DIR}/src/grbl/Blueprint
 )
 
-target_link_libraries(BlueprintStyle PRIVATE Qt::Quick Qt::QuickControls2 BlueprintTheme)
+target_link_libraries(BlueprintStyle PRIVATE Qt::Quick Qt::QuickControls2 Qt::QuickShapes BlueprintTheme)
