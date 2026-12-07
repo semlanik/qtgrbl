@@ -83,6 +83,12 @@ public:
         return lhs;
     }
 
+    friend bool operator==(const GrblCoordinates &lhs, const GrblCoordinates &rhs)
+    {
+        return lhs.m_coord[X] == rhs.m_coord[X] && lhs.m_coord[Y] == rhs.m_coord[Y]
+                && lhs.m_coord[Z] == rhs.m_coord[Z];
+    }
+
     friend QDebug operator<<(QDebug debug, const GrblCoordinates &coord);
 private:
     qreal m_coord[3]{ 0.0, 0.0, 0.0 };
@@ -96,6 +102,11 @@ class GrblStatus : public GrblAbstractDataModel
     Q_PROPERTY(QString grblStateString READ grblStateString NOTIFY grblStateChanged)
     Q_PROPERTY(QtGrbl::GrblCoordinates mPos READ mPos NOTIFY posChanged)
     Q_PROPERTY(QtGrbl::GrblCoordinates wPos READ wPos NOTIFY posChanged)
+    // GRBL reports one of MPos/WPos and sends the work offset (WCO) only every
+    // 10-30 reports. The other position is known once a WCO has been received
+    // since the last clear(); until then it is not shown.
+    Q_PROPERTY(bool mPosKnown READ mPosKnown NOTIFY posChanged)
+    Q_PROPERTY(bool wPosKnown READ wPosKnown NOTIFY posChanged)
     Q_PROPERTY(qreal feedSpeed READ feedSpeed WRITE setFeedSpeed NOTIFY feedSpeedChanged)
 public:
     enum class GrblState : uint8_t {
@@ -112,7 +123,7 @@ public:
     };
     Q_ENUM(GrblState)
 
-    GrblStatus() = default;
+    GrblStatus();
     ~GrblStatus() = default;
 
     GrblState grblState() const
@@ -123,6 +134,8 @@ public:
     GrblCoordinates mPos() const { return m_mPos; }
     GrblCoordinates wPos() const { return m_wPos; }
     qreal feedSpeed() const { return m_feedSpeed; }
+    bool mPosKnown() const { return isValid() && (m_lastUpdateMPos || m_wcoKnown); }
+    bool wPosKnown() const { return isValid() && (!m_lastUpdateMPos || m_wcoKnown); }
 
     QString grblStateString() const;
     void setFeedSpeed(qreal newFeedSpeed);
@@ -135,6 +148,7 @@ signals:
 
 protected:
     bool parseData() override;
+    void resetData() override;
 
 private:
     Q_DISABLE_COPY_MOVE(GrblStatus)
@@ -145,8 +159,9 @@ private:
         }
     }
 
-    bool parseState(QByteArrayView state);
-    bool parseStatusField(QByteArrayView data);
+    struct Fields;
+    bool parseState(QByteArrayView state, GrblState &result) const;
+    void parseStatusField(QByteArrayView data, Fields &fields) const;
 
     GrblState m_grblState = GrblState::Invalid;
     GrblCoordinates m_mPos;
@@ -154,11 +169,12 @@ private:
     GrblCoordinates m_wCO;
     qreal m_feedSpeed = 0.0;
     bool m_lastUpdateMPos = false;
+    bool m_wcoKnown = false;
+    bool m_wasValid = false;
 };
 
 }
 
 Q_DECLARE_METATYPE(QtGrbl::GrblStatus::GrblState)
-Q_DECLARE_METATYPE(QtGrbl::GrblStatus)
 Q_DECLARE_METATYPE(QtGrbl::GrblCoordinates)
 

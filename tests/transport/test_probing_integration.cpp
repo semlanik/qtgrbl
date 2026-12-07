@@ -121,6 +121,7 @@ private slots:
     void ownershipAndRealtime();
     void parserBoundsAndInitialValues();
     void gcodeStateReport();
+    void statusReport();
     void jogUsesMetricUnits();
     void jogCancelIsRealtime();
     void modalStateRefreshAfterCommand();
@@ -262,10 +263,68 @@ void TestProbingIntegration::parserBoundsAndInitialValues()
     GrblStatus status;
     status.parseRawData("<Idle|MPos:1,2,3|WCO:0,0,0|FS:123.456,1000>\r\n");
     QVERIFY(status.isValid()); QCOMPARE(status.feedSpeed(),123.456);
-    status.parseRawData("<Idle|MPos:1,2,3,4>\r\n"); QVERIFY(!status.isValid());
+    // Extra axes after Z (4-axis GRBL, grblHAL) are ignored, not fatal.
+    status.parseRawData("<Idle|MPos:4,5,6,7>\r\n"); QVERIFY(status.isValid()); QCOMPARE(status.mPos().x(),4.0);
     GrblGCodeState gcode;
     QCOMPARE(gcode.feedRate(),0.0); QCOMPARE(gcode.spindleSpeed(),0.0); QCOMPARE(gcode.toolNumber(),0);
     QCOMPARE(gcode.feedRateMode(),GrblGCodeState::PerMinute); QCOMPARE(gcode.spindleState(),GrblGCodeState::SpindleStop);
+}
+void TestProbingIntegration::statusReport()
+{
+    GrblStatus status;
+    QSignalSpy pos(&status, &GrblStatus::posChanged);
+    QSignalSpy stateText(&status, &GrblStatus::grblStateChanged);
+
+    // Before a WCO arrives, only the reported position is known.
+    status.parseRawData("<Idle|MPos:150.000,0.000,0.000|FS:0,0>\r\n");
+    QVERIFY(status.isValid());
+    QVERIFY(status.mPosKnown());
+    QVERIFY(!status.wPosKnown());
+    QVERIFY(stateText.count() > 0);
+
+    // One report with MPos and WCO announces the position once, already offset.
+    pos.clear();
+    QList<qreal> seenWPos;
+    auto watch = connect(&status, &GrblStatus::posChanged, [&] { seenWPos << status.wPos().x(); });
+    status.parseRawData("<Idle|MPos:150.000,0.000,0.000|FS:0,0|WCO:100.000,0.000,0.000>\r\n");
+    disconnect(watch);
+    QCOMPARE(pos.count(), 1);
+    QCOMPARE(seenWPos, QList<qreal>{50.0});
+    QVERIFY(status.wPosKnown());
+
+    // Clearing forgets the offset: a reconnect does not reuse it.
+    status.clear();
+    QVERIFY(!status.isValid());
+    QCOMPARE(status.grblStateString(), QString("-"));
+    status.parseRawData("<Idle|MPos:150.000,0.000,0.000|FS:0,0>\r\n");
+    QVERIFY(!status.wPosKnown());
+    QCOMPARE(status.wPos().x(), 150.0); // not shown: wPosKnown is false
+
+    // A bad optional field is skipped; the state and other fields still apply.
+    status.parseRawData("<Run|MPos:1,2|FS:300,0>\r\n");
+    QVERIFY(status.isValid());
+    QCOMPARE(status.grblState(), GrblStatus::GrblState::Run);
+    QCOMPARE(status.mPos().x(), 150.0);
+    QCOMPARE(status.feedSpeed(), 300.0);
+
+    // An unknown state rejects the report and applies none of its fields.
+    status.parseRawData("<Bogus|MPos:9,9,9|FS:999,0>\r\n");
+    QVERIFY(!status.isValid());
+    QCOMPARE(status.mPos().x(), 150.0);
+    QCOMPARE(status.feedSpeed(), 300.0);
+
+    // Builds without variable spindle send "F:feed".
+    status.parseRawData("<Run|MPos:0,0,0|F:500>\r\n");
+    QCOMPARE(status.feedSpeed(), 500.0);
+
+    // WPos reports ($10=0): machine position known once the WCO arrives.
+    status.clear();
+    status.parseRawData("<Idle|WPos:5,0,0|FS:0,0>\r\n");
+    QVERIFY(status.wPosKnown());
+    QVERIFY(!status.mPosKnown());
+    status.parseRawData("<Idle|WPos:5,0,0|FS:0,0|WCO:10,0,0>\r\n");
+    QVERIFY(status.mPosKnown());
+    QCOMPARE(status.mPos().x(), 15.0);
 }
 void TestProbingIntegration::gcodeStateReport()
 {

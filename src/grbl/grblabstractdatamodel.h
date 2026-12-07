@@ -36,12 +36,7 @@ class GrblAbstractDataModel : public QObject
     Q_PROPERTY(bool isValid READ isValid NOTIFY isValidChanged)
 public:
     explicit GrblAbstractDataModel(QObject *parent = nullptr);
-    GrblAbstractDataModel(const GrblAbstractDataModel &other)
-    {
-        if (this != &other) {
-            parseRawData(m_raw);
-        }
-    }
+    Q_DISABLE_COPY_MOVE(GrblAbstractDataModel)
 
     void parseRawData(const QByteArray &data);
     bool isValid() const { return !m_raw.isEmpty(); }
@@ -53,6 +48,8 @@ signals:
 
 protected:
     virtual bool parseData() = 0;
+    // Called by clear(): forget values cached from earlier reports.
+    virtual void resetData() {}
     QByteArray m_raw;
 };
 

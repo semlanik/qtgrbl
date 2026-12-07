@@ -47,6 +47,7 @@ void GrblAbstractDataModel::parseRawData(const QByteArray &data)
 
 void GrblAbstractDataModel::clear()
 {
+    resetData();
     if (!m_raw.isEmpty()) {
         m_raw.clear();
         emit isValidChanged();

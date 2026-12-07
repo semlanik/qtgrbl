@@ -146,7 +146,7 @@ Item {
         }
         // Tool position: a measured value, so it is not snapped.
         Item {
-            visible: GrblEngine.grblStatus.isValid
+            visible: GrblEngine.grblStatus.mPosKnown
             x: parent.width + GrblEngine.grblStatus.mPos.x * envelope.scaleX
             y: -GrblEngine.grblStatus.mPos.y * envelope.scaleY
             Rectangle { x: -Theme.grid / 2; y: -Theme.grid / 2; width: Theme.grid; height: Theme.grid; radius: Theme.grid / 2; color: Theme.ink }

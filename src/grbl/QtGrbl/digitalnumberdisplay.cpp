@@ -27,6 +27,10 @@
 
 #include <cmath>
 #include <QByteArray>
+#include <QLoggingCategory>
+
+Q_STATIC_LOGGING_CATEGORY(DigitDisplay, "qtgrbl.digitdisplay", QtWarningMsg)
+
 DigitalNumberDisplayImpl::DigitalNumberDisplayImpl()
 {
 }
@@ -101,6 +105,14 @@ void DigitalNumberDisplayImpl::setFits(bool newFits)
     emit fitsChanged();
 }
 
+void DigitalNumberDisplayImpl::setNegative(bool newNegative)
+{
+    if (m_negative == newNegative)
+        return;
+    m_negative = newNegative;
+    emit negativeChanged();
+}
+
 void DigitalNumberDisplayImpl::recalculate()
 {
     auto invalid = [this] {
@@ -109,6 +121,7 @@ void DigitalNumberDisplayImpl::recalculate()
         setCalculatedBefore(-1);
         setCalculatedAfter(-1);
         setFits(false);
+        setNegative(false);
     };
     // Both components are stored as int. Bound precision before formatting,
     // and let checked decimal parsing reject values outside that storage range.
@@ -131,8 +144,9 @@ void DigitalNumberDisplayImpl::recalculate()
     setCalculatedBefore(int(point));
     setCalculatedAfter(decimalDigits);
     setFits(m_calculatedBefore <= m_before && m_calculatedAfter <= m_after);
+    setNegative(*m_value < 0 && (integer != 0 || decimal != 0));
 
-    qDebug() << *this;
+    qCDebug(DigitDisplay) << *this;
 }
 
 QDebug operator<<(QDebug debug, const DigitalNumberDisplayImpl &data)

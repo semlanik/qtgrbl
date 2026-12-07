@@ -55,55 +55,67 @@ BlueprintPanel {
             }
         }
         DigitalNumberDisplay {
+            // Up to ±9999.999: positions past 999 mm are values, not "no data".
+            digitsBefore: 4
             height: 3 * Theme.grid
             pointSize: 24
             color: Theme.ink
             value: GrblEngine.grblStatus.wPos.x
             labelText: "X"
             displayLabel: true
-            isValid: GrblEngine.grblStatus.isValid
+            isValid: GrblEngine.grblStatus.wPosKnown
         }
         DigitalNumberDisplay {
+            // Up to ±9999.999: positions past 999 mm are values, not "no data".
+            digitsBefore: 4
             width: parent.width
             height: Theme.grid
             pointSize: 12
             color: Theme.dimInk
             value: GrblEngine.grblStatus.mPos.x
-            isValid: GrblEngine.grblStatus.isValid
+            isValid: GrblEngine.grblStatus.mPosKnown
         }
         DigitalNumberDisplay {
+            // Up to ±9999.999: positions past 999 mm are values, not "no data".
+            digitsBefore: 4
             height: 3 * Theme.grid
             pointSize: 24
             color: Theme.ink
             value: GrblEngine.grblStatus.wPos.y
             labelText: "Y"
             displayLabel: true
-            isValid: GrblEngine.grblStatus.isValid
+            isValid: GrblEngine.grblStatus.wPosKnown
         }
         DigitalNumberDisplay {
+            // Up to ±9999.999: positions past 999 mm are values, not "no data".
+            digitsBefore: 4
             width: parent.width
             height: Theme.grid
             pointSize: 12
             color: Theme.dimInk
             value: GrblEngine.grblStatus.mPos.y
-            isValid: GrblEngine.grblStatus.isValid
+            isValid: GrblEngine.grblStatus.mPosKnown
         }
         DigitalNumberDisplay {
+            // Up to ±9999.999: positions past 999 mm are values, not "no data".
+            digitsBefore: 4
             height: 3 * Theme.grid
             pointSize: 24
             color: Theme.ink
             value: GrblEngine.grblStatus.wPos.z
             labelText: "Z"
             displayLabel: true
-            isValid: GrblEngine.grblStatus.isValid
+            isValid: GrblEngine.grblStatus.wPosKnown
         }
         DigitalNumberDisplay {
+            // Up to ±9999.999: positions past 999 mm are values, not "no data".
+            digitsBefore: 4
             width: parent.width
             height: Theme.grid
             pointSize: 12
             color: Theme.dimInk
             value: GrblEngine.grblStatus.mPos.z
-            isValid: GrblEngine.grblStatus.isValid
+            isValid: GrblEngine.grblStatus.mPosKnown
         }
     }
 }

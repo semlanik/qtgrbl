@@ -109,7 +109,7 @@ Item {
             if (!privateRoot.fits || !root.isValid)
                 return "-".repeat(root.digitsBefore) + "."
 
-            var minusIndent = Math.abs(root.value) === root.value ? 1 : 0
+            var minusIndent = privateRoot.negative ? 0 : 1
             var spacing =
                     " ".repeat((minusIndent + root.digitsBefore - privateRoot.calculatedBefore) * privateRoot.spacingSize)
             return spacing + (minusIndent ? "" : "-") + privateRoot.integerValue + "."

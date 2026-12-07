@@ -332,7 +332,8 @@ void TestStateMachine::invalidStatusDisablesIdleControls()
 {
     connectTo("Idle", "idle");
     driver.timer.stop();
-    driver.status.parseRawData("<Idle|MPos:invalid>\r\n");
+    // Only the machine state decides validity; a bad optional field is skipped.
+    driver.status.parseRawData("<Bogus|MPos:0,0,0>\r\n");
     QVERIFY(!driver.status.isValid());
     QTRY_COMPARE_WITH_TIMEOUT(state(), QString("unknown"), 500);
     QTRY_VERIFY_WITH_TIMEOUT(!idleControl->isEnabled(), 500);

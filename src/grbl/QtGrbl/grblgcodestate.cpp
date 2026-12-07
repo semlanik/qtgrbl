@@ -133,7 +133,11 @@ GrblGCodeState::GrblGCodeState(const QByteArray &stateData, QObject *parent) : G
 {
     // The display strings read "-" until the state is valid, so they change
     // with isValid as well as with their value.
+    // isValidChanged follows every report; re-announce only on a real change.
     connect(this, &GrblAbstractDataModel::isValidChanged, this, [this] {
+        if (m_wasValid == isValid())
+            return;
+        m_wasValid = isValid();
         emit motionModeChanged();
         emit planeSelectChanged();
         emit distanceModeChanged();

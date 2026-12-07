@@ -28,6 +28,7 @@
 #include "qtgrblcommon.h"
 
 #include <QDebug>
+#include <optional>
 #include <QByteArrayList>
 #include <QMetaEnum>
 #include "ProbeControl/grblnumeric.h"
@@ -73,6 +74,47 @@ QDebug operator<<(QDebug debug, const GrblCoordinates &coord)
 }
 
 
+namespace {
+// XYZ from a position field. Builds with more axes (grblHAL, 4-axis GRBL)
+// send extra values after Z; those are ignored rather than rejecting X/Y/Z.
+std::optional<GrblCoordinates> xyz(QByteArrayView value)
+{
+    auto fields = value.toByteArray().split(',');
+    if (fields.size() < 3)
+        return std::nullopt;
+    fields.resize(3);
+    const auto text = fields.join(',');
+    Numeric::Position parsed;
+    if (!Numeric::triplet(text, parsed))
+        return std::nullopt;
+    GrblCoordinates result;
+    result.update(text);
+    return result;
+}
+}
+
+// Optional fields of one report, applied together once the report is accepted.
+struct GrblStatus::Fields
+{
+    std::optional<GrblCoordinates> mPos;
+    std::optional<GrblCoordinates> wPos;
+    std::optional<GrblCoordinates> wco;
+    std::optional<qreal> feed;
+};
+
+GrblStatus::GrblStatus()
+{
+    // The state text reads "-" while invalid, so it changes with isValid.
+    // isValidChanged follows every report; re-announce only on a real change.
+    connect(this, &GrblAbstractDataModel::isValidChanged, this, [this] {
+        if (m_wasValid == isValid())
+            return;
+        m_wasValid = isValid();
+        emit grblStateChanged();
+        emit posChanged();
+    });
+}
+
 bool GrblStatus::parseData()
 {
     const auto raw=m_raw.trimmed();
@@ -80,21 +122,67 @@ bool GrblStatus::parseData()
     QByteArrayView data(raw.constData()+1,raw.size()-2);
     dumpParsing << "GrblStatus::parseData" << data;
 
-    bool ok = true;
+    // The machine state decides whether the report is usable; a malformed
+    // optional field is skipped with a warning. Nothing is applied before the
+    // whole report is read.
+    GrblState state = GrblState::Invalid;
+    Fields fields;
+    bool stateOk = false;
     for (qsizetype end = data.indexOf('|'), start = 0; start < data.size(); end = data.indexOf('|', start)) {
         if (end < 0)
             end = data.size();
         const QByteArrayView dataPart(data.cbegin() + start, data.cbegin() + end);
         if (start == 0)
-            ok &= parseState(dataPart);
+            stateOk = parseState(dataPart, state);
         else
-            ok &= parseStatusField(dataPart);
+            parseStatusField(dataPart, fields);
         start = end + 1;
     }
-    return ok;
+    if (!stateOk) {
+        setGrblState(GrblState::Invalid);
+        return false;
+    }
+
+    setGrblState(state);
+    // Positions are recomputed from this report's fields and announced once.
+    const auto oldMPos = m_mPos, oldWPos = m_wPos;
+    const bool oldKnown = m_wcoKnown, oldLastMPos = m_lastUpdateMPos;
+    if (fields.wco) {
+        m_wCO = *fields.wco;
+        m_wcoKnown = true;
+    }
+    if (fields.mPos) {
+        m_lastUpdateMPos = true;
+        m_mPos = *fields.mPos;
+    } else if (fields.wPos) {
+        m_lastUpdateMPos = false;
+        m_wPos = *fields.wPos;
+    }
+    if (m_lastUpdateMPos)
+        m_wPos = m_mPos - m_wCO;
+    else
+        m_mPos = m_wPos + m_wCO;
+    if (!(m_mPos == oldMPos) || !(m_wPos == oldWPos) || m_wcoKnown != oldKnown
+        || m_lastUpdateMPos != oldLastMPos)
+        emit posChanged();
+    if (fields.feed)
+        setFeedSpeed(*fields.feed);
+    return true;
 }
 
-bool GrblStatus::parseState(QByteArrayView data)
+void GrblStatus::resetData()
+{
+    m_mPos = {};
+    m_wPos = {};
+    m_wCO = {};
+    m_wcoKnown = false;
+    m_lastUpdateMPos = false;
+    setFeedSpeed(0);
+    setGrblState(GrblState::Invalid);
+    emit posChanged();
+}
+
+bool GrblStatus::parseState(QByteArrayView data, GrblState &result) const
 {
     dumpParsing << "GrblStatus::parseState" << data;
     if (const auto colonIndex = data.indexOf(':'); colonIndex >= 0)
@@ -104,64 +192,48 @@ bool GrblStatus::parseState(QByteArrayView data)
     const auto enumKey = data.toByteArray();
     bool ok = false;
     int value = stateEnum.keyToValue(enumKey.data(), &ok);
-    if (!ok) {
+    if (!ok || value == int(GrblState::Invalid)) {
         qWarning() << "Invalid grbl state: " << data;
-        setGrblState(GrblState::Invalid);
         return false;
     }
-    setGrblState(static_cast<GrblStatus::GrblState>(value));
-
+    result = static_cast<GrblStatus::GrblState>(value);
     return true;
 }
 
-bool GrblStatus::parseStatusField(QByteArrayView data)
+void GrblStatus::parseStatusField(QByteArrayView data, Fields &fields) const
 {
-    dumpParsing << "GrblStatus::parseState" << data;
+    dumpParsing << "GrblStatus::parseStatusField" << data;
 
     auto colonIndex = data.indexOf(':');
     if (colonIndex < 1) {
-        qCritical() << "Invalid grbl status data: " << data;
-        return false;
+        qWarning() << "Invalid grbl status field, skipped: " << data;
+        return;
     }
 
     const QByteArrayView key(data.cbegin(), data.cbegin() + colonIndex);
     const QByteArrayView value(data.cbegin() + colonIndex + 1, data.cend());
-    dumpParsing << "GrblStatus::parseState key:" << key << "value:" << value;
+    dumpParsing << "GrblStatus::parseStatusField key:" << key << "value:" << value;
 
-    if (key=="MPos" || key=="WPos" || key=="WCO") {
-        Numeric::Position parsed;
-        if (!Numeric::triplet(value.toByteArray(),parsed)) return false;
-    }
-    if (key == "MPos") {
-        m_lastUpdateMPos = true;
-        if (m_mPos.update(value)) {
-            m_wPos = m_mPos - m_wCO;
-            emit posChanged();
+    if (key == "MPos" || key == "WPos" || key == "WCO") {
+        const auto position = xyz(value);
+        if (!position) {
+            qWarning() << "Invalid grbl position field, skipped: " << data;
+            return;
         }
-    } else if (key == "WPos") {
-        m_lastUpdateMPos = false;
-        if (m_wPos.update(value)) {
-            m_mPos = m_wPos + m_wCO;
-            emit posChanged();
+        (key == "MPos" ? fields.mPos : key == "WPos" ? fields.wPos : fields.wco) = position;
+    } else if (key == "FS" || key == "F") {
+        // "FS:feed,speed" with variable spindle, "F:feed" without.
+        bool ok = false;
+        const auto comma = value.indexOf(',');
+        const auto feed = value.first(comma < 0 ? value.size() : comma).toDouble(&ok);
+        if (!ok || !std::isfinite(feed) || feed < 0) {
+            qWarning() << "Invalid grbl feed field, skipped: " << data;
+            return;
         }
-    } else if (key == "WCO") {
-        if (m_wCO.update(value)) {
-            if (m_lastUpdateMPos)
-                m_wPos = m_mPos - m_wCO;
-            else
-                m_mPos = m_wPos + m_wCO;
-            emit posChanged();
-        }
-    } else if (key == "FS") {
-        bool ok=false;
-        const auto speed=value.first(value.indexOf(',')<0 ? value.size() : value.indexOf(',')).toDouble(&ok);
-        if (!ok || !std::isfinite(speed) || speed<0) return false;
-        setFeedSpeed(speed);
+        fields.feed = feed;
     } else {
         qWarning() << "Unhandled status field: " << key;
     }
-
-    return true;
 }
 
 QString GrblStatus::grblStateString() const

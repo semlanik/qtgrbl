@@ -19,13 +19,16 @@ fresh machine report.
 
 `src/grbl/QtGrbl/grblstatus.{h,cpp}` parses `<...>\r\n`, splitting state and fields
 on `|`. State suffixes such as `Hold:0` are dropped before enum lookup.
-Recognized fields are `MPos`, `WPos`, `WCO`, and `FS`; unknown fields warn but are
-accepted. Coordinates maintain `WPos = MPos - WCO` and `MPos = WPos + WCO`, using
-the last position type to recompute the other after an offset change.
-
-Coordinate updates validate exactly three finite values before mutation. `FS`
-uses the first (feed) component and validates finiteness. Integration tests cover
-malformed vectors, nonfinite input and feed extraction. Snapshot calculations for
+Recognized fields are `MPos`, `WPos`, `WCO`, `FS` and `F` (feed without variable
+spindle); unknown fields warn. Only the state decides validity: an unknown state
+rejects the report and applies nothing, while a malformed optional field is
+skipped with a warning. Fields are read into temporaries and applied together,
+with one `posChanged` per report. Position fields use X/Y/Z and ignore extra
+axes. Coordinates maintain `WPos = MPos - WCO` and `MPos = WPos + WCO`, using
+the last position type to recompute the other. GRBL sends `WCO` only every
+10-30 reports, so the derived position is flagged unknown (`mPosKnown`/
+`wPosKnown`) until a `WCO` arrives; `clear()` (via `resetData()`) forgets the
+cached offset and positions. Integration tests cover these cases. Snapshot calculations for
 probing use explicit report-unit conversion; the UI status model displays the
 controller's report units.
 

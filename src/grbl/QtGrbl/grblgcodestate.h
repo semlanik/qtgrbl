@@ -261,6 +261,7 @@ private:
     int m_coordinateSystem;
     bool m_cutterRadiusCompensation;
     bool m_arcIJKDistanceMode;
+    bool m_wasValid = false;
 };
 }
 
