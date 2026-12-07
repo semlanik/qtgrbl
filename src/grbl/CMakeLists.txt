@@ -12,8 +12,6 @@ find_package(Qt6 COMPONENTS Core Quick QuickControls2 QuickShapes LinguistTools 
 
 qt_standard_project_setup(REQUIRES 6.10)
 
-set(ts_files qtgrbl_en_US.ts)
-
 qt_add_executable(qtgrbl
     main.cpp
     grblremotemessagebuffer.cpp grblremotemessagebuffer.h
@@ -64,5 +62,14 @@ add_subdirectory(QtGrbl)
 target_link_libraries(qtgrbl PRIVATE Qt::Core Qt::Quick Qt::QuickControls2 Qt::SerialPort PolicyStateMachine
     BlueprintTheme BlueprintStyle QtGrbl QtGrblCommon)
 
-qt_create_translation(QM_FILES ${CMAKE_SOURCE_DIR} ${ts_files})
+# lupdate scans the app, its QML modules and libraries; the .qm files are
+# embedded under :/qtgrbl/i18n and loaded for the system locale in main.cpp.
+# Run the update_translations target after changing user-visible text, and add
+# a language as i18n/qtgrbl_<lang>.ts here.
+qt_add_translations(TARGETS qtgrbl
+    SOURCE_TARGETS qtgrbl QtGrbl BlueprintTheme BlueprintStyle QtGrblCommon
+    TS_FILES i18n/qtgrbl_en.ts i18n/qtgrbl_ru.ts i18n/qtgrbl_de.ts
+    RESOURCE_PREFIX /qtgrbl/i18n
+    LUPDATE_OPTIONS -no-obsolete -locations relative
+)
 

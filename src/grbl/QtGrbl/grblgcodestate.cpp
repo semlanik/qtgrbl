@@ -383,24 +383,28 @@ void GrblGCodeState::setArcIJKDistanceMode(bool arcIJKDistanceMode)
 }
 
 namespace {
-QString display(bool valid, const char *text)
+// A G/M code followed by its translated name, e.g. "G1 linear".
+QString display(bool valid, const char *code, const QString &name = {})
 {
-    return valid ? QString::fromLatin1(text) : QStringLiteral("-");
+    if (!valid)
+        return QStringLiteral("-");
+    const QString text = QString::fromLatin1(code);
+    return name.isEmpty() ? text : text.isEmpty() ? name : text + u' ' + name;
 }
 }
 
 QString GrblGCodeState::motionModeString() const
 {
     switch (m_motionMode) {
-    case RapidPositioning: return display(isValid(), "G0 rapid");
-    case LinearInterpolation: return display(isValid(), "G1 linear");
-    case CircularInterpolationCW: return display(isValid(), "G2 arc CW");
-    case CircularInterpolationCCW: return display(isValid(), "G3 arc CCW");
-    case CancelCannedCycle: return display(isValid(), "G80 no motion");
-    case ProbeToward: return display(isValid(), "G38.2 probe");
-    case ProbeTowardNoError: return display(isValid(), "G38.3 probe");
-    case ProbeAway: return display(isValid(), "G38.4 probe away");
-    case ProbeAwayNoError: return display(isValid(), "G38.5 probe away");
+    case RapidPositioning: return display(isValid(), "G0", tr("rapid"));
+    case LinearInterpolation: return display(isValid(), "G1", tr("linear"));
+    case CircularInterpolationCW: return display(isValid(), "G2", tr("arc CW"));
+    case CircularInterpolationCCW: return display(isValid(), "G3", tr("arc CCW"));
+    case CancelCannedCycle: return display(isValid(), "G80", tr("no motion"));
+    case ProbeToward: return display(isValid(), "G38.2", tr("probe"));
+    case ProbeTowardNoError: return display(isValid(), "G38.3", tr("probe"));
+    case ProbeAway: return display(isValid(), "G38.4", tr("probe away"));
+    case ProbeAwayNoError: return display(isValid(), "G38.5", tr("probe away"));
     }
     return display(isValid(), "?");
 }
@@ -418,8 +422,8 @@ QString GrblGCodeState::planeSelectString() const
 QString GrblGCodeState::distanceModeString() const
 {
     switch (m_distanceMode) {
-    case AbsoluteProgramming: return display(isValid(), "G90 absolute");
-    case IncrementalProgramming: return display(isValid(), "G91 incremental");
+    case AbsoluteProgramming: return display(isValid(), "G90", tr("absolute"));
+    case IncrementalProgramming: return display(isValid(), "G91", tr("incremental"));
     }
     return display(isValid(), "?");
 }
@@ -427,8 +431,8 @@ QString GrblGCodeState::distanceModeString() const
 QString GrblGCodeState::feedRateModeString() const
 {
     switch (m_feedRateMode) {
-    case InverseTime: return display(isValid(), "G93 inverse time");
-    case PerMinute: return display(isValid(), "G94 per minute");
+    case InverseTime: return display(isValid(), "G93", tr("inverse time"));
+    case PerMinute: return display(isValid(), "G94", tr("per minute"));
     }
     return display(isValid(), "?");
 }
@@ -436,8 +440,8 @@ QString GrblGCodeState::feedRateModeString() const
 QString GrblGCodeState::unitsModeString() const
 {
     switch (m_unitsMode) {
-    case Inches: return display(isValid(), "G20 inch");
-    case Millimeters: return display(isValid(), "G21 mm");
+    case Inches: return display(isValid(), "G20", tr("inch"));
+    case Millimeters: return display(isValid(), "G21", tr("mm"));
     }
     return display(isValid(), "?");
 }
@@ -445,11 +449,11 @@ QString GrblGCodeState::unitsModeString() const
 QString GrblGCodeState::programModeString() const
 {
     switch (m_programMode) {
-    case ProgramRunning: return display(isValid(), "running");
-    case CompulsoryStop: return display(isValid(), "M0 paused");
-    case OptionalStop: return display(isValid(), "M1 optional stop");
-    case EndOfProgram: return display(isValid(), "M2 end");
-    case EndOfProgramWithReturn: return display(isValid(), "M30 end");
+    case ProgramRunning: return display(isValid(), "", tr("running"));
+    case CompulsoryStop: return display(isValid(), "M0", tr("paused"));
+    case OptionalStop: return display(isValid(), "M1", tr("optional stop"));
+    case EndOfProgram: return display(isValid(), "M2", tr("end"));
+    case EndOfProgramWithReturn: return display(isValid(), "M30", tr("end"));
     }
     return display(isValid(), "?");
 }
@@ -457,9 +461,9 @@ QString GrblGCodeState::programModeString() const
 QString GrblGCodeState::spindleStateString() const
 {
     switch (m_spindleState) {
-    case SpindleOnCW: return display(isValid(), "M3 CW");
-    case SpindleOnCCW: return display(isValid(), "M4 CCW");
-    case SpindleStop: return display(isValid(), "M5 off");
+    case SpindleOnCW: return display(isValid(), "M3", tr("CW"));
+    case SpindleOnCCW: return display(isValid(), "M4", tr("CCW"));
+    case SpindleStop: return display(isValid(), "M5", tr("off", "spindle"));
     }
     return display(isValid(), "?");
 }
@@ -467,10 +471,10 @@ QString GrblGCodeState::spindleStateString() const
 QString GrblGCodeState::coolantStateString() const
 {
     switch (m_coolantState) {
-    case CoolantMist: return display(isValid(), "M7 mist");
-    case CoolantFlood: return display(isValid(), "M8 flood");
-    case CoolantMistAndFlood: return display(isValid(), "M7 M8 mist, flood");
-    case CoolantOff: return display(isValid(), "M9 off");
+    case CoolantMist: return display(isValid(), "M7", tr("mist"));
+    case CoolantFlood: return display(isValid(), "M8", tr("flood"));
+    case CoolantMistAndFlood: return display(isValid(), "M7 M8", tr("mist, flood"));
+    case CoolantOff: return display(isValid(), "M9", tr("off", "coolant"));
     }
     return display(isValid(), "?");
 }

@@ -25,6 +25,9 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QFontDatabase>
+#include <QLibraryInfo>
+#include <QLocale>
+#include <QTranslator>
 #include <QQuickStyle>
 
 #include "grblconsole.h"
@@ -52,6 +55,17 @@ int main(int argc, char *argv[])
     QObject::connect(QtGrbl::GrblSerial::instance(), &QtGrbl::GrblSerial::responseReceived,
                      QtGrbl::GrblConsole::instance(), &QtGrbl::GrblConsole::writeResponse);
     app.setFont(QFont("IBM Plex Mono", 10));
+
+    // Qt's own strings (file dialogs) and the app's, for the system locale.
+    // A missing translation leaves the English source text.
+    QTranslator qtTranslator;
+    if (qtTranslator.load(QLocale(), QStringLiteral("qtbase"), QStringLiteral("_"),
+                          QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
+        app.installTranslator(&qtTranslator);
+    QTranslator appTranslator;
+    if (appTranslator.load(QLocale(), QStringLiteral("qtgrbl"), QStringLiteral("_"),
+                           QStringLiteral(":/qtgrbl/i18n")))
+        app.installTranslator(&appTranslator);
 
     QQmlApplicationEngine engine;
     QObject::connect(

@@ -31,49 +31,49 @@
 
 namespace {
 std::array IntSettings {
-    QtGrbl::IntSetting{0, "Step pulse time", 10, "µs"},
-    QtGrbl::IntSetting{1, "Step idle delay", 255, "ms"},
-    QtGrbl::IntSetting{26, "Homing debounce", 10, "ms"},
+    QtGrbl::IntSetting{0, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step pulse time"), 10, QT_TRANSLATE_NOOP("GrblSettingsModel", "µs")},
+    QtGrbl::IntSetting{1, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step idle delay"), 255, QT_TRANSLATE_NOOP("GrblSettingsModel", "ms")},
+    QtGrbl::IntSetting{26, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing debounce"), 10, QT_TRANSLATE_NOOP("GrblSettingsModel", "ms")},
 };
 
 std::array FloatSettings {
-    QtGrbl::FloatSetting {11, "Junction deviation", 0.010, "mm"},
-    QtGrbl::FloatSetting {12, "Arc tolerance", 0.002, "mm"},
-    QtGrbl::FloatSetting {24, "Homing feed", 25.0, "mm/min"},
-    QtGrbl::FloatSetting {25, "Homing seek", 500.0, "mm/min"},
-    QtGrbl::FloatSetting {27, "Homing pulloff", 1.0, "mm"},
-    QtGrbl::FloatSetting {30, "Max spindle speed", 1000.0, "RPM"},
-    QtGrbl::FloatSetting {31, "Min spindle speed", 0.0, "RPM"},
-    QtGrbl::FloatSetting {100, "Step per millimeter X", 250.0, "steps/mm"},
-    QtGrbl::FloatSetting {101, "Step per millimeter Y", 250.0, "steps/mm"},
-    QtGrbl::FloatSetting {102, "Step per millimeter Z", 250.0, "steps/mm"},
-    QtGrbl::FloatSetting {110, "Max rate X", 500.0, "mm/min"},
-    QtGrbl::FloatSetting {111, "Max rate Y", 500.0, "mm/min"},
-    QtGrbl::FloatSetting {112, "Max rate Z", 500.0, "mm/min"},
-    QtGrbl::FloatSetting {120, "Acceleration X", 10.0, "mm/s²"},
-    QtGrbl::FloatSetting {121, "Acceleration Y", 10.0, "mm/s²"},
-    QtGrbl::FloatSetting {122, "Acceleration Z", 10.0, "mm/s²"},
-    QtGrbl::FloatSetting {130, "Max travel X", 200.0, "mm"},
-    QtGrbl::FloatSetting {131, "Max travel Y", 200.0, "mm"},
-    QtGrbl::FloatSetting {132, "Max travel Z", 200.0, "mm"},
+    QtGrbl::FloatSetting {11, QT_TRANSLATE_NOOP("GrblSettingsModel", "Junction deviation"), 0.010, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm")},
+    QtGrbl::FloatSetting {12, QT_TRANSLATE_NOOP("GrblSettingsModel", "Arc tolerance"), 0.002, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm")},
+    QtGrbl::FloatSetting {24, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing feed"), 25.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min")},
+    QtGrbl::FloatSetting {25, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing seek"), 500.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min")},
+    QtGrbl::FloatSetting {27, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing pulloff"), 1.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm")},
+    QtGrbl::FloatSetting {30, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max spindle speed"), 1000.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "RPM")},
+    QtGrbl::FloatSetting {31, QT_TRANSLATE_NOOP("GrblSettingsModel", "Min spindle speed"), 0.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "RPM")},
+    QtGrbl::FloatSetting {100, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step per millimeter X"), 250.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "steps/mm")},
+    QtGrbl::FloatSetting {101, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step per millimeter Y"), 250.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "steps/mm")},
+    QtGrbl::FloatSetting {102, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step per millimeter Z"), 250.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "steps/mm")},
+    QtGrbl::FloatSetting {110, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max rate X"), 500.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min")},
+    QtGrbl::FloatSetting {111, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max rate Y"), 500.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min")},
+    QtGrbl::FloatSetting {112, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max rate Z"), 500.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min")},
+    QtGrbl::FloatSetting {120, QT_TRANSLATE_NOOP("GrblSettingsModel", "Acceleration X"), 10.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/s²")},
+    QtGrbl::FloatSetting {121, QT_TRANSLATE_NOOP("GrblSettingsModel", "Acceleration Y"), 10.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/s²")},
+    QtGrbl::FloatSetting {122, QT_TRANSLATE_NOOP("GrblSettingsModel", "Acceleration Z"), 10.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/s²")},
+    QtGrbl::FloatSetting {130, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max travel X"), 200.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm")},
+    QtGrbl::FloatSetting {131, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max travel Y"), 200.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm")},
+    QtGrbl::FloatSetting {132, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max travel Z"), 200.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm")},
 };
 
 std::array BoolSettings {
-    QtGrbl::BoolSetting {4, "Step enable invert", false},
-    QtGrbl::BoolSetting {5, "Limit pins invert", false},
-    QtGrbl::BoolSetting {6, "Probe pin invert", false},
-    QtGrbl::BoolSetting {13, "Report inches", false},
-    QtGrbl::BoolSetting {20, "Soft limits", false},
-    QtGrbl::BoolSetting {21, "Hard limits", true},
-    QtGrbl::BoolSetting {22, "Homing cycle", true},
-    QtGrbl::BoolSetting {32, "Laser mode", false},
+    QtGrbl::BoolSetting {4, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step enable invert"), false},
+    QtGrbl::BoolSetting {5, QT_TRANSLATE_NOOP("GrblSettingsModel", "Limit pins invert"), false},
+    QtGrbl::BoolSetting {6, QT_TRANSLATE_NOOP("GrblSettingsModel", "Probe pin invert"), false},
+    QtGrbl::BoolSetting {13, QT_TRANSLATE_NOOP("GrblSettingsModel", "Report inches"), false},
+    QtGrbl::BoolSetting {20, QT_TRANSLATE_NOOP("GrblSettingsModel", "Soft limits"), false},
+    QtGrbl::BoolSetting {21, QT_TRANSLATE_NOOP("GrblSettingsModel", "Hard limits"), true},
+    QtGrbl::BoolSetting {22, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing cycle"), true},
+    QtGrbl::BoolSetting {32, QT_TRANSLATE_NOOP("GrblSettingsModel", "Laser mode"), false},
 };
 
 std::array MaskSettings {
-    QtGrbl::MaskSetting {2, "Step port invert", 0},
-    QtGrbl::MaskSetting {3, "Direction port invert", 0},
-    QtGrbl::MaskSetting {10, "Status report", 0},
-    QtGrbl::MaskSetting {23, "Homing dir invert", 0},
+    QtGrbl::MaskSetting {2, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step port invert"), 0},
+    QtGrbl::MaskSetting {3, QT_TRANSLATE_NOOP("GrblSettingsModel", "Direction port invert"), 0},
+    QtGrbl::MaskSetting {10, QT_TRANSLATE_NOOP("GrblSettingsModel", "Status report"), 0},
+    QtGrbl::MaskSetting {23, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing dir invert"), 0},
 };
 
 constexpr size_t SettingsSize = IntSettings.size() + FloatSettings.size() + BoolSettings.size() + MaskSettings.size();

@@ -43,7 +43,7 @@ Column {
             }
         }
         Button {
-            text: qsTr("Save to file...")
+            text: qsTr("Save to file…")
             onClicked: {
                 // TODO: add log saving
             }

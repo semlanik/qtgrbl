@@ -26,6 +26,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QCoreApplication>
 #include <QMetaObject>
 #include <QSortFilterProxyModel>
 #include <QString>
@@ -45,7 +46,8 @@ struct SettingBase
     Q_PROPERTY(QString name READ name CONSTANT FINAL)
 public:
     SettingBase(int code, std::string_view name) : m_code(code), m_name(name){}
-    QString name() const { return QString::fromUtf8(m_name); };
+    // Names and units are marked for lupdate in grblsettingsmodel.cpp.
+    QString name() const { return QCoreApplication::translate("GrblSettingsModel", m_name.data()); }
     uint8_t code() const { return m_code; }
 
 private:
@@ -90,7 +92,7 @@ public:
     IntSetting() : UnitSetting(-1, "", 0, "") {}
     IntSetting(int code_, std::string_view name_, int default_, std::string_view unit_) : UnitSetting(code_, name_, default_, unit_){}
 
-    QString unit() const { return QString::fromUtf8(m_unit); }
+    QString unit() const { return QCoreApplication::translate("GrblSettingsModel", m_unit.data()); }
 };
 
 struct FloatSetting : public UnitSetting<qreal>
@@ -104,7 +106,7 @@ public:
     FloatSetting() : UnitSetting(-1, "", 0, "") {}
     FloatSetting(int code_, std::string_view name_, qreal default_, std::string_view unit_) : UnitSetting(code_, name_, default_, unit_){}
 
-    QString unit() const { return QString::fromUtf8(m_unit); }
+    QString unit() const { return QCoreApplication::translate("GrblSettingsModel", m_unit.data()); }
 };
 
 struct MaskSetting : public Setting<int>

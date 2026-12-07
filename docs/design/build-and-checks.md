@@ -21,6 +21,21 @@ outside a clipping list, so scrolled dialogs look broken when they are not. Do n
 Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/<version>/<kit>` for a non-system kit.
 Use `-DBUILD_TESTING=OFF` to build the application without QtTest dependencies.
 
+## Translations
+
+Every user-visible string goes through `qsTr()` in QML, `tr()` in QObject
+classes, or `QCoreApplication::translate()` / `QT_TRANSLATE_NOOP` with an explicit
+context elsewhere (code tables, `MachineSnapshot`, `GCodeCompensator`).
+Translate descriptions only: G/M codes, axis letters, `$` setting numbers and protocol
+text stay literal. After changing text, refresh the catalogue with
+`cmake --build /tmp/qtgrbl-build --target update_translations`. That updates
+`src/grbl/i18n/qtgrbl_en.ts` (English source) and the Russian and German
+catalogues, `qtgrbl_ru.ts` and `qtgrbl_de.ts`. New or changed texts in those two arrive
+unfinished: translate them, then check that they fit. Fixed-width controls (the
+jog row, toolbar buttons) take about 6–12 characters. Add a language as another
+`i18n/qtgrbl_<lang>.ts` in `qt_add_translations`. `main.cpp` loads the
+system locale's `qtbase` and `qtgrbl` catalogues and falls back to English.
+
 Root `include(CTest)` registers these tests:
 
 | Test | Coverage |

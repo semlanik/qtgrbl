@@ -242,7 +242,22 @@ void GrblStatus::parseStatusField(QByteArrayView data, Fields &fields) const
 
 QString GrblStatus::grblStateString() const
 {
-    return enumToString(m_grblState, isValid());
+    if (!isValid())
+        return QStringLiteral("-");
+    // GRBL's state names, shown to the user.
+    switch (m_grblState) {
+    case GrblState::Idle: return tr("Idle");
+    case GrblState::Run: return tr("Run");
+    case GrblState::Hold: return tr("Hold", "machine state");
+    case GrblState::Jog: return tr("Jog");
+    case GrblState::Alarm: return tr("Alarm");
+    case GrblState::Door: return tr("Door");
+    case GrblState::Check: return tr("Check");
+    case GrblState::Home: return tr("Home");
+    case GrblState::Sleep: return tr("Sleep");
+    case GrblState::Invalid: break;
+    }
+    return QStringLiteral("-");
 }
 
 void GrblStatus::setFeedSpeed(qreal newFeedSpeed)
