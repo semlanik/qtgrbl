@@ -13,6 +13,8 @@ qt_add_qml_module(QtGrbl
         GrblStatusView.qml
         SideToolbar.qml
         BookmarkTab.qml
+        ThemeSelector.qml
+        WindowControls.qml
         DigitalNumberDisplay.qml
         GCodeStateItem.qml
         GrblStatusIndicator.qml

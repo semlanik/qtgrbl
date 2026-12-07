@@ -155,6 +155,9 @@ private slots:
     void mainWindowPolicies_data();
     void mainWindowPolicies();
     void messagePopupIsShared();
+    void themeSelection();
+    void framelessWindowControls();
+    void bottomMargin();
     void sidePanelsCollapse_data();
     void sidePanelsCollapse();
     void jogControlsStayEnabled();
@@ -179,6 +182,8 @@ private:
 };
 void TestStateMachine::initTestCase()
 {
+    // The theme choice is saved in the config folder: keep it out of the user's.
+    QStandardPaths::setTestModeEnabled(true);
     StatePolicyCollection::instance();
     qml = std::make_unique<QQmlEngine>();
     warnings = std::make_unique<QSignalSpy>(qml.get(), &QQmlEngine::warnings);
@@ -501,6 +506,120 @@ void TestStateMachine::mainWindowPolicies()
     // Main emits unrelated pre-existing warnings (test-missing icons, layout
     // binding loops); this test checks policies only.
     warnings->clear();
+}
+void TestStateMachine::bottomMargin()
+{
+    machine->setProperty("running", false); QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    window->showNormal();
+    QCoreApplication::processEvents();
+    // Whatever the height, on or off the grid, the lowest items end at least
+    // one grid cell above the window's bottom edge.
+    for (int height : {800, 807, 815, 600}) {
+        window->setHeight(height);
+        QTRY_COMPARE(window->height(), height);
+        QCoreApplication::processEvents();
+        for (const char *name : {"leftPanelContent", "rightPanelContent", "consoleInput"}) {
+            auto *item = window->findChild<QQuickItem *>(name);
+            QVERIFY2(item, name);
+            const qreal bottom = item->mapToScene(QPointF(0, item->height())).y();
+            QVERIFY2(height - bottom >= 16, qPrintable(QString("%1 at height %2: gap %3").arg(name).arg(height).arg(height - bottom)));
+        }
+    }
+}
+void TestStateMachine::framelessWindowControls()
+{
+    machine->setProperty("running", false); QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    QCoreApplication::processEvents();
+    QVERIFY(window->flags() & Qt::FramelessWindowHint);
+    for (const char *name : {"minimizeButton", "maximizeButton", "closeButton"}) {
+        auto *button = window->findChild<QQuickItem *>(name);
+        QVERIFY2(button, name);
+        QVERIFY(button->isVisible());
+        // Top-right corner: the buttons end on the window's last full grid cell.
+        const QRectF r = button->mapRectToScene(QRectF(0, 0, button->width(), button->height()));
+        QCOMPARE(r.top(), 0.0);
+        QVERIFY2(r.right() <= window->width(), name);
+        QVERIFY(r.left() > window->width() / 2);
+    }
+    auto *close = window->findChild<QQuickItem *>("closeButton");
+    auto *minimize = window->findChild<QQuickItem *>("minimizeButton");
+    auto *toolBar = window->findChild<QQuickItem *>("mainToolBar");
+    QVERIFY(toolBar);
+    // At any width, including the minimum, the controls end on the right
+    // border and leave at least two grid cells after the main toolbar.
+    // The offscreen screen is narrower than the minimum: test a normal window.
+    window->showNormal();
+    QCoreApplication::processEvents();
+    for (int width : {window->minimumWidth(), window->minimumWidth() + 7, window->minimumWidth() + 300}) {
+        window->setWidth(width);
+        QTRY_COMPARE(window->width(), width);
+        QCoreApplication::processEvents();
+        QCOMPARE(close->mapToScene(QPointF(close->width(), 0)).x(), qreal(width));
+        const qreal toolBarRight = toolBar->mapToScene(QPointF(toolBar->width(), 0)).x();
+        QVERIFY2(minimize->mapToScene(QPointF(0, 0)).x() - toolBarRight >= 32,
+                 qPrintable(QString("width %1: gap %2").arg(width).arg(minimize->mapToScene(QPointF(0, 0)).x() - toolBarRight)));
+    }
+    // The window manager enforces the minimum; check that it leaves room for
+    // the toolbar plus controls and a two-cell gap on each side.
+    auto *controls = window->findChild<QQuickItem *>("windowControls");
+    QCOMPARE(window->minimumWidth(), int(toolBar->width() + 2 * (controls->width() + 32)));
+    QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
+    QTRY_VERIFY(!window->isVisible());
+}
+void TestStateMachine::themeSelection()
+{
+    machine->setProperty("running", false); QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> window(component.create());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    QCoreApplication::processEvents();
+    auto *theme = qml->singletonInstance<QObject *>("BlueprintTheme", "Theme");
+    QVERIFY(theme);
+    const auto restore = qScopeGuard([theme] { QMetaObject::invokeMethod(theme, "setTheme", Q_ARG(QVariant, "blueprint")); });
+    const QStringList names{"blueprint", "dark", "light"};
+    // Repeater delegates are only reachable through the visual item tree.
+    const auto find = [&](const QString &objectName) -> QQuickItem * {
+        QList<QQuickItem *> queue{qobject_cast<QQuickWindow *>(window.get())->contentItem()};
+        while (!queue.isEmpty()) {
+            auto *item = queue.takeFirst();
+            if (item->objectName() == objectName) return item;
+            queue += item->childItems();
+        }
+        return nullptr;
+    };
+    QHash<QString, QColor> papers;
+    for (const auto &name : names) {
+        auto *button = find("theme_" + name);
+        QVERIFY2(button, qPrintable(name));
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QCOMPARE(theme->property("name").toString(), name);
+        papers[name] = theme->property("paper").value<QColor>();
+        // Exactly the chosen button is checked.
+        for (const auto &other : names)
+            QCOMPARE(find("theme_" + other)->property("checked").toBool(), other == name);
+    }
+    QCOMPARE(papers.size(), 3);
+    QVERIFY(papers["blueprint"] != papers["dark"] && papers["dark"] != papers["light"]);
+    // Unknown names are ignored.
+    QVERIFY(QMetaObject::invokeMethod(theme, "setTheme", Q_ARG(QVariant, "sepia")));
+    QCOMPARE(theme->property("name").toString(), QString("light"));
 }
 void TestStateMachine::messagePopupIsShared()
 {

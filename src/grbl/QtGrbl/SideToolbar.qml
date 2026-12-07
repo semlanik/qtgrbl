@@ -48,15 +48,28 @@ Item {
     height: parent ? parent.height : 0
     width: collapsed ? 0 : panelWidth
 
-    Column {
+    // Content from the first row below the main toolbar down to one empty
+    // cell above the window's bottom edge; it scrolls if it is taller.
+    Flickable {
+        objectName: root.objectName + "Content"
         visible: !root.collapsed
-        // First row below the main toolbar.
         y: 3 * Theme.grid
-        x: Theme.grid
-        width: root.panelWidth - 2 * Theme.grid
-        spacing: Theme.grid
-        Repeater {
-            id: _toolList
+        width: root.panelWidth
+        height: Math.max(0, Theme.snap(root.height) - Theme.grid - y)
+        contentWidth: width
+        contentHeight: column.height
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        ScrollBar.vertical: ScrollBar {}
+        Column {
+            id: column
+            x: Theme.grid
+            width: root.panelWidth - 2 * Theme.grid
+            // Two empty cells between sections.
+            spacing: 2 * Theme.grid
+            Repeater {
+                id: _toolList
+            }
         }
     }
 

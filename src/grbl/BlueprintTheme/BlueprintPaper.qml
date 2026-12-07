@@ -34,8 +34,14 @@ Rectangle {
     color: Theme.paper
 
     Canvas {
+        id: canvas
         anchors.fill: parent
         visible: root.showGrid
+        // Painted once; repaint for a new size or a new palette.
+        Connections {
+            target: Theme
+            function onNameChanged() { canvas.requestPaint() }
+        }
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
         onPaint: {

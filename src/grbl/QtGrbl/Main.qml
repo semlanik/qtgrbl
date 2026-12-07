@@ -45,6 +45,13 @@ Window {
     height: 800
     title: qsTr("QtGrbl")
     color: Theme.paper
+    // No system frame: the window controls, the move area and the resize
+    // edges are drawn by the app (WindowControls, windowMoveArea, edge handles).
+    flags: Qt.Window | Qt.FramelessWindowHint
+    // The main toolbar is centred and the window controls sit on the right
+    // border: keep at least two empty cells between them. The toolbar is
+    // centred, so the window needs that room (controls + gap) on both sides.
+    minimumWidth: toolBar.width + 2 * (windowControls.width + 2 * Theme.grid)
     // Controls the Blueprint style does not define fall back to Basic, which
     // draws from the palette: keep them in blueprint ink as well.
     palette {
@@ -81,33 +88,43 @@ Window {
         content: ObjectModel {
             GCodeStateView {}
             GrblStatusView {}
-            Item {
+            BlueprintSection {
+                objectName: "workZeroSection"
                 width: parent ? parent.width : 0
-                height: Theme.controlHeight
-                Button {
-                    id: reset0Button
-                    anchors.left: parent.left
-                    width: Theme.snap(parent.width / 2)
-                    objectName: "reset0Button"
-                    text: "Reset to 0"
-                    StatePolicy.allowed: "idle"
-                    onClicked: {
-                        GrblEngine.resetToZero();
+                title: qsTr("Work zero")
+                Item {
+                    width: parent.width
+                    height: Theme.controlHeight
+                    Button {
+                        id: reset0Button
+                        anchors.left: parent.left
+                        width: Theme.snap(parent.width / 2)
+                        objectName: "reset0Button"
+                        text: "Reset to 0"
+                        StatePolicy.allowed: "idle"
+                        onClicked: {
+                            GrblEngine.resetToZero();
+                        }
                     }
-                }
-                Button {
-                    x: reset0Button.width
-                    width: parent.width - reset0Button.width
-                    objectName: "return0Button"
-                    text: "Return to 0"
-                    StatePolicy.allowed: "idle"
-                    onClicked: {
-                        GrblEngine.returnToZero();
+                    Button {
+                        x: reset0Button.width
+                        width: parent.width - reset0Button.width
+                        objectName: "return0Button"
+                        text: "Return to 0"
+                        StatePolicy.allowed: "idle"
+                        onClicked: {
+                            GrblEngine.returnToZero();
+                        }
                     }
                 }
             }
-            ButtonJog {
+            BlueprintSection {
+                objectName: "jogSection"
                 width: parent ? parent.width : 0
+                title: qsTr("Jog")
+                ButtonJog {
+                    width: parent.width
+                }
             }
         }
     }
@@ -118,8 +135,21 @@ Window {
         maxWidth: root.width - leftToolbar.width - toolBar.width
         position: "right"
         content: ObjectModel {
-            ConsoleOutput {
+            BlueprintSection {
+                objectName: "themeSection"
                 width: parent ? parent.width : 0
+                title: qsTr("Theme")
+                ThemeSelector {
+                    width: parent.width
+                }
+            }
+            BlueprintSection {
+                objectName: "consoleSection"
+                width: parent ? parent.width : 0
+                title: qsTr("Work log")
+                ConsoleOutput {
+                    width: parent.width
+                }
             }
         }
     }
@@ -190,7 +220,8 @@ Window {
         width: Theme.snap(parent.width / 4)
         height: Theme.controlHeight
         x: Theme.snap((parent.width - width) / 2)
-        y: Theme.snap(parent.height - height)
+        // At least one empty cell below it.
+        y: Theme.snap(parent.height - height - Theme.grid)
 
         Keys.onUpPressed: {
             consoleInput.text = GrblConsole.moveHistoryUp()
@@ -210,8 +241,72 @@ Window {
         }
     }
 
+    // The top row of the drawing is the title bar: drag it to move the window,
+    // double-click it to maximize or restore. Controls on it take their own
+    // presses first.
+    Item {
+        id: windowMoveArea
+        objectName: "windowMoveArea"
+        width: parent.width
+        height: Theme.controlHeight
+        DragHandler {
+            target: null
+            grabPermissions: PointerHandler.CanTakeOverFromAnything
+            onActiveChanged: if (active) root.startSystemMove()
+        }
+        TapHandler {
+            onDoubleTapped: windowControls.maximized ? root.showNormal() : root.showMaximized()
+        }
+    }
+
+    WindowControls {
+        id: windowControls
+        objectName: "windowControls"
+        window: root
+        // Always flush with the window's right border, on or off the grid.
+        x: parent.width - width
+        y: 0
+        z: 2
+    }
+
+    // Resize handles along the edges and corners; none while maximized.
+    Repeater {
+        model: windowControls.maximized ? [] : [
+            { edges: Qt.LeftEdge, cursor: Qt.SizeHorCursor },
+            { edges: Qt.RightEdge, cursor: Qt.SizeHorCursor },
+            { edges: Qt.TopEdge, cursor: Qt.SizeVerCursor },
+            { edges: Qt.BottomEdge, cursor: Qt.SizeVerCursor },
+            { edges: Qt.TopEdge | Qt.LeftEdge, cursor: Qt.SizeFDiagCursor },
+            { edges: Qt.BottomEdge | Qt.RightEdge, cursor: Qt.SizeFDiagCursor },
+            { edges: Qt.TopEdge | Qt.RightEdge, cursor: Qt.SizeBDiagCursor },
+            { edges: Qt.BottomEdge | Qt.LeftEdge, cursor: Qt.SizeBDiagCursor }
+        ]
+        Item {
+            id: edgeHandle
+            required property var modelData
+            readonly property int band: 6
+            readonly property bool atLeft: modelData.edges & Qt.LeftEdge
+            readonly property bool atRight: modelData.edges & Qt.RightEdge
+            readonly property bool atTop: modelData.edges & Qt.TopEdge
+            readonly property bool atBottom: modelData.edges & Qt.BottomEdge
+            readonly property bool corner: (atLeft || atRight) && (atTop || atBottom)
+            z: corner ? 11 : 10
+            x: atRight ? root.width - width : 0
+            y: atBottom ? root.height - height : 0
+            width: atLeft || atRight ? (corner ? 2 * band : band) : root.width
+            height: atTop || atBottom ? (corner ? 2 * band : band) : root.height
+            HoverHandler { cursorShape: edgeHandle.modelData.cursor }
+            DragHandler {
+                target: null
+                grabPermissions: PointerHandler.CanTakeOverFromAnything
+                onActiveChanged: if (active) root.startSystemResize(edgeHandle.modelData.edges)
+            }
+        }
+    }
+
     ToolBar {
         id: toolBar
+        objectName: "mainToolBar"
         x: Theme.snap((parent.width - width) / 2)
         y: 0
         width: Theme.snapUp(toolBarContent.width)

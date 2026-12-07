@@ -11,6 +11,7 @@ qt_add_qml_module(BlueprintTheme
     QML_FILES
         Theme.qml
         DashedRect.qml
+        BlueprintSection.qml
         BlueprintPaper.qml
         BlueprintPanel.qml
     OUTPUT_DIRECTORY
