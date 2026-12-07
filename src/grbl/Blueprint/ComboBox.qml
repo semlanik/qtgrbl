@@ -125,7 +125,7 @@ T.ComboBox {
         strokeColor: control.enabled ? Theme.ink : Theme.faintInk
         strokeWidth: control.visualFocus ? Theme.lineStrong : Theme.line
         dashed: !control.enabled
-        fillColor: control.down || control.hovered ? Theme.wash : "transparent"
+        fillColor: control.down || control.hovered ? Theme.controlHover : Theme.control
     }
 
     popup: T.Popup {

@@ -77,6 +77,6 @@ T.TextField {
         strokeColor: control.enabled ? Theme.ink : Theme.faintInk
         strokeWidth: control.activeFocus ? Theme.lineStrong : Theme.line
         dashed: !control.enabled
-        fillColor: "transparent"
+        fillColor: control.hovered && control.enabled ? Theme.controlHover : Theme.control
     }
 }

@@ -51,6 +51,7 @@ T.CheckBox {
         y: control.topPadding + (control.availableHeight - height) / 2
 
         strokeWidth: control.visualFocus ? Theme.lineStrong : Theme.line
+        fillColor: control.hovered && control.enabled ? Theme.controlHover : Theme.control
 
         ColorImage {
             x: (parent.width - width) / 2

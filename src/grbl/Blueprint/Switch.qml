@@ -75,7 +75,7 @@ T.Switch {
                 strokeStyle: control.enabled ? ShapePath.SolidLine : ShapePath.DashLine
                 dashPattern: [4, 3]
                 fillColor: control.checked ? (control.enabled ? Theme.ink : Theme.faintInk)
-                                           : control.hovered ? Theme.wash : "transparent"
+                                           : control.hovered ? Theme.controlHover : Theme.control
                 PathRectangle {
                     x: Theme.line / 2; y: Theme.line / 2
                     width: indicator.width; height: indicator.height

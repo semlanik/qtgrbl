@@ -48,24 +48,27 @@ QtObject {
     readonly property var palettes: ({
         blueprint: {
             paper: "#1d4f91", paperDark: "#163e75", panel: Qt.rgba(10 / 255, 34 / 255, 72 / 255, 0.55),
+            control: "#174380",
             ink: "#e8f1ff", dimInk: "#b9d0ee",
             redPencil: "#ffd2ad", redPencilLine: "#ffb37a",
             overlay: Qt.rgba(0.04, 0.13, 0.28, 0.6),
-            wash: 0.16, gridMajor: 0.14, gridMinor: 0.06
+            wash: 0.16, gridMajor: 0.085, gridMinor: 0.035
         },
         dark: {
             paper: "#1b1e23", paperDark: "#14161a", panel: Qt.rgba(1, 1, 1, 0.035),
+            control: "#24282e",
             ink: "#e4e7eb", dimInk: "#a7afba",
             redPencil: "#ffab8a", redPencilLine: "#ff8a5c",
             overlay: Qt.rgba(0, 0, 0, 0.6),
-            wash: 0.12, gridMajor: 0.10, gridMinor: 0.045
+            wash: 0.12, gridMajor: 0.06, gridMinor: 0.027
         },
         light: {
             paper: "#f6f4ee", paperDark: "#ebe7dd", panel: Qt.rgba(1, 1, 1, 0.65),
+            control: "#fdfcf9",
             ink: "#1d3a5f", dimInk: "#4b5f7a",
             redPencil: "#b33a12", redPencilLine: "#d4541f",
             overlay: Qt.rgba(29 / 255, 58 / 255, 95 / 255, 0.35),
-            wash: 0.08, gridMajor: 0.16, gridMinor: 0.07
+            wash: 0.08, gridMajor: 0.10, gridMinor: 0.042
         }
     })
     readonly property var current: palettes[name]
@@ -73,6 +76,9 @@ QtObject {
     readonly property color paper: current.paper
     readonly property color paperDark: current.paperDark
     readonly property color panel: current.panel
+    // Opaque fill of buttons, fields and switches: the grid stops at their edge.
+    readonly property color control: current.control
+    readonly property color controlHover: Qt.tint(control, wash)
     readonly property color ink: current.ink
     readonly property color dimInk: current.dimInk
     // Derived from ink, so every palette keeps the same hierarchy of lines.

@@ -43,7 +43,10 @@ Item {
         visible: root.outlined || root.filled || root.button.hovered
         dashed: !root.button.enabled
         strokeColor: root.button.enabled ? Theme.ink : Theme.faintInk
-        fillColor: root.filled ? Theme.ink : root.button.hovered ? Theme.wash : "transparent"
+        // Outlined buttons sit on an opaque control fill; flat ones stay clear.
+        fillColor: root.filled ? Theme.ink
+                   : root.outlined ? (root.button.hovered ? Theme.controlHover : Theme.control)
+                   : root.button.hovered ? Theme.wash : "transparent"
     }
     DashedRect {
         anchors { fill: parent; margins: -3 }
