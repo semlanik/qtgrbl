@@ -177,7 +177,7 @@ Window {
             left: leftToolbar.right
             right: rightToolbar.left
             top: toolBar.bottom
-            bottom: consoleInput.top
+            bottom: commandLine.top
         }
     }
 
@@ -207,37 +207,44 @@ Window {
         contentWidth: Theme.snap(Math.min(912, parent.width - 4 * Theme.grid))
     }
 
-    TextField {
-        id: consoleInput
-        focus: true
-        objectName: "consoleInput"
-        // Check mode ($C) is entered and left from the console.
-        StatePolicy.allowed: "idle|alarm|check"
-        onActiveFocusChanged: {
-            forceActiveFocus()
-        }
-
+    BlueprintSection {
+        id: commandLine
+        objectName: "commandLineSection"
+        title: qsTr("Command line")
         width: Theme.snap(parent.width / 4)
-        height: Theme.controlHeight
+        height: implicitHeight
         x: Theme.snap((parent.width - width) / 2)
         // At least one empty cell below it.
         y: Theme.snap(parent.height - height - Theme.grid)
+        TextField {
+            id: consoleInput
+            focus: true
+            objectName: "consoleInput"
+            // Check mode ($C) is entered and left from the console.
+            StatePolicy.allowed: "idle|alarm|check"
+            onActiveFocusChanged: {
+                forceActiveFocus()
+            }
 
-        Keys.onUpPressed: {
-            consoleInput.text = GrblConsole.moveHistoryUp()
-        }
+            width: parent.width
+            height: Theme.controlHeight
 
-        Keys.onDownPressed: {
-            consoleInput.text = GrblConsole.moveHistoryDown()
-        }
+            Keys.onUpPressed: {
+                consoleInput.text = GrblConsole.moveHistoryUp()
+            }
 
-        onTextEdited: {
-            GrblConsole.recentInput = text;
-        }
+            Keys.onDownPressed: {
+                consoleInput.text = GrblConsole.moveHistoryDown()
+            }
 
-        onAccepted: {
-            GrblConsole.sendCommand(consoleInput.text)
-            consoleInput.text = "";
+            onTextEdited: {
+                GrblConsole.recentInput = text;
+            }
+
+            onAccepted: {
+                GrblConsole.sendCommand(consoleInput.text)
+                consoleInput.text = "";
+            }
         }
     }
 
