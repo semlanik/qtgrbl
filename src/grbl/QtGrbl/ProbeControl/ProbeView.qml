@@ -28,6 +28,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick3D
 import QtGrbl
+import BlueprintTheme
 
 Rectangle {
     id: root
@@ -43,8 +44,9 @@ Rectangle {
     function heightText(value) { return Number(value).toFixed(6) }
     implicitWidth: 420
     implicitHeight: 320
-    color: "#18212d"
-    radius: 6
+    color: Theme.paperDark
+    border.color: Theme.ink
+    border.width: Theme.line
     clip: true
 
     // Range and colors come from the complete stored map, never from display scaling.
@@ -52,28 +54,14 @@ Rectangle {
         target: root.controller
         function onMapChanged() { root.resetView() }
     }
-    component ViewButton: ToolButton {
-        id: button
-        contentItem: Text {
-            text: button.text
-            font: button.font
-            color: button.enabled ? "#e2e8f0" : "#64748b"
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-        background: Rectangle {
-            radius: 4
-            color: button.down ? "#435a73" : button.hovered ? "#2c3e52" : "transparent"
-            border.color: button.visualFocus ? "#7dd3fc" : "transparent"
-        }
-    }
+    component ViewButton: ToolButton { }
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 10
         spacing: 6
         RowLayout {
             Layout.fillWidth: true
-            Label { text: qsTr("Probe surface"); color: "#f1f5f9"; font.bold: true; Layout.fillWidth: true }
+            Label { text: qsTr("Probe surface"); color: Theme.ink; font { family: Theme.handFamily; pointSize: 13 } Layout.fillWidth: true }
             ViewButton { objectName: "topButton"; text: qsTr("Top"); enabled: surface.hasData; onClicked: { root.tilt = 0; root.azimuth = 0; root.zoom = 1 } }
             ViewButton { text: qsTr("Reset"); enabled: surface.hasData; onClicked: root.resetView() }
         }
@@ -145,7 +133,7 @@ Rectangle {
                 width: parent.width - 20
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                color: "#cbd5e1"
+                color: Theme.dimInk
                 visible: !surface.hasData
                 text: root.controller && root.controller.hasMap
                       ? qsTr("This grid exceeds the display range.")
@@ -155,7 +143,7 @@ Rectangle {
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 visible: surface.hasData
-                color: "#cbd5e1"
+                color: Theme.dimInk
                 text: qsTr("X / Y in mm · Z up\nDrag to rotate · Scroll to zoom")
                 font.pixelSize: 11
             }
@@ -171,20 +159,20 @@ Rectangle {
                 contentItem: Text {
                     text: grid.text
                     font: grid.font
-                    color: grid.enabled ? "#e2e8f0" : "#64748b"
+                    color: grid.enabled ? Theme.ink : Theme.faintInk
                     leftPadding: grid.indicator.width + grid.spacing
                     verticalAlignment: Text.AlignVCenter
                 }
             }
             Item { Layout.fillWidth: true }
-            Label { text: qsTr("Z scale"); color: "#e2e8f0" }
+            Label { text: qsTr("Z scale"); color: Theme.ink }
             ComboBox { id: exaggeration; model: ["1", "2", "5", "10", "20", "50"]; enabled: surface.hasData; implicitWidth: 70 }
         }
         ColumnLayout {
             Layout.fillWidth: true
             visible: surface.hasData
             spacing: 3
-            Label { text: qsTr("Surface Z (mm) · range %1").arg(root.heightText(surface.maximumHeight - surface.minimumHeight)); color: "#e2e8f0"; font.pixelSize: 11 }
+            Label { text: qsTr("Surface Z (mm) · range %1").arg(root.heightText(surface.maximumHeight - surface.minimumHeight)); color: Theme.ink; font.pixelSize: 11 }
             Rectangle {
                 Layout.fillWidth: true
                 height: 10
@@ -198,9 +186,9 @@ Rectangle {
                 }
             }
             RowLayout {
-                Label { text: root.heightText(surface.minimumHeight); color: "#e2e8f0"; font.pixelSize: 11 }
+                Label { text: root.heightText(surface.minimumHeight); color: Theme.ink; font.pixelSize: 11 }
                 Item { Layout.fillWidth: true }
-                Label { text: root.heightText(surface.maximumHeight); color: "#e2e8f0"; font.pixelSize: 11 }
+                Label { text: root.heightText(surface.maximumHeight); color: Theme.ink; font.pixelSize: 11 }
             }
         }
     }

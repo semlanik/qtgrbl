@@ -19,22 +19,31 @@ fresh machine report.
 
 `src/grbl/QtGrbl/grblstatus.{h,cpp}` parses `<...>\r\n`, splitting state and fields
 on `|`. State suffixes such as `Hold:0` are dropped before enum lookup.
-Recognized fields are `MPos`, `WPos`, `WCO`, and `FS`; unknown fields warn but are
-accepted. Coordinates maintain `WPos = MPos - WCO` and `MPos = WPos + WCO`, using
-the last position type to recompute the other after an offset change.
-
-Coordinate updates validate exactly three finite values before mutation. `FS`
-uses the first (feed) component and validates finiteness. Integration tests cover
-malformed vectors, nonfinite input and feed extraction. Snapshot calculations for
+Recognized fields are `MPos`, `WPos`, `WCO`, `FS` and `F` (feed without variable
+spindle); the other GRBL 1.1 fields (`Bf`, `Ln`, `Pn`, `Ov`, `A`) are ignored
+quietly, and unknown fields warn. Only the state decides validity: an unknown state
+rejects the report and applies nothing, while a malformed optional field is
+skipped with a warning. Fields are read into temporaries and applied together,
+with one `posChanged` per report. Position fields use X/Y/Z and ignore extra
+axes. Coordinates maintain `WPos = MPos - WCO` and `MPos = WPos + WCO`, using
+the last position type to recompute the other. GRBL sends `WCO` only every
+10-30 reports, so the derived position is flagged unknown (`mPosKnown`/
+`wPosKnown`) until a `WCO` arrives; `clear()` (via `resetData()`) forgets the
+cached offset and positions. Integration tests cover these cases. Snapshot calculations for
 probing use explicit report-unit conversion; the UI status model displays the
 controller's report units.
 
 `grblgcodestate.{h,cpp}` parses `[GC:...]` with token-to-value and
 token-to-property maps. `F`, `S`, and `T` update feed rate, spindle speed and tool
-number directly. Unknown tokens warn; recognized but unsupported tokens have an
-empty property mapping and are skipped (including probing motion and work-offset
-selection codes). Update both maps and QML properties/notify signals together
-when extending modal-state support.
+number directly. Unknown tokens warn. A report without the closing `]` is
+rejected. GRBL omits program flow (M0/M1/M2/M30) unless one is in effect and may
+report both M7 and M8, so each report resets `programMode` to `ProgramRunning`
+and builds `coolantState` (including `CoolantMistAndFlood`) from its tokens.
+G38.2–G38.5 are motion modes; G54–G59 set `coordinateSystem`. `$G` carries no
+tool length offset, so the model has none. The `*String` properties give the
+code and a short name, or `-` while invalid, and also notify on `isValidChanged`.
+Update both maps and QML properties/notify signals together when extending
+modal-state support.
 
 ## Settings
 

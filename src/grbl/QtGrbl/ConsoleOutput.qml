@@ -24,14 +24,18 @@
  */
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.impl
 
 import QtGrbl
 
 import PolicyStateMachine
+import BlueprintTheme
 
 Column {
     id: root
+    spacing: Theme.grid
     Row {
+        spacing: Theme.grid
         Button {
             text: qsTr("Clear")
             onClicked: {
@@ -47,7 +51,6 @@ Column {
         Switch {
             id: followLog
             text: qsTr("Follow logs")
-            anchors.verticalCenter: parent.verticalCenter
             onCheckedChanged: {
                 viewport.positionViewAtEnd()
             }
@@ -56,31 +59,37 @@ Column {
     ListView {
         id: viewport
         model: GrblConsole
-        height: 500
+        height: 32 * Theme.grid
         width: parent.width
         clip: true
         ScrollBar.vertical: ScrollBar { }
         highlightMoveDuration: 100
         highlightMoveVelocity: -1
+        // One grid row per record.
         delegate: Row {
-            height: childrenRect.height
-            spacing: 5
-            Image {
+            height: Theme.grid
+            spacing: Theme.padding
+            IconImage {
+                anchors.verticalCenter: parent.verticalCenter
                 source: model.type === GrblConsoleRecord.Command ? "qrc:/qtgrbl/res/arrow-left-48.png" : "qrc:/qtgrbl/res/arrow-right-48.png"
-                width: 10
-                height: 10
+                sourceSize: Qt.size(10, 10)
+                color: model.type === GrblConsoleRecord.Command ? Theme.ink : Theme.dimInk
             }
             Text {
                 text: Qt.formatDateTime(model.timestamp,"yyyy-MM-dd hh:mm:ss.zzz")
                 font.pointSize: 8
-                width: implicitWidth
-                height: implicitHeight
+                font.family: Theme.monoFamily
+                color: Theme.faintInk
+                anchors.verticalCenter: parent.verticalCenter
             }
             TextEdit {
                 font.pointSize: 9
+                font.family: Theme.monoFamily
+                color: model.type === GrblConsoleRecord.Command ? Theme.ink : Theme.dimInk
+                selectionColor: Theme.ink
+                selectedTextColor: Theme.paper
                 text: model.log.trim()
-                width: implicitWidth
-                height: implicitHeight
+                anchors.verticalCenter: parent.verticalCenter
                 selectByMouse: true
                 readOnly: true
             }

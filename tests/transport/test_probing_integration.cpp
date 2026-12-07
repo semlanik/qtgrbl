@@ -120,11 +120,15 @@ private slots:
     void preflightRejectsBeforeMotion();
     void ownershipAndRealtime();
     void parserBoundsAndInitialValues();
+    void gcodeStateReport();
+    void statusReport();
     void jogUsesMetricUnits();
     void jogCancelIsRealtime();
     void modalStateRefreshAfterCommand();
     void modalStateRefreshAfterReset();
     void jogDoesNotRefreshModalState();
+    void errorDuringAlarmKeepsAlarm();
+    void alarmSurvivesResetBanner();
 private:
     void jogLeft();
     std::unique_ptr<SimulatedGrbl> m_fake;
@@ -207,6 +211,10 @@ void TestProbingIntegration::abortFailureAndDisconnect()
     QVERIFY(!m_engine->probe()->hasMap()); QVERIFY(!m_engine->error().isEmpty());
     const auto probes=m_fake->probes;
     QTest::qWait(30); QCOMPARE(m_fake->probes,probes);
+    // ALARM:5 and the abort's reset leave the alarm until the user dismisses it.
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(),5,1000);
+    QCOMPARE(m_serial->status(),GrblSerial::Status::Alarm);
+    m_serial->clearAlarm();
     QTRY_COMPARE_WITH_TIMEOUT(m_serial->status(),GrblSerial::Status::Idle,1000);
     m_fake->failProbe=false; m_fake->pauseProbe=true;
     m_engine->startProbing(); QTRY_COMPARE_WITH_TIMEOUT(m_fake->probes,probes+1,5000);
@@ -260,10 +268,124 @@ void TestProbingIntegration::parserBoundsAndInitialValues()
     GrblStatus status;
     status.parseRawData("<Idle|MPos:1,2,3|WCO:0,0,0|FS:123.456,1000>\r\n");
     QVERIFY(status.isValid()); QCOMPARE(status.feedSpeed(),123.456);
-    status.parseRawData("<Idle|MPos:1,2,3,4>\r\n"); QVERIFY(!status.isValid());
+    // Extra axes after Z (4-axis GRBL, grblHAL) are ignored, not fatal.
+    status.parseRawData("<Idle|MPos:4,5,6,7>\r\n"); QVERIFY(status.isValid()); QCOMPARE(status.mPos().x(),4.0);
     GrblGCodeState gcode;
     QCOMPARE(gcode.feedRate(),0.0); QCOMPARE(gcode.spindleSpeed(),0.0); QCOMPARE(gcode.toolNumber(),0);
     QCOMPARE(gcode.feedRateMode(),GrblGCodeState::PerMinute); QCOMPARE(gcode.spindleState(),GrblGCodeState::SpindleStop);
+}
+void TestProbingIntegration::statusReport()
+{
+    GrblStatus status;
+    QSignalSpy pos(&status, &GrblStatus::posChanged);
+    QSignalSpy stateText(&status, &GrblStatus::grblStateChanged);
+
+    // Before a WCO arrives, only the reported position is known.
+    status.parseRawData("<Idle|MPos:150.000,0.000,0.000|FS:0,0>\r\n");
+    QVERIFY(status.isValid());
+    QVERIFY(status.mPosKnown());
+    QVERIFY(!status.wPosKnown());
+    QVERIFY(stateText.count() > 0);
+
+    // One report with MPos and WCO announces the position once, already offset.
+    pos.clear();
+    QList<qreal> seenWPos;
+    auto watch = connect(&status, &GrblStatus::posChanged, [&] { seenWPos << status.wPos().x(); });
+    status.parseRawData("<Idle|MPos:150.000,0.000,0.000|FS:0,0|WCO:100.000,0.000,0.000>\r\n");
+    disconnect(watch);
+    QCOMPARE(pos.count(), 1);
+    QCOMPARE(seenWPos, QList<qreal>{50.0});
+    QVERIFY(status.wPosKnown());
+
+    // Clearing forgets the offset: a reconnect does not reuse it.
+    status.clear();
+    QVERIFY(!status.isValid());
+    QCOMPARE(status.grblStateString(), QString("-"));
+    status.parseRawData("<Idle|MPos:150.000,0.000,0.000|FS:0,0>\r\n");
+    QVERIFY(!status.wPosKnown());
+    QCOMPARE(status.wPos().x(), 150.0); // not shown: wPosKnown is false
+
+    // A bad optional field is skipped; the state and other fields still apply.
+    status.parseRawData("<Run|MPos:1,2|FS:300,0>\r\n");
+    QVERIFY(status.isValid());
+    QCOMPARE(status.grblState(), GrblStatus::GrblState::Run);
+    QCOMPARE(status.mPos().x(), 150.0);
+    QCOMPARE(status.feedSpeed(), 300.0);
+
+    // An unknown state rejects the report and applies none of its fields.
+    status.parseRawData("<Bogus|MPos:9,9,9|FS:999,0>\r\n");
+    QVERIFY(!status.isValid());
+    QCOMPARE(status.mPos().x(), 150.0);
+    QCOMPARE(status.feedSpeed(), 300.0);
+
+    // Standard fields the app does not use are accepted without warnings.
+    QTest::failOnWarning(QRegularExpression("Unhandled status field"));
+    status.parseRawData("<Run|MPos:1,0,0|Bf:15,128|Ln:20|FS:300,0|Pn:XP|WCO:0,0,0|Ov:100,100,100|A:SF>\r\n");
+    QVERIFY(status.isValid());
+    QCOMPARE(status.mPos().x(), 1.0);
+    // Builds without variable spindle send "F:feed".
+    status.parseRawData("<Run|MPos:0,0,0|F:500>\r\n");
+    QCOMPARE(status.feedSpeed(), 500.0);
+
+    // WPos reports ($10=0): machine position known once the WCO arrives.
+    status.clear();
+    status.parseRawData("<Idle|WPos:5,0,0|FS:0,0>\r\n");
+    QVERIFY(status.wPosKnown());
+    QVERIFY(!status.mPosKnown());
+    status.parseRawData("<Idle|WPos:5,0,0|FS:0,0|WCO:10,0,0>\r\n");
+    QVERIFY(status.mPosKnown());
+    QCOMPARE(status.mPos().x(), 15.0);
+}
+void TestProbingIntegration::gcodeStateReport()
+{
+    GrblGCodeState gcode;
+    QSignalSpy planeText(&gcode, &GrblGCodeState::planeSelectChanged);
+    QSignalSpy coolantText(&gcode, &GrblGCodeState::coolantStateChanged);
+    QCOMPARE(gcode.planeSelectString(), QString("-"));
+
+    // A first report equal to the defaults still refreshes every display string.
+    gcode.parseRawData("[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F0 S0]\r\n");
+    QVERIFY(gcode.isValid());
+    QVERIFY(planeText.count() > 0);
+    QVERIFY(coolantText.count() > 0);
+    QCOMPARE(gcode.planeSelectString(), QString("G17 XY"));
+    QCOMPARE(gcode.unitsModeString(), QString("G21 mm"));
+    QCOMPARE(gcode.programMode(), GrblGCodeState::ProgramRunning);
+    QCOMPARE(gcode.coordinateSystem(), 54);
+
+    // G93 sets the feed mode and leaves the feed rate to F.
+    gcode.parseRawData("[GC:G1 G55 G17 G21 G90 G93 M3 M8 T2 F250 S1200]\r\n");
+    QCOMPARE(gcode.feedRateMode(), GrblGCodeState::InverseTime);
+    QCOMPARE(gcode.feedRate(), 250.0);
+    QCOMPARE(gcode.spindleSpeed(), 1200.0);
+    QCOMPARE(gcode.coordinateSystem(), 55);
+    QCOMPARE(gcode.coolantState(), GrblGCodeState::CoolantFlood);
+
+    // Mist and flood together; program flow only while reported.
+    gcode.parseRawData("[GC:G1 G54 G17 G21 G90 G94 M2 M3 M7 M8 T2 F250 S1200]\r\n");
+    QCOMPARE(gcode.coolantState(), GrblGCodeState::CoolantMistAndFlood);
+    QCOMPARE(gcode.programMode(), GrblGCodeState::EndOfProgram);
+    gcode.parseRawData("[GC:G1 G54 G17 G21 G90 G94 M3 M9 T2 F250 S1200]\r\n");
+    QCOMPARE(gcode.programMode(), GrblGCodeState::ProgramRunning);
+    QCOMPARE(gcode.coolantState(), GrblGCodeState::CoolantOff);
+
+    // Probing is a motion mode.
+    gcode.parseRawData("[GC:G38.2 G54 G17 G21 G91 G94 M5 M9 T0 F50 S0]\r\n");
+    QCOMPARE(gcode.motionMode(), GrblGCodeState::ProbeToward);
+    QCOMPARE(gcode.motionModeString(), QString("G38.2 probe"));
+
+    // A report cut short is rejected rather than read with a damaged last value.
+    gcode.parseRawData("[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F0 S1200\r\n");
+    QVERIFY(!gcode.isValid());
+    QCOMPARE(gcode.spindleSpeed(), 0.0);
+    QCOMPARE(gcode.planeSelectString(), QString("-"));
+
+    // Clearing also turns the display strings back to "-".
+    gcode.parseRawData("[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F0 S0]\r\n");
+    planeText.clear();
+    gcode.clear();
+    QVERIFY(planeText.count() > 0);
+    QCOMPARE(gcode.planeSelectString(), QString("-"));
 }
 void TestProbingIntegration::jogLeft()
 {
@@ -291,6 +413,43 @@ void TestProbingIntegration::jogCancelIsRealtime()
     QTest::qWait(50);
     // A queued cancel would append an empty line after 0x85.
     QVERIFY(!m_fake->commands.contains(QByteArray()));
+}
+void TestProbingIntegration::errorDuringAlarmKeepsAlarm()
+{
+    // GRBL answers commands with error:9 while an alarm locks it out.
+    m_fake->reply("ALARM:1\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(),1,2000);
+    m_fake->reply("error:9\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->errorCode(),9,2000);
+    QCOMPARE(m_serial->status(),GrblSerial::Status::Alarm);
+    // Dismissing the error must not unlock the alarm.
+    m_serial->clearError();
+    QCOMPARE(m_serial->errorCode(),0);
+    QCOMPARE(m_serial->status(),GrblSerial::Status::Alarm);
+    QCOMPARE(m_serial->alarmCode(),1);
+    // The alarm's reset still works afterwards and clears both.
+    m_fake->reply("error:9\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->errorCode(),9,2000);
+    m_serial->clearAlarm();
+    QCOMPARE(m_serial->alarmCode(),0); QCOMPARE(m_serial->errorCode(),0);
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount,1,2000);
+}
+void TestProbingIntegration::alarmSurvivesResetBanner()
+{
+    // Seen on hardware: an abort during a probe move sends "!" and a soft
+    // reset; GRBL answers ALARM:3 and then reboots with its banner.
+    m_fake->reply("ALARM:3\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(),3,2000);
+    m_fake->reply("Grbl 1.1h ['$' for help]\r\n[MSG:'$H'|'$X' to unlock]\r\n");
+    QTest::qWait(50);
+    // The alarm stays, and dismissing it works.
+    QCOMPARE(m_serial->status(),GrblSerial::Status::Alarm);
+    QCOMPARE(m_serial->alarmCode(),3);
+    const int resets=m_fake->resetCount;
+    m_serial->clearAlarm();
+    QCOMPARE(m_serial->alarmCode(),0);
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount,resets+1,2000);
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->status(),GrblSerial::Status::Idle,2000);
 }
 void TestProbingIntegration::modalStateRefreshAfterCommand()
 {

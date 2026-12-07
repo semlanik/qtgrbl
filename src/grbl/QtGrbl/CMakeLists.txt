@@ -12,12 +12,14 @@ qt_add_qml_module(QtGrbl
         Main.qml
         GrblStatusView.qml
         SideToolbar.qml
+        BookmarkTab.qml
+        ThemeSelector.qml
+        WindowControls.qml
         DigitalNumberDisplay.qml
         GCodeStateItem.qml
         GrblStatusIndicator.qml
         GrblPopup.qml
-        GrblAlarmPopup.qml
-        GrblErrorPopup.qml
+        GrblMessagePopup.qml
         Settings/GrblSettingsView.qml
         Settings/SettingIntView.qml
         Settings/SettingUnitView.qml
@@ -26,6 +28,7 @@ qt_add_qml_module(QtGrbl
         Settings/SettingMaskView.qml
         ProbeControl/ProbeView.qml
         ProbeControl/ProbeDialog.qml
+        WorkEnvelopeView.qml
     SOURCES
         JogControl/grbljogcontroller.cpp JogControl/grbljogcontroller.h
         grblserial.cpp grblserial.h
@@ -52,7 +55,7 @@ qt_add_resources(QtGrbl probe_heatmap_shaders
     FILES ProbeControl/probeheatmap.vert ProbeControl/probeheatmap.frag
 )
 
-target_link_libraries(QtGrbl PRIVATE QtGrblCommon Qt::SerialPort Qt::Quick3D)
+target_link_libraries(QtGrbl PRIVATE QtGrblCommon Qt::SerialPort Qt::Quick3D BlueprintTheme)
 target_include_directories(QtGrbl
     INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     PUBLIC

@@ -37,86 +37,139 @@ import "Settings"
 import "ProbeControl"
 
 import PolicyStateMachine
+import BlueprintTheme
 
 Window {
     id: root
-    width: 640
-    height: 480
+    width: 1280
+    height: 800
     title: qsTr("QtGrbl")
+    color: Theme.paper
+    // No system frame: the window controls, the move area and the resize
+    // edges are drawn by the app (WindowControls, windowMoveArea, edge handles).
+    flags: Qt.Window | Qt.FramelessWindowHint
+    // The main toolbar is centred and the window controls sit on the right
+    // border: keep at least two empty cells between them. The toolbar is
+    // centred, so the window needs that room (controls + gap) on both sides.
+    minimumWidth: toolBar.width + 2 * (windowControls.width + 2 * Theme.grid)
+    // Controls the Blueprint style does not define fall back to Basic, which
+    // draws from the palette: keep them in blueprint ink as well.
+    palette {
+        window: Theme.paperDark
+        windowText: Theme.ink
+        base: Theme.paperDark
+        alternateBase: Theme.paper
+        text: Theme.ink
+        button: Theme.paper
+        buttonText: Theme.ink
+        brightText: Theme.paper
+        highlight: Theme.ink
+        highlightedText: Theme.paper
+        placeholderText: Theme.dimInk
+        light: Theme.wash
+        midlight: Theme.faintInk
+        mid: Theme.faintInk
+        dark: Theme.ink
+        shadow: Theme.paperDark
+        toolTipBase: Theme.paperDark
+        toolTipText: Theme.ink
+        link: Theme.ink
+    }
+
+    BlueprintPaper {
+        anchors.fill: parent
+    }
 
     SideToolbar {
         id: leftToolbar
+        objectName: "leftPanel"
         maxWidth: root.width - rightToolbar.width - toolBar.minWidth
         position: "left"
         content: ObjectModel {
             GCodeStateView {}
             GrblStatusView {}
-            Item {
+            BlueprintSection {
+                objectName: "workZeroSection"
                 width: parent ? parent.width : 0
-                height: reset0Button.height
-                Button {
-                    id: reset0Button
-                    anchors.left: parent.left
-                    width: parent.width / 2
-                    objectName: "reset0Button"
-                    text: "Reset to 0"
-                    StatePolicy.allowed: "idle"
-                    onClicked: {
-                        GrblEngine.resetToZero();
+                title: qsTr("Work zero")
+                Item {
+                    width: parent.width
+                    height: Theme.controlHeight
+                    Button {
+                        id: reset0Button
+                        anchors.left: parent.left
+                        width: Theme.snap(parent.width / 2)
+                        objectName: "reset0Button"
+                        text: "Reset to 0"
+                        StatePolicy.allowed: "idle"
+                        onClicked: {
+                            GrblEngine.resetToZero();
+                        }
                     }
-                }
-                Button {
-                    width: parent.width / 2
-                    anchors.right: parent.right
-                    objectName: "return0Button"
-                    text: "Return to 0"
-                    StatePolicy.allowed: "idle"
-                    onClicked: {
-                        GrblEngine.returnToZero();
+                    Button {
+                        x: reset0Button.width
+                        width: parent.width - reset0Button.width
+                        objectName: "return0Button"
+                        text: "Return to 0"
+                        StatePolicy.allowed: "idle"
+                        onClicked: {
+                            GrblEngine.returnToZero();
+                        }
                     }
                 }
             }
-            ButtonJog {
+            BlueprintSection {
+                objectName: "jogSection"
                 width: parent ? parent.width : 0
+                title: qsTr("Jog")
+                ButtonJog {
+                    width: parent.width
+                }
             }
         }
     }
 
     SideToolbar {
         id: rightToolbar
+        objectName: "rightPanel"
         maxWidth: root.width - leftToolbar.width - toolBar.width
         position: "right"
         content: ObjectModel {
-            ConsoleOutput {
+            BlueprintSection {
+                objectName: "themeSection"
                 width: parent ? parent.width : 0
-            }
-            Item {
-                height: 500
-                width: parent ? parent.width : 0
-                Switch { //TODO: replace with multistate button(like radio button)
-                    id: controlType
-                    text: "Control type"
-                    checked: true
+                title: qsTr("Theme")
+                ThemeSelector {
+                    width: parent.width
                 }
-//                Jog3dControl {
-//                    id: jog
-//                    type: controlType.checked
-//                    anchors.top: controlType.top
-//                    anchors.bottom: parent.bottom
-//                    anchors.left: parent.left
-//                    anchors.right: parent.right
-//                }
+            }
+            BlueprintSection {
+                objectName: "consoleSection"
+                width: parent ? parent.width : 0
+                title: qsTr("Work log")
+                ConsoleOutput {
+                    width: parent.width
+                }
             }
         }
     }
 
     Item {
         id: preview
+        objectName: "preview"
         property int minWidth: 200
+        WorkEnvelopeView {
+            anchors { fill: parent; margins: Theme.grid }
+        }
         Column {
-            anchors.top: parent.top
-            width: parent.width
-            Label { width: parent.width; wrapMode: Text.WordWrap; color: "#c0392b"; text: stateMachine.connectionError.length ? stateMachine.connectionError : GrblEngine.error }
+            anchors { top: parent.top; left: parent.left; right: parent.right; margins: 2 * Theme.grid }
+            Label {
+                width: parent.width
+                height: text.length ? Theme.snapUp(implicitHeight) : 0
+                wrapMode: Text.WordWrap
+                color: Theme.redPencil
+                text: stateMachine.connectionError.length ? stateMachine.connectionError : GrblEngine.error
+            }
             ProgressBar { width: parent.width; visible: GrblEngine.busy; value: GrblEngine.jobProgress }
             Button { text: qsTr("Cancel operation"); visible: GrblEngine.busy; onClicked: GrblEngine.cancelOperation() }
         }
@@ -124,7 +177,7 @@ Window {
             left: leftToolbar.right
             right: rightToolbar.left
             top: toolBar.bottom
-            bottom: consoleInput.top
+            bottom: commandLine.top
         }
     }
 
@@ -138,61 +191,136 @@ Window {
 
     GrblSettingsView {
         id: settings
-        anchors.centerIn: parent
-        contentHeight: parent.height/2
-        contentWidth: 600
+        objectName: "settingsDialog"
+        x: Theme.snap((parent.width - width) / 2)
+        y: Theme.snap((parent.height - height) / 2)
+        // Same height rule as the probe dialog.
+        contentHeight: Theme.snap(Math.min(560, parent.height - 4 * Theme.grid))
+        contentWidth: 37 * Theme.grid
     }
 
     ProbeDialog {
         id: probeControl
-        anchors.centerIn: parent
-        contentHeight: Math.min(560, parent.height - 60)
-        contentWidth: Math.min(920, parent.width - 30)
+        x: Theme.snap((parent.width - width) / 2)
+        y: Theme.snap((parent.height - height) / 2)
+        contentHeight: Theme.snap(Math.min(560, parent.height - 4 * Theme.grid))
+        contentWidth: Theme.snap(Math.min(912, parent.width - 4 * Theme.grid))
     }
 
-    TextField {
-        id: consoleInput
-        focus: true
-        objectName: "consoleInput"
-        // Check mode ($C) is entered and left from the console.
-        StatePolicy.allowed: "idle|alarm|check"
-        onActiveFocusChanged: {
-            forceActiveFocus()
-        }
+    BlueprintSection {
+        id: commandLine
+        objectName: "commandLineSection"
+        title: qsTr("Command line")
+        width: Theme.snap(parent.width / 4)
+        height: implicitHeight
+        x: Theme.snap((parent.width - width) / 2)
+        // At least one empty cell below it.
+        y: Theme.snap(parent.height - height - Theme.grid)
+        TextField {
+            id: consoleInput
+            focus: true
+            objectName: "consoleInput"
+            // Check mode ($C) is entered and left from the console.
+            StatePolicy.allowed: "idle|alarm|check"
+            onActiveFocusChanged: {
+                forceActiveFocus()
+            }
 
-        width: parent.width/4
-        anchors {
-            horizontalCenter: parent.horizontalCenter
-            bottom: parent.bottom
-        }
+            width: parent.width
+            height: Theme.controlHeight
 
-        Keys.onUpPressed: {
-            consoleInput.text = GrblConsole.moveHistoryUp()
-        }
+            Keys.onUpPressed: {
+                consoleInput.text = GrblConsole.moveHistoryUp()
+            }
 
-        Keys.onDownPressed: {
-            consoleInput.text = GrblConsole.moveHistoryDown()
-        }
+            Keys.onDownPressed: {
+                consoleInput.text = GrblConsole.moveHistoryDown()
+            }
 
-        onTextEdited: {
-            GrblConsole.recentInput = text;
-        }
+            onTextEdited: {
+                GrblConsole.recentInput = text;
+            }
 
-        onAccepted: {
-            GrblConsole.sendCommand(consoleInput.text)
-            consoleInput.text = "";
+            onAccepted: {
+                GrblConsole.sendCommand(consoleInput.text)
+                consoleInput.text = "";
+            }
+        }
+    }
+
+    // The top row of the drawing is the title bar: drag it to move the window,
+    // double-click it to maximize or restore. Controls on it take their own
+    // presses first.
+    Item {
+        id: windowMoveArea
+        objectName: "windowMoveArea"
+        width: parent.width
+        height: Theme.controlHeight
+        DragHandler {
+            target: null
+            grabPermissions: PointerHandler.CanTakeOverFromAnything
+            onActiveChanged: if (active) root.startSystemMove()
+        }
+        TapHandler {
+            onDoubleTapped: windowControls.maximized ? root.showNormal() : root.showMaximized()
+        }
+    }
+
+    WindowControls {
+        id: windowControls
+        objectName: "windowControls"
+        window: root
+        // Always flush with the window's right border, on or off the grid.
+        x: parent.width - width
+        y: 0
+        z: 2
+    }
+
+    // Resize handles along the edges and corners; none while maximized.
+    Repeater {
+        model: windowControls.maximized ? [] : [
+            { edges: Qt.LeftEdge, cursor: Qt.SizeHorCursor },
+            { edges: Qt.RightEdge, cursor: Qt.SizeHorCursor },
+            { edges: Qt.TopEdge, cursor: Qt.SizeVerCursor },
+            { edges: Qt.BottomEdge, cursor: Qt.SizeVerCursor },
+            { edges: Qt.TopEdge | Qt.LeftEdge, cursor: Qt.SizeFDiagCursor },
+            { edges: Qt.BottomEdge | Qt.RightEdge, cursor: Qt.SizeFDiagCursor },
+            { edges: Qt.TopEdge | Qt.RightEdge, cursor: Qt.SizeBDiagCursor },
+            { edges: Qt.BottomEdge | Qt.LeftEdge, cursor: Qt.SizeBDiagCursor }
+        ]
+        Item {
+            id: edgeHandle
+            required property var modelData
+            readonly property int band: 6
+            readonly property bool atLeft: modelData.edges & Qt.LeftEdge
+            readonly property bool atRight: modelData.edges & Qt.RightEdge
+            readonly property bool atTop: modelData.edges & Qt.TopEdge
+            readonly property bool atBottom: modelData.edges & Qt.BottomEdge
+            readonly property bool corner: (atLeft || atRight) && (atTop || atBottom)
+            z: corner ? 11 : 10
+            x: atRight ? root.width - width : 0
+            y: atBottom ? root.height - height : 0
+            width: atLeft || atRight ? (corner ? 2 * band : band) : root.width
+            height: atTop || atBottom ? (corner ? 2 * band : band) : root.height
+            HoverHandler { cursorShape: edgeHandle.modelData.cursor }
+            DragHandler {
+                target: null
+                grabPermissions: PointerHandler.CanTakeOverFromAnything
+                onActiveChanged: if (active) root.startSystemResize(edgeHandle.modelData.edges)
+            }
         }
     }
 
     ToolBar {
         id: toolBar
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: parent.top
-        width: toolBarContent.width + 10
+        objectName: "mainToolBar"
+        x: Theme.snap((parent.width - width) / 2)
+        y: 0
+        width: Theme.snapUp(toolBarContent.width)
+        height: Theme.controlHeight
         Row {
             id: toolBarContent
             GrblStatusIndicator {
-                anchors.verticalCenter: parent.verticalCenter
                 id: grblTransferStatus
             }
             ComboBox {
@@ -309,12 +437,8 @@ Window {
         }
     }
 
-    GrblErrorPopup {
-        id: errorPopup
-    }
-
-    GrblAlarmPopup {
-        id: alarmPopup
+    GrblMessagePopup {
+        id: messagePopup
     }
 
     GrblStateMachine {

@@ -23,11 +23,32 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
-import QtQuick 2.0
+import QtQuick
 
-Text {
-    id: infoItem
-    anchors.left: parent.left
-    anchors.right: parent.right
-    height: infoItem.implicitHeight
+import BlueprintTheme
+
+// One label/value row of the G-code state panel: one grid row high, label
+// dim, value in ink.
+Item {
+    id: root
+    property string label
+    property string value
+    width: parent ? parent.width : 0
+    height: Theme.grid
+    Text {
+        anchors.verticalCenter: parent.verticalCenter
+        width: 7 * Theme.grid
+        text: root.label
+        color: Theme.dimInk
+        font { family: Theme.monoFamily; pointSize: Theme.smallFontSize + 1 }
+    }
+    Text {
+        anchors.verticalCenter: parent.verticalCenter
+        x: 7 * Theme.grid
+        width: root.width - x
+        elide: Text.ElideRight
+        text: root.value
+        color: Theme.ink
+        font { family: Theme.monoFamily; pointSize: Theme.fontSize - 1 }
+    }
 }

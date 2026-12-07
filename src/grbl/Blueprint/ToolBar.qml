@@ -1,7 +1,7 @@
 /*
  * MIT License
  *
- * Copyright (c) 2025 Alexey Edelev <semlanik@gmail.com>
+ * Copyright (c) 2026 Alexey Edelev <semlanik@gmail.com>
  *
  * This file is part of QtGrbl project https://github.com/semlanik/qtgrbl
  *
@@ -23,24 +23,26 @@
  * DEALINGS IN THE SOFTWARE.
  */
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Templates as T
+import BlueprintTheme
 
-import QtGrbl
+T.ToolBar {
+    id: control
 
-GrblPopup {
-    id: root
-    buttonText: qsTr("Clear alarm and reset")
-    onClicked: GrblSerial.clearAlarm()
-    Connections {
-        target: GrblSerial
-        function onAlarmCodeChanged() {
-            if (GrblSerial.alarmCode !== 0) {
-                root.headerText = "Alarm(" + GrblSerial.alarmCode + "): " + GrblAlarmCodeMapper.getString(GrblSerial.alarmCode)
-                root.detailsText = GrblAlarmCodeMapper.getDetails(GrblSerial.alarmCode)
-                root.open()
-            } else {
-                root.close()
-            }
-        }
+    implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
+                            implicitContentWidth + leftPadding + rightPadding)
+    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
+                             implicitContentHeight + topPadding + bottomPadding)
+
+    topPadding: SafeArea.margins.top
+    leftPadding: SafeArea.margins.left
+    rightPadding: SafeArea.margins.right
+    bottomPadding: SafeArea.margins.bottom
+    font.family: Theme.monoFamily
+    font.pointSize: Theme.fontSize
+
+    background: DashedRect {
+        implicitHeight: Theme.controlHeight
+        fillColor: Theme.panel
     }
 }

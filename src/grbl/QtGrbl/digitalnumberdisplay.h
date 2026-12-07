@@ -45,6 +45,8 @@ class DigitalNumberDisplayImpl : public QObject
     Q_PROPERTY(int calculatedAfter READ calculatedAfter NOTIFY calculatedAfterChanged FINAL)
 
     Q_PROPERTY(bool fits READ fits NOTIFY fitsChanged FINAL)
+    // Below zero once rounded: a value that rounds to 0 shows no minus sign.
+    Q_PROPERTY(bool negative READ negative NOTIFY negativeChanged FINAL)
 public:
     DigitalNumberDisplayImpl();
     qreal value() const { return m_value.value_or(0); }
@@ -55,6 +57,7 @@ public:
     int calculatedBefore() const { return m_calculatedBefore; }
     int calculatedAfter() const { return m_calculatedAfter; }
     bool fits() const { return m_fits; }
+    bool negative() const { return m_negative; }
 
     void setValue(qreal newValue);
     void setBefore(int newBefore);
@@ -64,6 +67,7 @@ public:
     void setCalculatedBefore(int newCalculatedBefore);
     void setCalculatedAfter(int newCalculatedAfter);
     void setFits(bool newFits);
+    void setNegative(bool newNegative);
 
     void recalculate();
 
@@ -77,6 +81,7 @@ signals:
     void calculatedBeforeChanged();
     void calculatedAfterChanged();
     void fitsChanged();
+    void negativeChanged();
 
 private:
     std::optional<qreal> m_value;
@@ -87,4 +92,5 @@ private:
     int m_calculatedBefore = -1;
     int m_calculatedAfter = -1;
     bool m_fits = false;
+    bool m_negative = false;
 };

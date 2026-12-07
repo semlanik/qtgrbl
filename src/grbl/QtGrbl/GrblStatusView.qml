@@ -23,82 +23,99 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
-import QtQuick 2.0
+import QtQuick
 
-//ToDo: SidebarItem should be here
-Rectangle {
+import BlueprintTheme
+
+// Work position (large) over machine position (small) per axis. Rows are whole
+// grid cells: a caption row, then three cells for WPos and one for MPos.
+BlueprintPanel {
     id: root
-    color: "#dddddd"
-    border.width: 1
+    title: qsTr("Position")
+    note: qsTr("STATUS: ") + (GrblEngine.grblStatus.isValid ? GrblEngine.grblStatus.grblStateString.toUpperCase() : "—")
     width: parent ? parent.width : 0
-    height: childrenRect.height
 
     Column {
-        anchors.left: parent.left
-        anchors.leftMargin: 5
-        anchors.right: parent.right
-        anchors.rightMargin: 5
-        Text {
-            width: root.width
-            height: implicitHeight
-            font.pointSize: 13
-            text: "Status: " + GrblEngine.grblStatus.grblStateString
+        width: parent.width
+        Row {
+            anchors.right: parent.right
+            height: Theme.grid
+            spacing: Theme.padding
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("WPOS")
+                color: Theme.ink
+                font { family: Theme.monoFamily; pointSize: Theme.smallFontSize; letterSpacing: 1.5 }
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("/ MPOS")
+                color: Theme.dimInk
+                font { family: Theme.monoFamily; pointSize: Theme.captionFontSize; letterSpacing: 1.5 }
+            }
         }
-        Column {
+        DigitalNumberDisplay {
+            // Up to ±9999.999: positions past 999 mm are values, not "no data".
+            digitsBefore: 4
+            height: 3 * Theme.grid
+            pointSize: 24
+            color: Theme.ink
+            value: GrblEngine.grblStatus.wPos.x
+            labelText: "X"
+            displayLabel: true
+            isValid: GrblEngine.grblStatus.wPosKnown
+        }
+        DigitalNumberDisplay {
+            // Up to ±9999.999: positions past 999 mm are values, not "no data".
+            digitsBefore: 4
             width: parent.width
-            Text {
-                width: implicitWidth
-                anchors.right: parent.right
-                font.pointSize: 13
-                height: implicitHeight
-                text: "WPos"
-            }
-            Text {
-                width: implicitWidth
-                anchors.right: parent.right
-                font.pointSize: 8
-                height: implicitHeight
-                text: "MPos"
-            }
-            DigitalNumberDisplay {
-                pointSize: 14
-                value: GrblEngine.grblStatus.wPos.x
-                labelText: "X"
-                displayLabel: true
-                isValid: GrblEngine.grblStatus.isValid
-            }
-            DigitalNumberDisplay {
-                width: parent.width
-                pointSize: 8
-                value: GrblEngine.grblStatus.mPos.x
-                isValid: GrblEngine.grblStatus.isValid
-            }
-            DigitalNumberDisplay {
-                pointSize: 14
-                value: GrblEngine.grblStatus.wPos.y
-                labelText: "Y"
-                displayLabel: true
-                isValid: GrblEngine.grblStatus.isValid
-            }
-            DigitalNumberDisplay {
-                width: parent.width
-                pointSize: 8
-                value: GrblEngine.grblStatus.mPos.y
-                isValid: GrblEngine.grblStatus.isValid
-            }
-            DigitalNumberDisplay {
-                pointSize: 14
-                value: GrblEngine.grblStatus.wPos.z
-                labelText: "Z"
-                displayLabel: true
-                isValid: GrblEngine.grblStatus.isValid
-            }
-            DigitalNumberDisplay {
-                width: parent.width
-                pointSize: 8
-                value: GrblEngine.grblStatus.mPos.z
-                isValid: GrblEngine.grblStatus.isValid
-            }
+            height: Theme.grid
+            pointSize: 12
+            color: Theme.dimInk
+            value: GrblEngine.grblStatus.mPos.x
+            isValid: GrblEngine.grblStatus.mPosKnown
+        }
+        DigitalNumberDisplay {
+            // Up to ±9999.999: positions past 999 mm are values, not "no data".
+            digitsBefore: 4
+            height: 3 * Theme.grid
+            pointSize: 24
+            color: Theme.ink
+            value: GrblEngine.grblStatus.wPos.y
+            labelText: "Y"
+            displayLabel: true
+            isValid: GrblEngine.grblStatus.wPosKnown
+        }
+        DigitalNumberDisplay {
+            // Up to ±9999.999: positions past 999 mm are values, not "no data".
+            digitsBefore: 4
+            width: parent.width
+            height: Theme.grid
+            pointSize: 12
+            color: Theme.dimInk
+            value: GrblEngine.grblStatus.mPos.y
+            isValid: GrblEngine.grblStatus.mPosKnown
+        }
+        DigitalNumberDisplay {
+            // Up to ±9999.999: positions past 999 mm are values, not "no data".
+            digitsBefore: 4
+            height: 3 * Theme.grid
+            pointSize: 24
+            color: Theme.ink
+            value: GrblEngine.grblStatus.wPos.z
+            labelText: "Z"
+            displayLabel: true
+            isValid: GrblEngine.grblStatus.wPosKnown
+        }
+        DigitalNumberDisplay {
+            // Up to ±9999.999: positions past 999 mm are values, not "no data".
+            digitsBefore: 4
+            width: parent.width
+            height: Theme.grid
+            pointSize: 12
+            color: Theme.dimInk
+            value: GrblEngine.grblStatus.mPos.z
+            isValid: GrblEngine.grblStatus.mPosKnown
         }
     }
 }

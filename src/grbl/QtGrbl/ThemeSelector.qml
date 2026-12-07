@@ -22,39 +22,31 @@
  * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
  * DEALINGS IN THE SOFTWARE.
  */
+import QtQuick
+import QtQuick.Controls
 
-import QtQuick 2.0
-import QtQuick3D 1.15
+import BlueprintTheme
 
-Node {
-    property alias color: rect.color
-    pivot: Qt.vector3d(-350, -350, -24)
-    Item {
-        width: childrenRect.width
-        height: childrenRect.height
-        Row {
-            spacing: 30
-            height: 100
-            Text {
-                text: "<"
-                font.pixelSize: 100
-                color: "black"
-                anchors.verticalCenter: parent.verticalCenter
-            }
-
-            Rectangle {
-                id: rect
-                width: 100
-                height: 100
-                color: "grey"
-            }
-
-            Text {
-                text: ">"
-                font.pixelSize: 100
-                color: "black"
-                anchors.verticalCenter: parent.verticalCenter
-            }
+// Theme choice at the top of the right panel: one checkable button per
+// palette, side by side across the panel; the current one is filled.
+Row {
+    id: root
+    height: Theme.controlHeight
+    Repeater {
+        model: Theme.names
+        Button {
+            required property string modelData
+            required property int index
+            objectName: "theme_" + modelData
+            // Whole cells; the last button takes what is left.
+            width: index < Theme.names.length - 1 ? Theme.snap(root.width / Theme.names.length)
+                                                  : root.width - (Theme.names.length - 1) * Theme.snap(root.width / Theme.names.length)
+            text: Theme.titles[modelData]
+            checkable: true
+            checked: Theme.name === modelData
+            // Keep the binding: the theme, not the click, decides what is checked.
+            onClicked: { Theme.setTheme(modelData); checked = Qt.binding(() => Theme.name === modelData) }
+            Accessible.name: qsTr("%1 theme").arg(text)
         }
     }
 }

@@ -25,43 +25,40 @@
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import QtQuick.Dialogs
 
 import QtGrbl
+import BlueprintTheme
 
+// Same layout as the probe dialog: hand-lettered title, a short explanation,
+// the content, then a row with the actions on the left and Cancel on the right.
 Popup {
     id: root
-    property int defaultMargins: 5 // TODO: move to the generic place
-    contentItem: Item {
-        Row {
-            id: toolbar
-            height: childrenRect.height + root.defaultMargins * 2
-            Button {
-                anchors.margins: root.defaultMargins
-                text: "Save as..."
-                onClicked: saveAsDialog.open()
-
-                FileDialog {
-                    id: saveAsDialog
-                    acceptLabel: qsTr("Save")
-                    defaultSuffix: ".sgrbl"
-                    fileMode: FileDialog.SaveFile
-                    nameFilters: [ "GRBL setting files (*.sgrbl)" ]
-                    onAccepted: function() {
-                        GrblEngine.saveSettings(saveAsDialog.selectedFile)
-                        saveAsDialog.selectedFile = "";
-                    }
-                }
-            }
+    FileDialog {
+        id: saveAsDialog
+        title: qsTr("Save GRBL settings")
+        acceptLabel: qsTr("Save")
+        defaultSuffix: ".sgrbl"
+        fileMode: FileDialog.SaveFile
+        nameFilters: [ "GRBL setting files (*.sgrbl)" ]
+        onAccepted: function() {
+            GrblEngine.saveSettings(saveAsDialog.selectedFile)
+            saveAsDialog.selectedFile = "";
+        }
+    }
+    contentItem: ColumnLayout {
+        spacing: 10
+        Label { text: qsTr("GRBL settings"); font { family: Theme.handFamily; pointSize: 15 } }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("Values are read from the controller with $$. Edited values are marked as changed; Apply writes only those and reads the settings back. Save as… stores all settings, edits included, in a .sgrbl file. Cancel discards the edits.")
         }
         ListView {
             id: settingList
-            anchors {
-                top: toolbar.bottom
-                bottom: bottomBar.top
-                left: parent.left
-                right: parent.right
-            }
+            Layout.fillWidth: true
+            Layout.fillHeight: true
             clip: true
 
             ScrollBar.vertical: ScrollBar { }
@@ -141,31 +138,20 @@ Popup {
             delegate: chooser
         }
 
-        Item {
-            id: bottomBar
-            anchors {
-                left: parent.left
-                right: parent.right
-                bottom: parent.bottom
-            }
-            height: childrenRect.height + root.defaultMargins * 2
+        RowLayout {
             Button {
-                anchors {
-                    right: parent.right
-                    topMargin: root.defaultMargins
-                }
                 text: qsTr("Apply")
                 enabled: GrblEngine.settings.hasChanges
                 onClicked: {
                     GrblEngine.applySettings()
                 }
             }
-
             Button {
-                anchors {
-                    topMargin: defaultMargins
-                    left: parent.left
-                }
+                text: qsTr("Save as…")
+                onClicked: saveAsDialog.open()
+            }
+            Item { Layout.fillWidth: true }
+            Button {
                 text: qsTr("Cancel")
                 onClicked: root.close()
             }

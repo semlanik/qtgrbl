@@ -28,7 +28,11 @@ when adding engine instances or moving objects between threads.
 qtgrbl executable (src/grbl)
   + QtGrbl QML module (URI QtGrbl 1.0; src/grbl/QtGrbl)
   |   + QtGrblCommon shared library (src/grbl)
+  |   + BlueprintTheme QML module
   |   + Qt SerialPort / Quick3D
+  + Blueprint Quick Controls style (URI Blueprint 1.0; src/grbl/Blueprint)
+  |   + BlueprintTheme QML module (URI BlueprintTheme 1.0; src/grbl/BlueprintTheme)
+  |   + Qt Quick Controls Basic (fallback style)
   + PolicyStateMachine QML module (URI PolicyStateMachine 1.0)
       + Qt Quick
 ```
@@ -38,7 +42,25 @@ infrastructure. `PolicyStateMachine` is a reusable UI policy module; it has no
 GRBL transport dependency. QtGrbl module sources and QML files are explicitly
 listed in `src/grbl/QtGrbl/CMakeLists.txt`; policy-module files are listed in
 `src/policystatemachine/CMakeLists.txt`. Executable resources use `/qtgrbl` prefixes
-in `src/grbl/CMakeLists.txt`. `qml.qrc` exists but is not the active module manifest.
+in `src/grbl/CMakeLists.txt`.
+
+The look is a technical drawing. `BlueprintTheme` holds the `Theme` singleton
+(colors, fonts, line widths) and drawing primitives (`DashedRect`,
+`BlueprintPaper`, `BlueprintPanel`, and `BlueprintSection`, a panel-style
+heading over loose controls); app views import it for their own items.
+The `Blueprint` style restyles the Quick Controls the app uses and falls back to
+Basic for the rest; `Main.qml` sets a matching palette for those. `main.cpp`
+selects the style and registers the bundled fonts (IBM Plex Mono, Architects
+Daughter, DSEG14 for the digit readouts). Use `Theme` values instead of literal
+colors: `Theme` has three palettes (blueprint, the default; dark; light) under
+the same role names, switched with `Theme.setTheme()` from `ThemeSelector` at
+the top of the right panel. The choice is saved in `appearance.ini` in the app
+config folder; the paper grid repaints on `Theme.nameChanged`. Anything with a visible edge snaps to the 16 px drafting grid: sizes in
+whole `Theme.grid` cells, positions from window-relative edges or centres
+rounded with `Theme.snap()`; `DashedRect` strokes on the box edge so
+neighbouring boxes share a grid line. A `DashedRect` keeps its `Shape` inside an `Item`: a `Shape` sizes itself
+from its path, so as a control background directly it creates layout loops.
+Tests keep the Fusion style; only the theme module is needed to load views.
 
 The root CMake project also adds `tests/`. The `grbl/` git submodule contains
 firmware and protocol reference material and is not built by the application.

@@ -66,7 +66,14 @@ For new controls, bind the C++ action and applicable policy together. Reset
 (soft reset) is enabled in every connected state: it is the only exit from Sleep and
 the abort for homing. Resume covers hold and door (Door:0 awaits cycle start); the
 console covers idle, alarm and check so `$C` can be left again. The central
-preview area is currently an empty item.
+preview area shows `WorkEnvelopeView`. Each `SideToolbar` collapses with its
+`BookmarkTab` (on the panel's inner edge; `collapsed` gives the panel zero width,
+so the preview takes the space and the tab stays on the window edge).
+The main window is frameless (`Qt.FramelessWindowHint`): `WindowControls` draws
+minimize, maximize/restore and close at the top right, the top grid row
+(`windowMoveArea`) moves the window and double-click maximizes, and edge
+handles resize it while not maximized. Side panel groups other than the two
+boxed views carry a `BlueprintSection` heading.
 
 ## Jogging
 

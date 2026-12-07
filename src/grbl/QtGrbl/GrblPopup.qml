@@ -24,6 +24,7 @@
  */
 import QtQuick
 import QtQuick.Controls
+import BlueprintTheme
 
 Popup {
     id: root
@@ -31,14 +32,24 @@ Popup {
     property alias detailsText: details.text
     property alias buttonText: confirmButton.text
 
+    // Line colour of the frame and header; alarm and error popups use red pencil.
+    property color accent: Theme.ink
+
     signal clicked()
 
-    anchors.centerIn: parent
-    contentWidth: 300
-    contentHeight: 200
+    // Whole cells (Popup padding is one cell), centred on a grid line.
+    x: parent ? Theme.snap((parent.width - width) / 2) : 0
+    y: parent ? Theme.snap((parent.height - height) / 2) : 0
+    contentWidth: 18 * Theme.grid
+    contentHeight: 12 * Theme.grid
     modal: true
     focus: true
     closePolicy: Popup.NoAutoClose
+    background: DashedRect {
+        fillColor: Theme.paperDark
+        strokeColor: root.accent
+        strokeWidth: Theme.lineStrong
+    }
     onClosed: root.clear()
     contentItem: Item {
         Text {
@@ -49,7 +60,8 @@ Popup {
             }
             height: implicitHeight
             wrapMode: Text.WordWrap
-            font.bold: true
+            color: root.accent
+            font { family: Theme.handFamily; pointSize: 14 }
         }
         Text {
             id: details
@@ -61,14 +73,14 @@ Popup {
             height: implicitHeight
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
+            color: Theme.ink
+            font { family: Theme.monoFamily; pointSize: Theme.fontSize }
         }
 
         Button {
             id: confirmButton
-            anchors{
-                bottom: parent.bottom
-                horizontalCenter: parent.horizontalCenter
-            }
+            x: Theme.snap((parent.width - width) / 2)
+            anchors.bottom: parent.bottom
             onClicked: root.clicked()
         }
     }

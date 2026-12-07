@@ -1,7 +1,7 @@
 /*
  * MIT License
  *
- * Copyright (c) 2025 Alexey Edelev <semlanik@gmail.com>
+ * Copyright (c) 2026 Alexey Edelev <semlanik@gmail.com>
  *
  * This file is part of QtGrbl project https://github.com/semlanik/qtgrbl
  *
@@ -23,24 +23,13 @@
  * DEALINGS IN THE SOFTWARE.
  */
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Templates as T
+import BlueprintTheme
 
-import QtGrbl
-
-GrblPopup {
-    id: root
-    buttonText: qsTr("Clear error")
-    onClicked: GrblSerial.clearError()
-    Connections {
-        target: GrblSerial
-        function onErrorCodeChanged() {
-            if (GrblSerial.errorCode !== 0) {
-                root.headerText = "Error(" + GrblSerial.errorCode + "): " + GrblErrorCodeMapper.getString(GrblSerial.errorCode)
-                root.detailsText = GrblErrorCodeMapper.getDetails(GrblSerial.errorCode)
-                root.open()
-            } else {
-                root.close()
-            }
-        }
-    }
+T.Label {
+    id: control
+    color: Theme.ink
+    linkColor: Theme.ink
+    // Size comes from the application font, so views may set pixelSize freely.
+    font.family: Theme.monoFamily
 }

@@ -25,6 +25,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QFontDatabase>
+#include <QQuickStyle>
 
 #include "grblconsole.h"
 #include "grblengine.h"
@@ -36,7 +37,11 @@
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
-    QFontDatabase::addApplicationFont(":/qtgrbl/fonts/DSEG14.ttf");
+    for (const auto *font : {"DSEG14.ttf", "IBMPlexMono-Regular.ttf", "IBMPlexMono-Medium.ttf",
+                             "IBMPlexMono-SemiBold.ttf", "ArchitectsDaughter-Regular.ttf"})
+        QFontDatabase::addApplicationFont(QStringLiteral(":/qtgrbl/fonts/") + QLatin1StringView(font));
+    // Blueprint drawing style; controls it does not define fall back to Basic.
+    QQuickStyle::setStyle(QStringLiteral("Blueprint"));
 //    QSurfaceFormat::setDefaultFormat(QQuick3D::idealSurfaceFormat());
     //Make connections between components
     QtGrbl::GrblEngine::instance()->attach(QtGrbl::GrblSerial::instance());
@@ -46,7 +51,7 @@ int main(int argc, char *argv[])
                      QtGrbl::GrblConsole::instance(), &QtGrbl::GrblConsole::writeCommand);
     QObject::connect(QtGrbl::GrblSerial::instance(), &QtGrbl::GrblSerial::responseReceived,
                      QtGrbl::GrblConsole::instance(), &QtGrbl::GrblConsole::writeResponse);
-    app.setFont(QFont("Hack", 10));
+    app.setFont(QFont("IBM Plex Mono", 10));
 
     QQmlApplicationEngine engine;
     QObject::connect(
