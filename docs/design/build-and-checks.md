@@ -14,7 +14,10 @@ QT_QPA_PLATFORM=offscreen timeout 5s /tmp/qtgrbl-build/src/grbl/qtgrbl
 The UI smoke test should reach its event loop without import/object errors;
 exit 124 from timeout is expected. Run it with `QT_FORCE_STDERR_LOGGING=1`:
 otherwise Qt may log to the system journal and the output looks clean even
-when QML warnings occur. Do not select or connect a hardware port.
+when QML warnings occur.
+For offscreen screenshots add `QT_QUICK_BACKEND=rhi QSG_RHI_BACKEND=opengl`: the
+default software renderer draws `Shape` outlines (`DashedRect`) that lie wholly
+outside a clipping list, so scrolled dialogs look broken when they are not. Do not select or connect a hardware port.
 Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/<version>/<kit>` for a non-system kit.
 Use `-DBUILD_TESTING=OFF` to build the application without QtTest dependencies.
 

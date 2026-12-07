@@ -161,9 +161,11 @@ Window {
 
     GrblSettingsView {
         id: settings
+        objectName: "settingsDialog"
         x: Theme.snap((parent.width - width) / 2)
         y: Theme.snap((parent.height - height) / 2)
-        contentHeight: Theme.snap(parent.height / 2)
+        // Same height rule as the probe dialog.
+        contentHeight: Theme.snap(Math.min(560, parent.height - 4 * Theme.grid))
         contentWidth: 37 * Theme.grid
     }
 
