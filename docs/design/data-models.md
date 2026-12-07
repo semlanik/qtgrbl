@@ -20,7 +20,8 @@ fresh machine report.
 `src/grbl/QtGrbl/grblstatus.{h,cpp}` parses `<...>\r\n`, splitting state and fields
 on `|`. State suffixes such as `Hold:0` are dropped before enum lookup.
 Recognized fields are `MPos`, `WPos`, `WCO`, `FS` and `F` (feed without variable
-spindle); unknown fields warn. Only the state decides validity: an unknown state
+spindle); the other GRBL 1.1 fields (`Bf`, `Ln`, `Pn`, `Ov`, `A`) are ignored
+quietly, and unknown fields warn. Only the state decides validity: an unknown state
 rejects the report and applies nothing, while a malformed optional field is
 skipped with a warning. Fields are read into temporaries and applied together,
 with one `posChanged` per report. Position fields use X/Y/Z and ignore extra

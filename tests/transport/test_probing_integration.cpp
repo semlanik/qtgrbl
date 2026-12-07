@@ -313,6 +313,11 @@ void TestProbingIntegration::statusReport()
     QCOMPARE(status.mPos().x(), 150.0);
     QCOMPARE(status.feedSpeed(), 300.0);
 
+    // Standard fields the app does not use are accepted without warnings.
+    QTest::failOnWarning(QRegularExpression("Unhandled status field"));
+    status.parseRawData("<Run|MPos:1,0,0|Bf:15,128|Ln:20|FS:300,0|Pn:XP|WCO:0,0,0|Ov:100,100,100|A:SF>\r\n");
+    QVERIFY(status.isValid());
+    QCOMPARE(status.mPos().x(), 1.0);
     // Builds without variable spindle send "F:feed".
     status.parseRawData("<Run|MPos:0,0,0|F:500>\r\n");
     QCOMPARE(status.feedSpeed(), 500.0);

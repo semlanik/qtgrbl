@@ -231,6 +231,10 @@ void GrblStatus::parseStatusField(QByteArrayView data, Fields &fields) const
             return;
         }
         fields.feed = feed;
+    } else if (key == "Bf" || key == "Ln" || key == "Pn" || key == "Ov" || key == "A") {
+        // Standard GRBL 1.1 fields the app does not use yet (buffer, line
+        // number, input pins, overrides, accessories): not worth a warning.
+        dumpParsing << "Ignored status field" << key;
     } else {
         qWarning() << "Unhandled status field: " << key;
     }
