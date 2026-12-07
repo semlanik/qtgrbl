@@ -26,7 +26,10 @@ next owned command. The reader drains all available lines, including several
 acknowledgements/reports delivered in one callback.
 
 `ALARM:`/`error:` set transport codes/status, drop queued/active commands and emit
-failure; errors also send realtime hold. A GRBL startup banner drops stale
+failure; errors also send realtime hold. An `error:` during an alarm (GRBL's
+error:9 lockout) keeps status Alarm: `clearError()` then only dismisses the code,
+and the alarm's soft reset (`clearAlarm()`) clears both. The UI shows both in the
+single `GrblMessagePopup`, whose content follows the condition raised last. A GRBL startup banner drops stale
 commands and returns transport to Idle. Serial-port errors close the port.
 Disconnect clears ownership and buffers. `NoError` notifications are ignored.
 

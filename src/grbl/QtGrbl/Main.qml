@@ -335,12 +335,8 @@ Window {
         }
     }
 
-    GrblErrorPopup {
-        id: errorPopup
-    }
-
-    GrblAlarmPopup {
-        id: alarmPopup
+    GrblMessagePopup {
+        id: messagePopup
     }
 
     GrblStateMachine {

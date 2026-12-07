@@ -29,6 +29,7 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QPointer>
 #include <QTimer>
 #include <QEvent>
@@ -73,6 +74,22 @@ public:
     }
 signals:
     void isConnectedChanged();
+};
+// Alarm/error codes as GrblSerial exposes them, for the message popup.
+class FakeCodes : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(int alarmCode MEMBER alarmCode NOTIFY alarmCodeChanged)
+    Q_PROPERTY(int errorCode MEMBER errorCode NOTIFY errorCodeChanged)
+public:
+    int alarmCode = 0, errorCode = 0, alarmClears = 0, errorClears = 0;
+    void setAlarm(int code) { alarmCode = code; emit alarmCodeChanged(); }
+    void setError(int code) { errorCode = code; emit errorCodeChanged(); }
+    Q_INVOKABLE void clearAlarm() { ++alarmClears; }
+    Q_INVOKABLE void clearError() { ++errorClears; }
+signals:
+    void alarmCodeChanged();
+    void errorCodeChanged();
 };
 class FakeEngine : public QObject
 {
@@ -137,6 +154,7 @@ private slots:
     void queryableControllerReadsDuringConnect();
     void mainWindowPolicies_data();
     void mainWindowPolicies();
+    void messagePopupIsShared();
     void sidePanelsCollapse_data();
     void sidePanelsCollapse();
     void jogControlsStayEnabled();
@@ -483,6 +501,40 @@ void TestStateMachine::mainWindowPolicies()
     // Main emits unrelated pre-existing warnings (test-missing icons, layout
     // binding loops); this test checks policies only.
     warnings->clear();
+}
+void TestStateMachine::messagePopupIsShared()
+{
+    FakeCodes codes;
+    QQuickWindow window; window.resize(800, 600); window.show();
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/GrblMessagePopup.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> popup(component.createWithInitialProperties({
+        {"serial", QVariant::fromValue(&codes)}, {"parent", QVariant::fromValue(window.contentItem())}}));
+    QVERIFY2(popup, qPrintable(component.errorString()));
+    const auto shown = [&] { return popup->property("shown").toString(); };
+    const auto header = [&] { return popup->property("headerText").toString(); };
+    const auto visible = [&] { return popup->property("visible").toBool(); };
+    const auto click = [&] { QVERIFY(QMetaObject::invokeMethod(popup.get(), "clicked")); };
+
+    codes.setAlarm(1);
+    QCOMPARE(shown(), "alarm"); QVERIFY(header().startsWith("Alarm(1)")); QTRY_VERIFY(visible());
+    // A second condition replaces the content of the same popup.
+    codes.setError(9);
+    QCOMPARE(shown(), "error"); QVERIFY(header().startsWith("Error(9)")); QVERIFY(visible());
+    QCOMPARE(popup->property("buttonText").toString(), "Clear error");
+    click(); QCOMPARE(codes.errorClears, 1); QCOMPARE(codes.alarmClears, 0);
+    // The error ends while the alarm stays: back to the alarm, still open.
+    codes.setError(0);
+    QCOMPARE(shown(), "alarm"); QVERIFY(header().startsWith("Alarm(1)")); QVERIFY(visible());
+    click(); QCOMPARE(codes.alarmClears, 1);
+    codes.setAlarm(0);
+    QCOMPARE(shown(), ""); QTRY_VERIFY(!visible());
+    // An error alone opens and closes it the same way.
+    codes.setError(20);
+    QCOMPARE(shown(), "error"); QTRY_VERIFY(visible());
+    codes.setError(0);
+    QTRY_VERIFY(!visible());
 }
 void TestStateMachine::sidePanelsCollapse_data()
 {

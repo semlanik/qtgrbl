@@ -125,6 +125,7 @@ private slots:
     void modalStateRefreshAfterCommand();
     void modalStateRefreshAfterReset();
     void jogDoesNotRefreshModalState();
+    void errorDuringAlarmKeepsAlarm();
 private:
     void jogLeft();
     std::unique_ptr<SimulatedGrbl> m_fake;
@@ -291,6 +292,26 @@ void TestProbingIntegration::jogCancelIsRealtime()
     QTest::qWait(50);
     // A queued cancel would append an empty line after 0x85.
     QVERIFY(!m_fake->commands.contains(QByteArray()));
+}
+void TestProbingIntegration::errorDuringAlarmKeepsAlarm()
+{
+    // GRBL answers commands with error:9 while an alarm locks it out.
+    m_fake->reply("ALARM:1\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(),1,2000);
+    m_fake->reply("error:9\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->errorCode(),9,2000);
+    QCOMPARE(m_serial->status(),GrblSerial::Status::Alarm);
+    // Dismissing the error must not unlock the alarm.
+    m_serial->clearError();
+    QCOMPARE(m_serial->errorCode(),0);
+    QCOMPARE(m_serial->status(),GrblSerial::Status::Alarm);
+    QCOMPARE(m_serial->alarmCode(),1);
+    // The alarm's reset still works afterwards and clears both.
+    m_fake->reply("error:9\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->errorCode(),9,2000);
+    m_serial->clearAlarm();
+    QCOMPARE(m_serial->alarmCode(),0); QCOMPARE(m_serial->errorCode(),0);
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount,1,2000);
 }
 void TestProbingIntegration::modalStateRefreshAfterCommand()
 {

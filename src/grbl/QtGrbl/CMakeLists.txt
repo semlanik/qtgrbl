@@ -17,8 +17,7 @@ qt_add_qml_module(QtGrbl
         GCodeStateItem.qml
         GrblStatusIndicator.qml
         GrblPopup.qml
-        GrblAlarmPopup.qml
-        GrblErrorPopup.qml
+        GrblMessagePopup.qml
         Settings/GrblSettingsView.qml
         Settings/SettingIntView.qml
         Settings/SettingUnitView.qml

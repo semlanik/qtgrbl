@@ -141,7 +141,11 @@ bool GrblSerial::connectPortName(const QString &name)
                 qCritical("Error occured: %s Active command: %s", qPrintable(grblData), qPrintable(m_activeCommand));
                 const int errorCode = std::atoi(grblData.data() + ErrorIdentifier.size());
                 qCritical("%s. %s", qPrintable(GrblErrorCodeMapper::instance()->getString(errorCode)), qPrintable(GrblErrorCodeMapper::instance()->getDetails(errorCode)));
-                setStatus(Status::Error);
+                // During an alarm GRBL answers every command with error:9
+                // (locked out). Keep the Alarm status: only the alarm's reset
+                // unlocks the controller, so clearing this error must not.
+                if (m_status != Status::Alarm)
+                    setStatus(Status::Error);
                 setErrorCode(errorCode);
                 const auto command = m_activeCommand;
                 discardPendingCommands();
@@ -305,7 +309,9 @@ void GrblSerial::clearError()
         setErrorCode(0);
         processQueue();
     } else {
-        qWarning() << "Manual error unlock triggered but status is: " << m_status;
+        // An error raised during an alarm: dismiss it, the alarm stays.
+        qWarning() << "Error dismissed; status stays" << m_status;
+        setErrorCode(0);
     }
 }
 
@@ -314,6 +320,9 @@ void GrblSerial::clearAlarm()
     if (m_status == Status::Alarm) {
         qWarning() << "Manual alarm unlock triggered";
         setStatus(Status::Idle);
+        // The soft reset also ends any error raised during the alarm; clear
+        // it first so listeners see both conditions end, not the error left.
+        setErrorCode(0);
         setAlarmCode(0);
         sendCommand(QByteArray("\x18"), QtGrbl::CommandPriority::Realtime);
     } else {
