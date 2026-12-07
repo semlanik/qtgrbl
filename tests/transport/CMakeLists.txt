@@ -1,0 +1,5 @@
+find_package(Qt6 COMPONENTS Gui SerialPort Quick3D REQUIRED)
+add_executable(test_probing_integration test_probing_integration.cpp)
+target_link_libraries(test_probing_integration PRIVATE QtGrbl QtGrblCommon Qt6::Test Qt6::Gui Qt6::Quick3D Qt6::SerialPort util)
+add_test(NAME probing_integration COMMAND test_probing_integration)
+set_tests_properties(probing_integration PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

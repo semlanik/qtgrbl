@@ -38,6 +38,7 @@
 #include "grblgcodestate.h"
 #include "grblstatus.h"
 #include "grblsettingsmodel.h"
+#include "ProbeControl/grblprobecontroller.h"
 
 namespace QtGrbl {
 
@@ -46,6 +47,10 @@ class GrblSerial;
 class GrblEngine : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(QtGrbl::GrblProbeController *probe READ probe CONSTANT)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    Q_PROPERTY(double jobProgress READ jobProgress NOTIFY jobProgressChanged)
     Q_PROPERTY(QString filePath READ filePath WRITE setFilePath NOTIFY filePathChanged)
     Q_PROPERTY(QtGrbl::GrblGCodeState *gcodeState READ gcodeState CONSTANT)
     Q_PROPERTY(QtGrbl::GrblStatus *grblStatus READ grblStatus CONSTANT)
@@ -64,6 +69,12 @@ public:
 
     void attach(GrblSerial *serialEngine);
     Q_INVOKABLE void start();
+    Q_INVOKABLE void startProbing();
+    Q_INVOKABLE void cancelOperation();
+    GrblProbeController *probe() const { return m_probe.get(); }
+    bool busy() const { return m_operation != Operation::None; }
+    QString error() const { return m_error; }
+    double jobProgress() const { return m_job.isEmpty() ? 0 : double(m_jobIndex)/m_job.size(); }
     Q_INVOKABLE void home();
     Q_INVOKABLE void returnToZero();
     Q_INVOKABLE void resetToZero();
@@ -118,6 +129,10 @@ public:
     Q_INVOKABLE void saveSettings(const QUrl &fileUrl) const;
 
 signals:
+    void busyChanged();
+    void errorChanged();
+    void jobProgressChanged();
+    void operationCompleted();
     void consoleOutputChanged();
     void filePathChanged();
 
@@ -127,7 +142,28 @@ signals:
     void grblStateChanged();
 
 private:
+    enum class Operation { None, StartProbe, StartFile, Probe, Stream, Finish };
     void initStatusUpdates();
+    void beginOperation(Operation operation);
+    void prepareOperation();
+    void receiveOperationResponse(const QByteArray &response);
+    void refreshGCodeState();
+    void commandFinished(const QByteArray &command, bool success);
+    void sendNextLine();
+    void finishOperation();
+    void abortOperation(const QString &reason);
+    void setError(const QString &error);
+    QString automaticMapPath() const;
+    Operation m_operation=Operation::None;
+    MachineSnapshot m_snapshot;
+    int m_queryStep=0;
+    bool m_waitingForStatus=false;
+    bool m_sessionCommands=false;
+    QString m_error;
+    QByteArrayList m_job;
+    qsizetype m_jobIndex=0;
+    QTimer m_operationTimeout;
+    std::unique_ptr<GrblProbeController> m_probe;
 
     QFile m_file;
     QPointer<GrblSerial> m_serialEngine;

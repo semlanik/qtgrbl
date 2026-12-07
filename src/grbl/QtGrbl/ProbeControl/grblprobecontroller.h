@@ -1,0 +1,118 @@
+/*
+ * MIT License
+ *
+ * Copyright (c) 2025 Alexey Edelev <semlanik@gmail.com>
+ *
+ * This file is part of QtGrbl project https://github.com/semlanik/qtgrbl
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy of this
+ * software and associated documentation files (the "Software"), to deal in the Software
+ * without restriction, including without limitation the rights to use, copy, modify,
+ * merge, publish, distribute, sublicense, and/or sell copies of the Software, and
+ * to permit persons to whom the Software is furnished to do so, subject to the following
+ * conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all copies
+ * or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+ * PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+ * FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+ * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ * DEALINGS IN THE SOFTWARE.
+ */
+
+#pragma once
+
+#include "grblheightmap.h"
+#include "grblmachinesnapshot.h"
+#include <QObject>
+#include <QTimer>
+#include <QUrl>
+#include <QtQmlIntegration>
+
+namespace QtGrbl {
+class GrblProbeController : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to the active GrblEngine")
+    Q_PROPERTY(QRectF dimentions READ dimentions WRITE setDimentions NOTIFY dimentionsChanged FINAL)
+    Q_PROPERTY(GridSize gridSize READ gridSize WRITE setGridSize NOTIFY gridSizeChanged FINAL)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(bool hasMap READ hasMap NOTIFY mapChanged)
+    Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
+    Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    Q_PROPERTY(double safeZ READ safeZ WRITE setSafeZ NOTIFY configurationChanged)
+    Q_PROPERTY(double probeDepth READ probeDepth WRITE setProbeDepth NOTIFY configurationChanged)
+    Q_PROPERTY(double feedRate READ feedRate WRITE setFeedRate NOTIFY configurationChanged)
+    Q_PROPERTY(double maximumSegmentLength READ maximumSegmentLength WRITE setMaximumSegmentLength NOTIFY configurationChanged)
+public:
+    explicit GrblProbeController(QObject *parent=nullptr);
+    QRectF dimentions() const { return m_rect; }
+    void setDimentions(const QRectF &rect);
+    GridSize gridSize() const { return m_size; }
+    void setGridSize(const GridSize &size);
+    bool busy() const { return m_busy; }
+    bool hasMap() const { return m_map.isValid(); }
+    bool enabled() const { return m_enabled; }
+    void setEnabled(bool enabled);
+    double progress() const { return m_size.columns>0 && m_size.rows>0 ? double(m_samples)/(double(m_size.columns)*m_size.rows) : 0; }
+    QString error() const { return m_error; }
+    double safeZ() const { return m_safeZ; }
+    double probeDepth() const { return m_probeDepth; }
+    double feedRate() const { return m_feedRate; }
+    double maximumSegmentLength() const { return m_maximumSegmentLength; }
+    void setSafeZ(double value);
+    void setProbeDepth(double value);
+    void setFeedRate(double value);
+    void setMaximumSegmentLength(double value);
+    const HeightMap &map() const { return m_map; }
+    double referenceZ() const { return m_referenceZ; }
+    bool matches(const MachineSnapshot &context) const;
+    bool begin(const MachineSnapshot &context);
+    void receiveResponse(const QByteArray &response);
+    void commandFinished(const QByteArray &command,bool success);
+    void abort(const QString &reason);
+    void setError(const QString &error);
+    // No implicit current XY: Z correction always needs both horizontal coordinates.
+    double translate(double x,double y,double z) const;
+    Q_INVOKABLE bool configure(double x,double y,double width,double height,int columns,int rows,
+                               double clearance,double depth,double feed);
+    Q_INVOKABLE bool save(const QUrl &url);
+    Q_INVOKABLE bool load(const QUrl &url);
+    Q_INVOKABLE void clear();
+signals:
+    void dimentionsChanged();
+    void gridSizeChanged();
+    void configurationChanged();
+    void busyChanged();
+    void enabledChanged();
+    void progressChanged();
+    void mapChanged();
+    void errorChanged();
+    void commandRequested(const QByteArray &command);
+    void abortRequested();
+    void completed();
+private:
+    enum class Phase { Setup, Retract, RetractReady, Position, ProbeReady, Probe, Restore };
+    void request(const QByteArray &command,Phase phase);
+    void retract();
+    QPointF scanPosition() const;
+    void invalidate();
+    HeightMap m_map,m_scan;
+    QRectF m_rect{0,0,10,10};
+    GridSize m_size{3,3};
+    MachineSnapshot m_context,m_mapContext;
+    double m_safeZ=5,m_probeDepth=-1,m_feedRate=100,m_maximumSegmentLength=1;
+    double m_referenceZ=0,m_probeZ=0;
+    bool m_busy=false,m_enabled=false,m_receivedProbe=false;
+    int m_samples=0;
+    Phase m_phase=Phase::Setup;
+    QByteArray m_pending;
+    QString m_error;
+    QTimer m_timeout;
+};
+}

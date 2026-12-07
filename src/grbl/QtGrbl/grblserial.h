@@ -75,6 +75,12 @@ public:
     Q_INVOKABLE void clearAlarm();
 
     void clearCommandQueue();
+    bool connectPortName(const QString &name);
+    bool acquire(QObject *owner);
+    void release(QObject *owner);
+    void sendOwnedCommand(QObject *owner, const QByteArray &command);
+    void discardPendingCommands(bool keepActive = false);
+    bool hasPendingCommands() const { return !m_queue.isEmpty() || !m_activeCommand.isEmpty(); }
 
     void sendCommand(const QString &command, QtGrbl::CommandPriority prio = QtGrbl::CommandPriority::Back);
     void sendCommand(const QByteArray &command, QtGrbl::CommandPriority prio = QtGrbl::CommandPriority::Back);
@@ -95,6 +101,8 @@ public:
 
 signals:
     void responseReceived(const QByteArray &response);
+    void commandFinished(const QByteArray &command, bool success);
+    void queueCleared();
     void commandSent(const QByteArray &command);
 
     void portListChanged();
@@ -109,7 +117,8 @@ private:
     GrblSerial();
 
     void processQueue();
-    void write(const QByteArray &buffer);
+    bool write(const QByteArray &buffer);
+    void enqueue(QObject *owner, QByteArrayList commands, QtGrbl::CommandPriority priority);
     void onError(QSerialPort::SerialPortError error);
 
     QStringList m_portList;
@@ -121,7 +130,8 @@ private:
     QByteArray m_activeCommand;
     int m_selectedPort = -1;
     int m_errorCode = 0;
-    int m_alarmCode;
+    int m_alarmCode = 0;
+    QPointer<QObject> m_owner;
 };
 
 class QmlGrblSerial : public QmlSingletoneBase<GrblSerial>

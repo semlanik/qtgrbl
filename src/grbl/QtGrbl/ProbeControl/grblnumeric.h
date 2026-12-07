@@ -1,0 +1,68 @@
+/*
+ * MIT License
+ *
+ * Copyright (c) 2026 Alexey Edelev <semlanik@gmail.com>
+ *
+ * This file is part of QtGrbl project https://github.com/semlanik/qtgrbl
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy of this
+ * software and associated documentation files (the "Software"), to deal in the Software
+ * without restriction, including without limitation the rights to use, copy, modify,
+ * merge, publish, distribute, sublicense, and/or sell copies of the Software, and
+ * to permit persons to whom the Software is furnished to do so, subject to the following
+ * conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all copies
+ * or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+ * PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+ * FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+ * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ * DEALINGS IN THE SOFTWARE.
+ */
+
+#pragma once
+
+#include <QByteArray>
+#include <QByteArrayList>
+#include <QString>
+#include <array>
+#include <cmath>
+#include <limits>
+
+namespace QtGrbl::Numeric {
+using Position = std::array<double, 3>;
+inline bool finite(const Position &p)
+{ return std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]); }
+inline bool triplet(const QByteArray &text, Position &result, double scale = 1)
+{
+    const auto fields = text.split(',');
+    if (fields.size() != 3) return false;
+    Position parsed;
+    for (int i=0; i<3; ++i) {
+        bool ok = false;
+        parsed[i] = fields[i].toDouble(&ok) * scale;
+        if (!ok || !std::isfinite(parsed[i])) return false;
+    }
+    result = parsed;
+    return true;
+}
+// All emitted coordinates use millimetres and six decimal places. Rounding is
+// done only at the transport boundary; never reuse rounded output as geometry.
+inline QByteArray format(double value)
+{
+    if (!std::isfinite(value) || std::abs(value) > 1e9) return {};
+    if (std::abs(value) < 0.0000005) value = 0;
+    const auto text=QByteArray::number(value, 'f', 6);
+    return text=="-0.000000" ? QByteArray("0.000000") : text;
+}
+inline bool close(const Position &a, const Position &b, double tolerance)
+{
+    if (!finite(a) || !finite(b)) return false;
+    for (int i=0; i<3; ++i)
+        if (std::abs(a[i]-b[i]) > tolerance) return false;
+    return true;
+}
+}

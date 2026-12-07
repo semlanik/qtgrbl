@@ -34,6 +34,7 @@ import QtGrbl
 import "GrblStateMachine"
 import "JogControl"
 import "Settings"
+import "ProbeControl"
 
 import PolicyStateMachine
 
@@ -112,6 +113,13 @@ Window {
     Item {
         id: preview
         property int minWidth: 200
+        Column {
+            anchors.top: parent.top
+            width: parent.width
+            Label { width: parent.width; wrapMode: Text.WordWrap; color: "#c0392b"; text: stateMachine.connectionError.length ? stateMachine.connectionError : GrblEngine.error }
+            ProgressBar { width: parent.width; visible: GrblEngine.busy; value: GrblEngine.jobProgress }
+            Button { text: qsTr("Cancel operation"); visible: GrblEngine.busy; onClicked: GrblEngine.cancelOperation() }
+        }
         anchors {
             left: leftToolbar.right
             right: rightToolbar.left
@@ -124,7 +132,7 @@ Window {
         id: fileSelection
         fileMode: FileDialog.OpenFile
         onAccepted: {
-            GrblEngine.filePath = fileSelection.fileUrl;//TODO: not a SerialEngine functionality
+            GrblEngine.filePath = fileSelection.selectedFile;//TODO: not a SerialEngine functionality
         }
     }
 
@@ -135,11 +143,19 @@ Window {
         contentWidth: 600
     }
 
+    ProbeDialog {
+        id: probeControl
+        anchors.centerIn: parent
+        contentHeight: Math.min(560, parent.height - 60)
+        contentWidth: Math.min(920, parent.width - 30)
+    }
+
     TextField {
         id: consoleInput
         focus: true
         objectName: "consoleInput"
-        StatePolicy.allowed: "idle|alarm"
+        // Check mode ($C) is entered and left from the console.
+        StatePolicy.allowed: "idle|alarm|check"
         onActiveFocusChanged: {
             forceActiveFocus()
         }
@@ -238,7 +254,7 @@ Window {
                 }
             }
             ToolButton {
-                objectName: "holdButton"
+                objectName: "resetAlarmButton"
                 text: "Reset Alarm"
                 StatePolicy.allowed: "alarm"
                 onClicked: {
@@ -256,9 +272,20 @@ Window {
             ToolButton {
                 objectName: "resumeButton"
                 text: "Resume"
-                StatePolicy.allowed: "hold"
+                // Door:0 (closed) also waits for cycle start; GRBL ignores it while ajar.
+                StatePolicy.allowed: "hold|door"
                 onClicked: {
                     GrblEngine.resume();
+                }
+            }
+            ToolButton {
+                objectName: "resetButton"
+                text: "Reset"
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Soft reset (Ctrl-X): the only exit from Sleep and the abort for homing")
+                StatePolicy.allowed: "connected"
+                onClicked: {
+                    GrblEngine.reset();
                 }
             }
             ToolButton {
@@ -268,6 +295,15 @@ Window {
                 ToolTip.text: qsTr("Grbl Settings")
                 onClicked: {
                     settings.open()
+                }
+            }
+            ToolButton {
+                objectName: "probeButton"
+                icon.source: "qrc:/qtgrbl/res/z-probe-48.png"
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Build probe mesh")
+                onClicked: {
+                    probeControl.open()
                 }
             }
         }

@@ -1,0 +1,91 @@
+# Probing and compensation
+
+Sources: `src/grbl/QtGrbl/ProbeControl/`, `grblengine.{h,cpp}` and the related
+test suites described in [build and checks](build-and-checks.md).
+
+## Workflow and coordinate frame
+
+`GrblEngine.probe` owns configuration, scan progress and completed maps. The
+probe dialog configures an XY rectangle, columns/rows, absolute work-coordinate
+clearance/depth and probe feed. All UI/configuration distances are millimetres.
+Choose clearance above the whole surface and depth below contact. Start with a
+stopped machine; scanning explicitly stops the spindle and leaves it stopped.
+
+The engine acquires exclusive queued-command ownership and queries `$$`, `$G`,
+`$#`, then a fresh realtime status. `MachineSnapshot` converts `$13` reporting
+units independently of G20/G21 program units. Work offset includes the active
+G54–G59 offset, G92 and tool length. Invalid/incomplete snapshots abort before
+motion. Cancellation during a query preserves its outstanding acknowledgement.
+
+The controller sets G21/G90/G94, raises to clearance and scans rows in serpentine
+order. `G4 P0` barriers wait for retract/XY motion completion. Each `G38.2` owns
+exactly one successful `[PRB:machineXYZ:1]` report; the following `ok` commits its
+sample. Reports are converted into the captured work frame and checked against
+expected XY/travel. Missing, duplicate, malformed or failed reports abort. Final
+retraction completes before restoring units/distance/feed/plane. Prior arc/probe modes
+restore as G0 because bare G2/G3/G38.x cannot be restored without moving.
+
+A map becomes usable only after the entire scan and restoration succeed.
+Cancel, timeout, reset, controller errors and disconnects invalidate partial
+acquisition. Once motion commands have been sent, abort flushes/reset the session.
+
+## Storage and interpolation
+
+`HeightMap` stores double Z values row-major: `row * columns + column`.
+Rectangular grids require at least 2×2 vertices; missing samples are NaN and
+cannot form a valid map. Index/allocation bounds and finite rectangle endpoints
+are validated. `interpolate2D()` retains Catmull-Rom behavior for existing callers;
+`interpolateBilinear()` drives machining and stays within the local sample range.
+Invalid/uncovered queries return NaN; only roundoff at rectangle edges is clamped.
+
+Maps store measured **work Z**, so generated `Z = nominal Z + measured surface Z`
+for the default reference of zero: G-code Z=0 follows the measured surface without
+changing the controller's work offsets. The stored reference is zero.
+The versioned JSON schema includes mm units, dimensions, row-major heights,
+reference Z, work offset, coordinate system and report precision. `QSaveFile`
+commits atomically. Successful scans auto-save to the application's data directory
+as `heightmap.json`; explicit Save/Load is available. Startup loads disabled.
+Keep the same tool/workpiece; reuse requires a fresh matching frame and reporting
+format. Offset comparisons permit floating-point roundoff, not measurement-sized
+coordinate shifts.
+
+## Probe view
+
+Load [`tests/data/probe-mesh-demo.json`](../../tests/data/probe-mesh-demo.json)
+with **Load grid…** for the synthetic 9×7 surface used by the GPU preview test.
+
+`ProbeView.qml` displays complete scanned or loaded grids. `HeightMapSurface`
+builds triangles from adjacent row-major samples, centers XY and the height
+midpoint in double, then uploads display floats. `minimumHeight`/`maximumHeight`
+retain the uncentered work Z minus reference Z for the legend. Normalized height
+uses double before upload; flat grids use 0.5. Clearing or destroying the
+controller clears geometry, bounds and statistics.
+
+The `probeheatmap.vert/.frag` CustomMaterial snippets map interpolated **height**
+to the blue/cyan/green/yellow/red legend, avoiding false colors from RGB
+interpolation. UV1 carries column/row indices for antialiased grid lines without
+triangle diagonals. These snippets are runtime resources, not standalone qsb
+shaders. Drag rotates, wheel zooms, and Top/Reset restore useful orientations.
+The rotation MouseArea prevents the surrounding ScrollView from stealing an
+active left-button drag, including diagonal motion and leaving/reentering the
+viewport. Scrolling outside the viewport remains available.
+Z scale exaggerates only the display. This triangle preview does not replace
+bilinear machining interpolation or change stored map values. Small dialogs
+stack the preview above the configuration in a scrolling panel.
+
+## File compensation
+
+`GCodeCompensator::transform()` preflights transactionally: failure produces no
+job output. It tracks unrounded nominal position and emits absolute mm commands
+with six decimals, converting units/feed and relative coordinates independently.
+It includes Z on XY-only moves, splits lines at grid boundaries, and refines both
+surface error and segment length. G2/G3 are linearized in G17/G18/G19, including
+R/IJK, full circles and helices. Arc grid crossings and compensated curvature
+bounds prevent missed ridges; inverse-time segments retain total block duration.
+
+Current XY and every compensated path must remain inside coverage. Coordinate
+changes (G10/G28/G30/G53/G92 or another WCS), probing inside a compensated file,
+and unsupported commands fail with a line-specific error. G49 is allowed only
+with zero initial tool length. The engine retains ownership until final Idle;
+`ok` alone means accepted, not motion complete. Six-decimal host rounding adds at
+most 0.0000005 mm per coordinate; firmware/step/report precision remains device-dependent.

@@ -1,0 +1,327 @@
+/*
+ * MIT License
+ *
+ * Copyright (c) 2026 Alexey Edelev <semlanik@gmail.com>
+ *
+ * This file is part of QtGrbl project https://github.com/semlanik/qtgrbl
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy of this
+ * software and associated documentation files (the "Software"), to deal in the Software
+ * without restriction, including without limitation the rights to use, copy, modify,
+ * merge, publish, distribute, sublicense, and/or sell copies of the Software, and
+ * to permit persons to whom the Software is furnished to do so, subject to the following
+ * conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all copies
+ * or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+ * PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+ * FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+ * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ * DEALINGS IN THE SOFTWARE.
+ */
+
+#include <QtTest>
+#include <QGuiApplication>
+#include <QSocketNotifier>
+#include <QTemporaryDir>
+#include <QFile>
+#include <QStandardPaths>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <pty.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <memory>
+#include "grblengine.h"
+#include "grblserial.h"
+#include "ProbeControl/grblheightmapsurface.h"
+#include "../testsupport.h"
+
+using namespace QtGrbl;
+class SimulatedGrbl : public QObject
+{
+public:
+    SimulatedGrbl()
+    {
+        char name[256]{};
+        int slave=-1;
+        if (openpty(&master,&slave,name,nullptr,nullptr)!=0) return;
+        portName=QString::fromLocal8Bit(name); ::close(slave);
+        fcntl(master,F_SETFL,fcntl(master,F_GETFL)|O_NONBLOCK);
+        notifier=std::make_unique<QSocketNotifier>(master,QSocketNotifier::Read);
+        connect(notifier.get(),&QSocketNotifier::activated,this,[this] { readInput(); });
+    }
+    ~SimulatedGrbl() { notifier.reset(); if (master>=0) ::close(master); }
+    void reply(const QByteArray &data) { const auto written=::write(master,data.constData(),size_t(data.size())); Q_ASSERT(written==data.size()); }
+    void releaseBarrier() { pauseBarrier=false; reply("ok\r\n"); }
+    void acknowledgeProbe() { pauseProbe=false; reply("ok\r\n"); }
+    QString portName;
+    QByteArrayList commands;
+    Numeric::Position position{0,0,5};
+    bool pauseProbe=false,failProbe=false,respond=true,pauseBarrier=false;
+    int barriers=0;
+    int resetCount=0,probes=0,jogCancels=0;
+private:
+    void readInput()
+    {
+        char bytes[4096]; ssize_t count;
+        while ((count=::read(master,bytes,sizeof(bytes)))>0) for (ssize_t i=0;i<count;++i) {
+            char c=bytes[i];
+            if (c=='?') {
+                if (respond) reply("<Idle|MPos:"+TestSupport::number(position[0]+10)+","+
+                    TestSupport::number(position[1]-20)+","+TestSupport::number(position[2]+30)+"|WCO:10,-20,30|FS:0,0>\r\n");
+            } else if (c=='\x18') { ++resetCount; pending.clear(); reply("Grbl 1.1h ['$' for help]\r\n"); }
+            else if (c=='\x85') ++jogCancels;
+            else if (c=='!' || c=='~') { }
+            else if (c=='\n') { const auto command=pending.trimmed(); pending.clear(); execute(command); }
+            else if (c!='\r') pending+=c;
+        }
+    }
+    void execute(const QByteArray &line)
+    {
+        commands.append(line);
+        if (!respond) return;
+        if (line=="$$") reply("$13=0\r\nok\r\n");
+        else if (line=="$G") reply("[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F120 S0]\r\nok\r\n");
+        else if (line=="$#") reply("[G54:10,-20,30]\r\n[G92:0,0,0]\r\n[TLO:0]\r\n[PRB:0,0,0:0]\r\nok\r\n");
+        else if (line=="G4 P0") { ++barriers; if (!pauseBarrier) reply("ok\r\n"); }
+        else if (line.startsWith("G38.2")) {
+            ++probes;
+            if (failProbe) { reply("[PRB:0,0,0:0]\r\nALARM:5\r\n"); return; }
+            position[2]=TestSupport::plane(position[0],position[1]);
+            reply("[PRB:"+TestSupport::number(position[0]+10)+","+TestSupport::number(position[1]-20)+","+
+                TestSupport::number(position[2]+30)+":1]\r\n");
+            if (!pauseProbe) reply("ok\r\n");
+        } else {
+            if (line.startsWith("G0 ")||line.startsWith("G1 "))
+                for (int axis=0;axis<3;++axis) position[axis]=TestSupport::word(line,"XYZ"[axis],position[axis]);
+            reply("ok\r\n");
+        }
+    }
+    int master=-1;
+    std::unique_ptr<QSocketNotifier> notifier;
+    QByteArray pending;
+};
+
+class TestProbingIntegration : public QObject
+{
+    Q_OBJECT
+private slots:
+    void init();
+    void cleanup();
+    void probeStoreCompensate();
+    void contactWaitsForAcknowledgement();
+    void motionBarrierWaitsForCompletion();
+    void abortFailureAndDisconnect();
+    void preflightRejectsBeforeMotion();
+    void ownershipAndRealtime();
+    void parserBoundsAndInitialValues();
+    void jogUsesMetricUnits();
+    void jogCancelIsRealtime();
+    void modalStateRefreshAfterCommand();
+    void modalStateRefreshAfterReset();
+    void jogDoesNotRefreshModalState();
+private:
+    void jogLeft();
+    std::unique_ptr<SimulatedGrbl> m_fake;
+    std::unique_ptr<GrblEngine> m_engine;
+    GrblSerial *m_serial=nullptr;
+    QTemporaryDir m_directory;
+};
+void TestProbingIntegration::init()
+{
+    m_fake=std::make_unique<SimulatedGrbl>();
+    QVERIFY2(!m_fake->portName.isEmpty(),"Unable to create local PTY simulator");
+    m_serial=GrblSerial::instance();
+    QVERIFY(m_serial->connectPortName(m_fake->portName));
+    m_engine=std::make_unique<GrblEngine>(); m_engine->attach(m_serial);
+    m_engine->probe()->clear();
+    QVERIFY(m_engine->probe()->configure(0,0,2,1,3,2,5,-2,100));
+}
+void TestProbingIntegration::cleanup()
+{
+    if (m_engine) m_engine->cancelOperation();
+    if (m_serial) m_serial->disconnectPort();
+    m_engine.reset(); m_fake.reset();
+}
+void TestProbingIntegration::probeStoreCompensate()
+{
+    QSignalSpy complete(m_engine.get(),&GrblEngine::operationCompleted);
+    m_engine->startProbing();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(),1,5000);
+    QVERIFY2(m_engine->error().isEmpty(),qPrintable(m_engine->error()));
+    QVERIFY(m_engine->probe()->hasMap()); QVERIFY(m_engine->probe()->enabled()); QCOMPARE(m_fake->probes,6);
+    QFile automatic(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)+"/heightmap.json");
+    QVERIFY(automatic.open(QFile::ReadOnly)); QVERIFY(QJsonDocument::fromJson(automatic.readAll()).isObject());
+    HeightMapSurface surface; surface.setController(m_engine->probe());
+    QCOMPARE(surface.vertexData().size(),6*int(10*sizeof(float)));
+    QCOMPARE(surface.indexData().size(),2*1*6*int(sizeof(quint32)));
+    const auto *indices=reinterpret_cast<const quint32*>(surface.indexData().constData());
+    for (int i=0;i<12;++i) QVERIFY(indices[i]<6);
+    const auto filePath=m_directory.filePath("job.nc");
+    QFile file(filePath); QVERIFY(file.open(QFile::WriteOnly)); file.write("G21G90\nG1X2Y1Z-.1F120\nM5\n"); file.close();
+    m_engine->setFilePath(QUrl::fromLocalFile(filePath).toString());
+    const auto previous=m_fake->commands.size(); m_engine->start();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(),2,5000);
+    QVERIFY2(m_engine->error().isEmpty(),qPrintable(m_engine->error()));
+    QVERIFY(TestSupport::near(m_fake->position[0],2)); QVERIFY(TestSupport::near(m_fake->position[1],1));
+    QVERIFY(TestSupport::near(m_fake->position[2],0.3+TestSupport::plane(0,0),1e-6));
+    QVERIFY(m_fake->commands.size()>previous+5); QCOMPARE(m_engine->jobProgress(),1.0);
+    // Starting the same file rewinds and preflights again.
+    m_engine->start(); QTRY_COMPARE_WITH_TIMEOUT(complete.size(),3,5000);
+    QVERIFY(TestSupport::near(m_fake->position[2],0.3+TestSupport::plane(0,0),1e-6));
+}
+void TestProbingIntegration::contactWaitsForAcknowledgement()
+{
+    m_fake->pauseProbe=true; m_engine->startProbing();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->probes,1,5000);
+    QTRY_VERIFY_WITH_TIMEOUT(m_engine->probe()->busy(),1000);
+    const auto size=m_fake->commands.size();
+    QTest::qWait(30);
+    QCOMPARE(m_fake->commands.size(),size); QCOMPARE(m_engine->probe()->progress(),0.0);
+    QSignalSpy complete(m_engine.get(),&GrblEngine::operationCompleted);
+    m_fake->acknowledgeProbe();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(),1,5000);
+    QVERIFY(m_engine->probe()->hasMap());
+}
+void TestProbingIntegration::motionBarrierWaitsForCompletion()
+{
+    m_fake->pauseBarrier=true; m_engine->startProbing();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->barriers,1,1000);
+    QTest::qWait(30);
+    QCOMPARE(m_fake->probes,0);
+    for (const auto &command : m_fake->commands) QVERIFY(!command.startsWith("G0 X"));
+    QSignalSpy complete(m_engine.get(),&GrblEngine::operationCompleted);
+    m_fake->releaseBarrier();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(),1,5000);
+    QCOMPARE(m_fake->probes,6);
+}
+void TestProbingIntegration::abortFailureAndDisconnect()
+{
+    m_fake->failProbe=true; m_engine->startProbing();
+    QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(),5000);
+    QVERIFY(!m_engine->probe()->hasMap()); QVERIFY(!m_engine->error().isEmpty());
+    const auto probes=m_fake->probes;
+    QTest::qWait(30); QCOMPARE(m_fake->probes,probes);
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->status(),GrblSerial::Status::Idle,1000);
+    m_fake->failProbe=false; m_fake->pauseProbe=true;
+    m_engine->startProbing(); QTRY_COMPARE_WITH_TIMEOUT(m_fake->probes,probes+1,5000);
+    m_engine->cancelOperation();
+    QVERIFY(!m_engine->busy()); QVERIFY(!m_engine->probe()->hasMap());
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->status(),GrblSerial::Status::Idle,1000);
+    m_engine->startProbing(); QTRY_VERIFY_WITH_TIMEOUT(m_engine->probe()->busy(),5000);
+    m_serial->disconnectPort();
+    QVERIFY(!m_engine->busy()); QVERIFY(!m_engine->probe()->hasMap());
+}
+void TestProbingIntegration::preflightRejectsBeforeMotion()
+{
+    QSignalSpy complete(m_engine.get(),&GrblEngine::operationCompleted);
+    m_engine->startProbing(); QTRY_COMPARE_WITH_TIMEOUT(complete.size(),1,5000);
+    QFile file(m_directory.filePath("bad.nc")); QVERIFY(file.open(QFile::WriteOnly));
+    file.write("G1X1F100\nG92Z0\n"); file.close();
+    m_engine->setFilePath(QUrl::fromLocalFile(file.fileName()).toString());
+    auto count=m_fake->commands.size();
+    m_engine->start(); QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(),5000);
+    QVERIFY(m_engine->error().contains("Line 2"));
+    for (auto line : m_fake->commands.mid(count)) QVERIFY(line.startsWith('$'));
+    QCOMPARE(m_fake->resetCount,0); // A preflight rejection does not reset/move the machine.
+    QVERIFY(m_engine->probe()->enabled());
+    count=m_fake->commands.size(); m_engine->start();
+    QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(),5000);
+    QVERIFY(m_engine->error().contains("Line 2"));
+    for (auto line : m_fake->commands.mid(count)) QVERIFY(line.startsWith('$'));
+}
+void TestProbingIntegration::ownershipAndRealtime()
+{
+    m_fake->respond=false; m_engine->startProbing();
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$$"),1000);
+    const auto count=m_fake->commands.size();
+    m_serial->sendCommand(QByteArray("G0X999"));
+    m_engine->home();
+    m_serial->sendCommand(QByteArray("?"),CommandPriority::Realtime);
+    QTest::qWait(30); QCOMPARE(m_fake->commands.size(),count);
+    m_engine->cancelOperation(); QVERIFY(!m_engine->busy());
+    m_fake->respond=true;
+    m_serial->sendCommand(QByteArray("G0 X1"));
+    QTest::qWait(10); QCOMPARE(m_fake->commands.size(),count);
+    m_fake->reply("ok\r\n"); // The cancelled query still has an outstanding acknowledgement.
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("G0 X1"),1000);
+}
+void TestProbingIntegration::parserBoundsAndInitialValues()
+{
+    GrblCoordinates coordinate;
+    QVERIFY(coordinate.update("1,2,3"));
+    QVERIFY(!coordinate.update("4,5,6,7")); QCOMPARE(coordinate.x(),1.0);
+    QVERIFY(!coordinate.update("nan,2,3")); QCOMPARE(coordinate.x(),1.0);
+    GrblStatus status;
+    status.parseRawData("<Idle|MPos:1,2,3|WCO:0,0,0|FS:123.456,1000>\r\n");
+    QVERIFY(status.isValid()); QCOMPARE(status.feedSpeed(),123.456);
+    status.parseRawData("<Idle|MPos:1,2,3,4>\r\n"); QVERIFY(!status.isValid());
+    GrblGCodeState gcode;
+    QCOMPARE(gcode.feedRate(),0.0); QCOMPARE(gcode.spindleSpeed(),0.0); QCOMPARE(gcode.toolNumber(),0);
+    QCOMPARE(gcode.feedRateMode(),GrblGCodeState::PerMinute); QCOMPARE(gcode.spindleState(),GrblGCodeState::SpindleStop);
+}
+void TestProbingIntegration::jogLeft()
+{
+    m_engine->grblStatus()->parseRawData("<Idle|MPos:0,0,0|FS:0,0>\r\n");
+    QVERIFY(m_engine->jog()->jog(GrblJogController::JogDirections(GrblJogController::JogDirection::Left)));
+}
+void TestProbingIntegration::jogUsesMetricUnits()
+{
+    // GRBL reads jog targets in the modal units; after G20 millimetre targets
+    // would travel 25.4 times too far unless the jog line selects G21 itself.
+    m_fake->commands.clear();
+    jogLeft();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(),1,2000);
+    QVERIFY2(m_fake->commands[0].startsWith("$J=G21G53"),m_fake->commands[0].constData());
+}
+void TestProbingIntegration::jogCancelIsRealtime()
+{
+    // A queued 0x85 would wait behind a line still waiting for "ok".
+    m_fake->respond=false;
+    m_serial->sendCommand(QByteArray("G4 P1"),CommandPriority::Back);
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(),1,2000);
+    QVERIFY(m_engine->jog()->cancel());
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogCancels,1,2000);
+    m_fake->respond=true; m_fake->reply("ok\r\n");
+    QTest::qWait(50);
+    // A queued cancel would append an empty line after 0x85.
+    QVERIFY(!m_fake->commands.contains(QByteArray()));
+}
+void TestProbingIntegration::modalStateRefreshAfterCommand()
+{
+    m_fake->commands.clear();
+    m_serial->sendCommand(QByteArray("G20"),CommandPriority::Front);
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands,QByteArrayList({"G20","$G"}),2000);
+    QTest::qWait(50);
+    QCOMPARE(m_fake->commands,QByteArrayList({"G20","$G"})); // $G itself triggers nothing.
+}
+void TestProbingIntegration::modalStateRefreshAfterReset()
+{
+    m_fake->commands.clear();
+    m_engine->reset();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount,1,2000);
+    // The welcome line means gc_init() restored default modal state.
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands,QByteArrayList({"$G"}),2000);
+}
+void TestProbingIntegration::jogDoesNotRefreshModalState()
+{
+    m_fake->commands.clear();
+    jogLeft();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(),1,2000);
+    QTest::qWait(50);
+    QCOMPARE(m_fake->commands.size(),1);
+}
+int main(int argc,char **argv)
+{
+    QTemporaryDir data;
+    qputenv("XDG_DATA_HOME",data.path().toUtf8());
+    QGuiApplication app(argc,argv);
+    TestProbingIntegration test;
+    return QTest::qExec(&test,argc,argv);
+}
+#include "test_probing_integration.moc"

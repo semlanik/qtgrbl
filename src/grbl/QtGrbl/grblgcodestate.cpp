@@ -120,12 +120,15 @@ GrblGCodeState::GrblGCodeState(const QByteArray &stateData, QObject *parent) : G
   , m_planeSelect(XYPlane)
   , m_distanceMode(AbsoluteProgramming)
   , m_arcIJKDistanceMode(true)
-  , m_feedRate(PerMinute)
+  , m_feedRateMode(PerMinute)
+  , m_feedRate(0)
+  , m_toolNumber(0)
   , m_unitsMode(Millimeters)
   , m_cutterRadiusCompensation(true)
   , m_toolLengthOffset(CompensationCancel)
   , m_programMode(CompulsoryStop)
-  , m_spindleSpeed(SpindleStop)
+  , m_spindleState(SpindleStop)
+  , m_spindleSpeed(0)
   , m_coolantState(CoolantOff)
 {
     parseRawData(stateData);
@@ -223,7 +226,6 @@ void GrblGCodeState::setToolNumber(int toolNumber)
 
 void GrblGCodeState::setSpindleSpeed(qreal spindleSpeed)
 {
-    qWarning("Floating point comparison needs context sanity check");
     if (qFuzzyCompare(m_spindleSpeed, spindleSpeed))
         return;
 
@@ -233,7 +235,6 @@ void GrblGCodeState::setSpindleSpeed(qreal spindleSpeed)
 
 void GrblGCodeState::setFeedRate(qreal feedRate)
 {
-    qWarning("Floating point comparison needs context sanity check");
     if (qFuzzyCompare(m_feedRate, feedRate))
         return;
 
