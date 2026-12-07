@@ -54,7 +54,8 @@ selects the style and registers the bundled fonts (IBM Plex Mono, Architects
 Daughter, DSEG14 for the digit readouts). Use `Theme` values instead of literal
 colors: `Theme` has three palettes (blueprint, the default; dark; light) under
 the same role names, switched with `Theme.setTheme()` from `ThemeSelector` at
-the top of the right panel. The choice is saved in `appearance.ini` in the app
+the top of the right panel, beside the `LanguageSelector` (see
+[Build and checks](build-and-checks.md#translations)). The choice is saved in `appearance.ini` in the app
 config folder; the paper grid repaints on `Theme.nameChanged`. Anything with a visible edge snaps to the 16 px drafting grid: sizes in
 whole `Theme.grid` cells, positions from window-relative edges or centres
 rounded with `Theme.snap()`; `DashedRect` strokes on the box edge so

@@ -41,7 +41,7 @@ Popup {
         acceptLabel: qsTr("Save")
         defaultSuffix: ".sgrbl"
         fileMode: FileDialog.SaveFile
-        nameFilters: [ "GRBL setting files (*.sgrbl)" ]
+        nameFilters: [ qsTr("GRBL setting files (*.sgrbl)") ]
         onAccepted: function() {
             GrblEngine.saveSettings(saveAsDialog.selectedFile)
             saveAsDialog.selectedFile = "";

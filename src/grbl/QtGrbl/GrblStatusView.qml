@@ -32,7 +32,7 @@ import BlueprintTheme
 BlueprintPanel {
     id: root
     title: qsTr("Position")
-    note: qsTr("STATUS: ") + (GrblEngine.grblStatus.isValid ? GrblEngine.grblStatus.grblStateString.toUpperCase() : "—")
+    note: qsTr("STATUS: %1").arg(GrblEngine.grblStatus.isValid ? GrblEngine.grblStatus.grblStateString.toUpperCase() : "—")
     width: parent ? parent.width : 0
 
     Column {

@@ -33,10 +33,11 @@ namespace QtGrbl {
 class GCodeCompensator
 {
 public:
-    struct Options {
+    struct Options
+    {
         double referenceZ = 0;
         double maximumSegmentLength = 1; // mm
-        double chordTolerance = 0.002;   // mm, including surface approximation
+        double chordTolerance = 0.002; // mm, including surface approximation
         int maximumOutputLines = 200000;
     };
     // Transactional: on failure output is empty and no serial commands are sent.
@@ -44,4 +45,4 @@ public:
                           const MachineSnapshot &initial, const Options &options,
                           QByteArrayList &output, QString &error);
 };
-}
+} // namespace QtGrbl

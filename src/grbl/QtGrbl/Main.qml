@@ -100,7 +100,7 @@ Window {
                         anchors.left: parent.left
                         width: Theme.snap(parent.width / 2)
                         objectName: "reset0Button"
-                        text: "Reset to 0"
+                        text: qsTr("Reset to 0")
                         StatePolicy.allowed: "idle"
                         onClicked: {
                             GrblEngine.resetToZero();
@@ -110,7 +110,7 @@ Window {
                         x: reset0Button.width
                         width: parent.width - reset0Button.width
                         objectName: "return0Button"
-                        text: "Return to 0"
+                        text: qsTr("Return to 0")
                         StatePolicy.allowed: "idle"
                         onClicked: {
                             GrblEngine.returnToZero();
@@ -135,12 +135,29 @@ Window {
         maxWidth: root.width - leftToolbar.width - toolBar.width
         position: "right"
         content: ObjectModel {
-            BlueprintSection {
-                objectName: "themeSection"
+            // Theme and language side by side, one cell apart.
+            Item {
+                objectName: "appearanceRow"
                 width: parent ? parent.width : 0
-                title: qsTr("Theme")
-                ThemeSelector {
-                    width: parent.width
+                height: Math.max(themeSection.height, languageSection.height)
+                BlueprintSection {
+                    id: themeSection
+                    objectName: "themeSection"
+                    width: parent.width - languageSection.width - Theme.grid
+                    title: qsTr("Theme")
+                    ThemeSelector {
+                        width: parent.width
+                    }
+                }
+                BlueprintSection {
+                    id: languageSection
+                    objectName: "languageSection"
+                    x: parent.width - width
+                    width: languageSelector.width
+                    title: qsTr("Language")
+                    LanguageSelector {
+                        id: languageSelector
+                    }
                 }
             }
             BlueprintSection {
@@ -334,7 +351,7 @@ Window {
             }
             ToolButton {
                 objectName: "updateButton"
-                text: "Update"
+                text: qsTr("Update")
                 StatePolicy.allowed: "disconnected"
                 onClicked: {
                     GrblSerial.updatePortList()
@@ -342,14 +359,14 @@ Window {
             }
             ToolButton {
                 objectName: "connectButton"
-                text: stateMachine.currentState === "disconnected" ? "Connect" : "Disconnect"
+                text: stateMachine.currentState === "disconnected" ? qsTr("Connect") : qsTr("Disconnect")
                 onClicked: {
                     stateMachine.toggleConnect()
                 }
             }
             ToolButton {
                 objectName: "selectFileButton"
-                text: "Select file"
+                text: qsTr("Select file")
                 StatePolicy.allowed: "idle"
                 onClicked: {
                     fileSelection.open()
@@ -357,7 +374,7 @@ Window {
             }
             ToolButton {
                 objectName: "homeButton"
-                text: "Find home"
+                text: qsTr("Find home")
                 StatePolicy.allowed: "idle|alarm"
                 onClicked: {
                     GrblEngine.home();
@@ -365,7 +382,7 @@ Window {
             }
             ToolButton {
                 objectName: "startButton"
-                text: "Start"
+                text: qsTr("Start")
                 visible: enabled
                 StatePolicy.allowed: "idle"
                 onClicked: {
@@ -374,7 +391,7 @@ Window {
             }
             ToolButton {
                 objectName: "stopButton"
-                text: "Stop"
+                text: qsTr("Stop")
                 visible: enabled
                 StatePolicy.allowed: "running"
                 onClicked: {
@@ -383,7 +400,7 @@ Window {
             }
             ToolButton {
                 objectName: "resetAlarmButton"
-                text: "Reset Alarm"
+                text: qsTr("Reset Alarm")
                 StatePolicy.allowed: "alarm"
                 onClicked: {
                     GrblEngine.resetAlarm();
@@ -391,7 +408,7 @@ Window {
             }
             ToolButton {
                 objectName: "holdButton"
-                text: "Hold"
+                text: qsTr("Hold")
                 StatePolicy.forbidden: "hold|alarm|disconnected"
                 onClicked: {
                     GrblEngine.hold();
@@ -399,7 +416,7 @@ Window {
             }
             ToolButton {
                 objectName: "resumeButton"
-                text: "Resume"
+                text: qsTr("Resume")
                 // Door:0 (closed) also waits for cycle start; GRBL ignores it while ajar.
                 StatePolicy.allowed: "hold|door"
                 onClicked: {
@@ -408,7 +425,7 @@ Window {
             }
             ToolButton {
                 objectName: "resetButton"
-                text: "Reset"
+                text: qsTr("Reset")
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Soft reset (Ctrl-X): the only exit from Sleep and the abort for homing")
                 StatePolicy.allowed: "connected"
@@ -420,7 +437,7 @@ Window {
                 objectName: "settingsButton"
                 icon.source: "qrc:/qtgrbl/res/services-48.png"
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("Grbl Settings")
+                ToolTip.text: qsTr("GRBL settings")
                 onClicked: {
                     settings.open()
                 }

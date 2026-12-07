@@ -27,11 +27,11 @@
 
 #include "qtgrblcommon.h"
 
-#include <QDebug>
-#include <optional>
-#include <QByteArrayList>
-#include <QMetaEnum>
 #include "ProbeControl/grblnumeric.h"
+#include <QByteArrayList>
+#include <QDebug>
+#include <QMetaEnum>
+#include <optional>
 
 Q_STATIC_LOGGING_CATEGORY(StatusParsing, "qtgrbl.status.parsing")
 #define dumpParsing qCDebug(StatusParsing)
@@ -56,11 +56,12 @@ qreal GrblCoordinates::z() const
 bool GrblCoordinates::update(QByteArrayView data)
 {
     Numeric::Position parsed;
-    if (!Numeric::triplet(data.toByteArray(),parsed)) return false;
-    bool changed=false;
-    for (size_t i=0;i<3;++i) {
-        changed |= m_coord[i]!=parsed[i];
-        m_coord[i]=parsed[i];
+    if (!Numeric::triplet(data.toByteArray(), parsed))
+        return false;
+    bool changed = false;
+    for (size_t i = 0; i < 3; ++i) {
+        changed |= m_coord[i] != parsed[i];
+        m_coord[i] = parsed[i];
     }
     return changed;
 }
@@ -69,10 +70,11 @@ QDebug operator<<(QDebug debug, const GrblCoordinates &coord)
 {
     const QDebugStateSaver save(debug);
     debug.nospace().noquote();
-    debug << "GrblCoordinates(x: " << coord.m_coord[GrblCoordinates::X] << ", y: " << coord.m_coord[GrblCoordinates::Y] << ", z: " << coord.m_coord[GrblCoordinates::Z] << ')';
+    debug << "GrblCoordinates(x: " << coord.m_coord[GrblCoordinates::X]
+          << ", y: " << coord.m_coord[GrblCoordinates::Y]
+          << ", z: " << coord.m_coord[GrblCoordinates::Z] << ')';
     return debug;
 }
-
 
 namespace {
 // XYZ from a position field. Builds with more axes (grblHAL, 4-axis GRBL)
@@ -91,7 +93,7 @@ std::optional<GrblCoordinates> xyz(QByteArrayView value)
     result.update(text);
     return result;
 }
-}
+} // namespace
 
 // Optional fields of one report, applied together once the report is accepted.
 struct GrblStatus::Fields
@@ -104,6 +106,7 @@ struct GrblStatus::Fields
 
 GrblStatus::GrblStatus()
 {
+    connect(this, &GrblStatus::grblStateChanged, this, &GrblStatus::grblStateStringChanged);
     // The state text reads "-" while invalid, so it changes with isValid.
     // isValidChanged follows every report; re-announce only on a real change.
     connect(this, &GrblAbstractDataModel::isValidChanged, this, [this] {
@@ -117,9 +120,10 @@ GrblStatus::GrblStatus()
 
 bool GrblStatus::parseData()
 {
-    const auto raw=m_raw.trimmed();
-    if (!raw.startsWith('<') || !raw.endsWith('>') || raw.size()<3) return false;
-    QByteArrayView data(raw.constData()+1,raw.size()-2);
+    const auto raw = m_raw.trimmed();
+    if (!raw.startsWith('<') || !raw.endsWith('>') || raw.size() < 3)
+        return false;
+    QByteArrayView data(raw.constData() + 1, raw.size() - 2);
     dumpParsing << "GrblStatus::parseData" << data;
 
     // The machine state decides whether the report is usable; a malformed
@@ -128,7 +132,8 @@ bool GrblStatus::parseData()
     GrblState state = GrblState::Invalid;
     Fields fields;
     bool stateOk = false;
-    for (qsizetype end = data.indexOf('|'), start = 0; start < data.size(); end = data.indexOf('|', start)) {
+    for (qsizetype end = data.indexOf('|'), start = 0; start < data.size();
+         end = data.indexOf('|', start)) {
         if (end < 0)
             end = data.size();
         const QByteArrayView dataPart(data.cbegin() + start, data.cbegin() + end);
@@ -172,9 +177,9 @@ bool GrblStatus::parseData()
 
 void GrblStatus::resetData()
 {
-    m_mPos = {};
-    m_wPos = {};
-    m_wCO = {};
+    m_mPos = { };
+    m_wPos = { };
+    m_wCO = { };
     m_wcoKnown = false;
     m_lastUpdateMPos = false;
     setFeedSpeed(0);
@@ -242,7 +247,32 @@ void GrblStatus::parseStatusField(QByteArrayView data, Fields &fields) const
 
 QString GrblStatus::grblStateString() const
 {
-    return enumToString(m_grblState, isValid());
+    if (!isValid())
+        return QStringLiteral("-");
+    // GRBL's state names, shown to the user.
+    switch (m_grblState) {
+    case GrblState::Idle:
+        return tr("Idle");
+    case GrblState::Run:
+        return tr("Run");
+    case GrblState::Hold:
+        return tr("Hold", "machine state");
+    case GrblState::Jog:
+        return tr("Jog");
+    case GrblState::Alarm:
+        return tr("Alarm");
+    case GrblState::Door:
+        return tr("Door");
+    case GrblState::Check:
+        return tr("Check");
+    case GrblState::Home:
+        return tr("Home");
+    case GrblState::Sleep:
+        return tr("Sleep");
+    case GrblState::Invalid:
+        break;
+    }
+    return QStringLiteral("-");
 }
 
 void GrblStatus::setFeedSpeed(qreal newFeedSpeed)
@@ -253,4 +283,4 @@ void GrblStatus::setFeedSpeed(qreal newFeedSpeed)
     emit feedSpeedChanged();
 }
 
-}
+} // namespace QtGrbl

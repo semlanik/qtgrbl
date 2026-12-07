@@ -61,6 +61,15 @@ GrblPopup {
         }
     }
 
+    // The texts are set when shown: show them again in a new language.
+    Connections {
+        target: GrblLanguage
+        function onLanguageChanged() {
+            if (root.shown !== "")
+                root.show(root.shown)
+        }
+    }
+
     Connections {
         target: root.serial
         function onAlarmCodeChanged() {

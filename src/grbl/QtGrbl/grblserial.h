@@ -26,14 +26,14 @@
 #pragma once
 
 #include <QObject>
-#include <QStringList>
-#include <QSerialPort>
-#include <memory>
 #include <QQueue>
+#include <QSerialPort>
+#include <QStringList>
+#include <memory>
 
-#include "qtgrblcommon.h"
-#include "qmlsingletonebase.h"
 #include "grblremotemessagebuffer.h"
+#include "qmlsingletonebase.h"
+#include "qtgrblcommon.h"
 
 namespace QtGrbl {
 
@@ -48,8 +48,7 @@ class GrblSerial : public QObject
     Q_PROPERTY(int errorCode READ errorCode NOTIFY errorCodeChanged)
     Q_PROPERTY(int alarmCode READ alarmCode NOTIFY alarmCodeChanged)
 public:
-    enum class Status : uint8_t
-    {
+    enum class Status : uint8_t {
         Unknown, //! Not connected
         Idle, //! No command is sent, no response awaiting
         Busy, //! Command is sent, awating for response
@@ -61,7 +60,7 @@ public:
 
     Q_DISABLE_COPY_MOVE(GrblSerial)
 
-    static GrblSerial* instance()
+    static GrblSerial *instance()
     {
         static GrblSerial instance;
         return &instance;
@@ -82,14 +81,17 @@ public:
     void discardPendingCommands(bool keepActive = false);
     bool hasPendingCommands() const { return !m_queue.isEmpty() || !m_activeCommand.isEmpty(); }
 
-    void sendCommand(const QString &command, QtGrbl::CommandPriority prio = QtGrbl::CommandPriority::Back);
-    void sendCommand(const QByteArray &command, QtGrbl::CommandPriority prio = QtGrbl::CommandPriority::Back);
-    void sendCommand(QByteArrayList commands, QtGrbl::CommandPriority prio = QtGrbl::CommandPriority::Back);
+    void sendCommand(const QString &command,
+                     QtGrbl::CommandPriority prio = QtGrbl::CommandPriority::Back);
+    void sendCommand(const QByteArray &command,
+                     QtGrbl::CommandPriority prio = QtGrbl::CommandPriority::Back);
+    void sendCommand(QByteArrayList commands,
+                     QtGrbl::CommandPriority prio = QtGrbl::CommandPriority::Back);
 
     QStringList portList() const { return m_portList; }
     Status status() const { return m_status; }
     bool isConnected() const;
-    int errorCode() const {return m_errorCode; };
+    int errorCode() const { return m_errorCode; };
     int alarmCode() const { return m_alarmCode; }
     int selectedPort() const { return m_selectedPort; }
 
@@ -97,7 +99,6 @@ public:
     void setErrorCode(int code);
     void setAlarmCode(int code);
     void setSelectedPort(int selectedPort);
-
 
 signals:
     void responseReceived(const QByteArray &response);
@@ -142,4 +143,4 @@ class QmlGrblSerial : public QmlSingletoneBase<GrblSerial>
     QML_NAMED_ELEMENT(GrblSerial)
 };
 
-}
+} // namespace QtGrbl

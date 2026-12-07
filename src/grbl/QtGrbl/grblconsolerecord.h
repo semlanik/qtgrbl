@@ -25,8 +25,8 @@
 
 #pragma once
 
-#include <QObject>
 #include <QDateTime>
+#include <QObject>
 #include <QtQmlIntegration>
 
 namespace QtGrbl {
@@ -41,29 +41,16 @@ class GrblConsoleRecord : public QObject
     Q_PROPERTY(QDateTime timestamp READ timestamp CONSTANT)
     Q_PROPERTY(QString log READ log CONSTANT)
 public:
-    enum Type {
-        Command,
-        Response,
-        Status
-    };
+    enum Type { Command, Response, Status };
     Q_ENUM(Type)
 
     GrblConsoleRecord(Type type, const QDateTime &timestamp, const QString &log);
 
-    Type type() const
-    {
-        return m_type;
-    }
+    Type type() const { return m_type; }
 
-    QDateTime timestamp() const
-    {
-        return m_timestamp;
-    }
+    QDateTime timestamp() const { return m_timestamp; }
 
-    QString log() const
-    {
-        return m_log;
-    }
+    QString log() const { return m_log; }
 
 private:
     Type m_type;
@@ -71,4 +58,4 @@ private:
     QString m_log;
 };
 
-}
+} // namespace QtGrbl

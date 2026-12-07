@@ -26,8 +26,8 @@
 #pragma once
 
 #include <QObject>
-#include <optional>
 #include <QtQmlIntegration>
+#include <optional>
 
 class DigitalNumberDisplayImpl : public QObject
 {

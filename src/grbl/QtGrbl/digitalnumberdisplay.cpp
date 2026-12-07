@@ -25,9 +25,9 @@
 
 #include "digitalnumberdisplay.h"
 
-#include <cmath>
 #include <QByteArray>
 #include <QLoggingCategory>
+#include <cmath>
 
 Q_STATIC_LOGGING_CATEGORY(DigitDisplay, "qtgrbl.digitdisplay", QtWarningMsg)
 
@@ -125,20 +125,27 @@ void DigitalNumberDisplayImpl::recalculate()
     };
     // Both components are stored as int. Bound precision before formatting,
     // and let checked decimal parsing reject values outside that storage range.
-    if (!m_value || !std::isfinite(*m_value) || m_before < 1 || m_before > 10
-        || m_after < 1 || m_after > 9) {
+    if (!m_value || !std::isfinite(*m_value) || m_before < 1 || m_before > 10 || m_after < 1
+        || m_after > 9) {
         invalid();
         return;
     }
     const auto text = QByteArray::number(std::abs(*m_value), 'f', m_after);
     const auto point = text.indexOf('.');
-    if (point <= 0) { invalid(); return; }
+    if (point <= 0) {
+        invalid();
+        return;
+    }
     bool integerOk = false, decimalOk = false;
     const int integer = text.first(point).toInt(&integerOk);
     const int decimal = text.sliced(point + 1).toInt(&decimalOk);
-    if (!integerOk || !decimalOk) { invalid(); return; }
+    if (!integerOk || !decimalOk) {
+        invalid();
+        return;
+    }
     int decimalDigits = 1;
-    for (int remaining = decimal; remaining >= 10; remaining /= 10) ++decimalDigits;
+    for (int remaining = decimal; remaining >= 10; remaining /= 10)
+        ++decimalDigits;
     setIntegerValue(integer);
     setDecimalValue(decimal);
     setCalculatedBefore(int(point));
@@ -155,8 +162,8 @@ QDebug operator<<(QDebug debug, const DigitalNumberDisplayImpl &data)
     debug.nospace().noquote();
     debug << "DigitalNumberDisplayImpl(value: " << data.m_value << ", before: " << data.m_before
           << ", after: " << data.m_after << ", decimalValue: " << data.m_decimalValue
-          << ", integerValue: " << data.m_integerValue << ", calculatedBefore: "
-          << data.m_calculatedBefore << ", calculatedAfter: " << data.m_calculatedAfter
-          << ", fits: " << data.m_fits << ")";
+          << ", integerValue: " << data.m_integerValue
+          << ", calculatedBefore: " << data.m_calculatedBefore
+          << ", calculatedAfter: " << data.m_calculatedAfter << ", fits: " << data.m_fits << ")";
     return debug;
 }

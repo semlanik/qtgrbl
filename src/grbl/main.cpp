@@ -22,13 +22,14 @@
  * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
  * DEALINGS IN THE SOFTWARE.
  */
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
-#include <QFontDatabase>
 #include <QQuickStyle>
 
 #include "grblconsole.h"
 #include "grblengine.h"
+#include "grbllanguage.h"
 #include "grblserial.h"
 
 #include <QSurfaceFormat>
@@ -37,29 +38,35 @@
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
-    for (const auto *font : {"DSEG14.ttf", "IBMPlexMono-Regular.ttf", "IBMPlexMono-Medium.ttf",
-                             "IBMPlexMono-SemiBold.ttf", "ArchitectsDaughter-Regular.ttf"})
-        QFontDatabase::addApplicationFont(QStringLiteral(":/qtgrbl/fonts/") + QLatin1StringView(font));
+    for (const auto *font : { "DSEG14.ttf", "IBMPlexMono-Regular.ttf", "IBMPlexMono-Medium.ttf",
+                              "IBMPlexMono-SemiBold.ttf", "ArchitectsDaughter-Regular.ttf" })
+        QFontDatabase::addApplicationFont(QStringLiteral(":/qtgrbl/fonts/")
+                                          + QLatin1StringView(font));
     // Blueprint drawing style; controls it does not define fall back to Basic.
     QQuickStyle::setStyle(QStringLiteral("Blueprint"));
-//    QSurfaceFormat::setDefaultFormat(QQuick3D::idealSurfaceFormat());
-    //Make connections between components
+    //    QSurfaceFormat::setDefaultFormat(QQuick3D::idealSurfaceFormat());
+    // Make connections between components
     QtGrbl::GrblEngine::instance()->attach(QtGrbl::GrblSerial::instance());
-    QObject::connect(QtGrbl::GrblConsole::instance(), qOverload<const QString &, QtGrbl::CommandPriority>(&QtGrbl::GrblConsole::sendCommand),
-                     QtGrbl::GrblSerial::instance(), qOverload<const QString &, QtGrbl::CommandPriority>(&QtGrbl::GrblSerial::sendCommand));
+    QObject::connect(QtGrbl::GrblConsole::instance(),
+                     qOverload<const QString &,
+                               QtGrbl::CommandPriority>(&QtGrbl::GrblConsole::sendCommand),
+                     QtGrbl::GrblSerial::instance(),
+                     qOverload<const QString &,
+                               QtGrbl::CommandPriority>(&QtGrbl::GrblSerial::sendCommand));
     QObject::connect(QtGrbl::GrblSerial::instance(), &QtGrbl::GrblSerial::commandSent,
                      QtGrbl::GrblConsole::instance(), &QtGrbl::GrblConsole::writeCommand);
     QObject::connect(QtGrbl::GrblSerial::instance(), &QtGrbl::GrblSerial::responseReceived,
                      QtGrbl::GrblConsole::instance(), &QtGrbl::GrblConsole::writeResponse);
     app.setFont(QFont("IBM Plex Mono", 10));
 
+    // The saved language, else the system's; switchable at runtime.
+    QtGrbl::GrblLanguage::instance()->initialize();
+
     QQmlApplicationEngine engine;
+    QtGrbl::GrblLanguage::instance()->setEngine(&engine);
     QObject::connect(
-        &engine,
-        &QQmlApplicationEngine::objectCreationFailed,
-        &app,
-        []() { QCoreApplication::exit(-1); },
-        Qt::QueuedConnection);
+        &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
+        []() { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
     engine.loadFromModule("QtGrbl", "Main");
     return app.exec();
 }

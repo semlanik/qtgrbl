@@ -108,7 +108,7 @@ Item {
             Rectangle { width: parent.width; height: Theme.line; color: Theme.faintInk }
             DimensionLabel {
                 anchors.centerIn: parent
-                text: "X " + root.travelX.toFixed(0) + " MM · $130"
+                text: qsTr("X %1 MM · $130").arg(root.travelX.toFixed(0))
             }
         }
         // Y dimension line one cell right of the envelope.
@@ -119,7 +119,7 @@ Item {
             DimensionLabel {
                 anchors.centerIn: parent
                 rotation: 90
-                text: "Y " + root.travelY.toFixed(0) + " MM · $131"
+                text: qsTr("Y %1 MM · $131").arg(root.travelY.toFixed(0))
             }
         }
         // Machine zero (home) at the top-right corner: crosshair three cells
@@ -174,7 +174,7 @@ Item {
             x: Theme.padding
             height: 2 * Theme.grid
             verticalAlignment: Text.AlignVCenter
-            text: "QtGrbl CNC Controller"
+            text: qsTr("QtGrbl CNC Controller")
             color: Theme.ink
             font { family: Theme.handFamily; pointSize: 14 }
         }
@@ -182,7 +182,7 @@ Item {
         Repeater {
             model: [
                 { label: qsTr("STATUS"), value: GrblEngine.grblStatus.isValid ? GrblEngine.grblStatus.grblStateString.toUpperCase() : "—" },
-                { label: qsTr("UNITS"), value: !GrblEngine.gcodeState.isValid ? "—" : GrblEngine.gcodeState.unitsMode === GrblGCodeState.Inches ? "INCH" : "MM" },
+                { label: qsTr("UNITS"), value: !GrblEngine.gcodeState.isValid ? "—" : GrblEngine.gcodeState.unitsMode === GrblGCodeState.Inches ? qsTr("INCH") : qsTr("MM") },
                 { label: qsTr("SHEET"), value: "1 / 1" }
             ]
             delegate: Item {

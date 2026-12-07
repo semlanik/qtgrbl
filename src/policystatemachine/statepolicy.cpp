@@ -23,8 +23,8 @@
 
 #include "statepolicy.h"
 
-#include <QQuickItem>
 #include <QPointer>
+#include <QQuickItem>
 
 void StatePolicyCollection::enterState(const QString &state)
 {
@@ -41,15 +41,20 @@ void StatePolicyCollection::exitState(const QString &state)
 
 void StatePolicyCollection::scheduleEvaluation()
 {
-    if (m_evaluationPending) return;
+    if (m_evaluationPending)
+        return;
     m_evaluationPending = true;
     // Apply the final active configuration, not the gap between leaf states.
     // Disabling a control in that gap would cancel a held mouse/button grab.
-    QMetaObject::invokeMethod(this, [this] {
-        m_evaluationPending = false;
-        const auto policies = m_policies;
-        for (const auto &policy : policies) execPolicy(policy);
-    }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(
+        this,
+        [this] {
+            m_evaluationPending = false;
+            const auto policies = m_policies;
+            for (const auto &policy : policies)
+                execPolicy(policy);
+        },
+        Qt::QueuedConnection);
 }
 
 void StatePolicyCollection::execPolicy(StatePolicyAttached *policy)
@@ -68,7 +73,7 @@ void StatePolicyCollection::execPolicy(StatePolicyAttached *policy)
 
     bool result = allowed.isEmpty() || allowed.first().isEmpty();
     for (const auto &policy : allowed) {
-        qDebug() << "check" <<  policy << "in " << m_stateList;
+        qDebug() << "check" << policy << "in " << m_stateList;
         if (m_stateList.contains(policy)) {
             result = true;
             break;
@@ -76,7 +81,7 @@ void StatePolicyCollection::execPolicy(StatePolicyAttached *policy)
     }
 
     for (const auto &policy : forbidden) {
-        qDebug() << "check" <<  policy << "in " << m_stateList;
+        qDebug() << "check" << policy << "in " << m_stateList;
         if (m_stateList.contains(policy)) {
             result = false;
             break;
@@ -84,8 +89,7 @@ void StatePolicyCollection::execPolicy(StatePolicyAttached *policy)
     }
 
     qDebug() << "Execute policy for states: " << item->objectName() << "stateList:" << m_stateList
-             << " allowed: " << allowed << " forbidden: " << forbidden
-             << "result: " << result;
+             << " allowed: " << allowed << " forbidden: " << forbidden << "result: " << result;
     item->setEnabled(result);
 }
 
@@ -109,14 +113,18 @@ void StatePolicyAttached::setForbidden(QString forbidden)
 
 void StatePolicyCollection::add(StatePolicyAttached *policy)
 {
-    if (!policy) return;
+    if (!policy)
+        return;
     m_policies.removeIf([](const auto &entry) { return entry.isNull(); });
-    if (m_policies.contains(policy)) return;
+    if (m_policies.contains(policy))
+        return;
     m_policies.append(policy);
     // The policy is the sender: destruction disconnects these callbacks before
     // their captured pointer can be used again. The collection owns the context.
-    connect(policy, &StatePolicyAttached::allowedChanged, this, [this, policy] { execPolicy(policy); });
-    connect(policy, &StatePolicyAttached::forbiddenChanged, this, [this, policy] { execPolicy(policy); });
+    connect(policy, &StatePolicyAttached::allowedChanged, this,
+            [this, policy] { execPolicy(policy); });
+    connect(policy, &StatePolicyAttached::forbiddenChanged, this,
+            [this, policy] { execPolicy(policy); });
     execPolicy(policy);
 }
 

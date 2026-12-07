@@ -29,10 +29,10 @@
 
 #include <list>
 
-#include "universallistmodel.h"
 #include "grblconsolerecord.h"
-#include "qtgrblcommon.h"
 #include "qmlsingletonebase.h"
+#include "qtgrblcommon.h"
+#include "universallistmodel.h"
 
 namespace QtGrbl {
 
@@ -47,7 +47,7 @@ public:
     GrblConsole(QObject *parent = nullptr);
     virtual ~GrblConsole() = default;
 
-    static GrblConsole* instance()
+    static GrblConsole *instance()
     {
         static GrblConsole instance;
         return &instance;
@@ -60,24 +60,15 @@ public:
     void writeCommand(const QByteArray &buffer);
     void writeResponse(const QByteArray &buffer);
 
-    bool saveToFile() const
-    {
-        return m_logFile.isOpen();
-    }
+    bool saveToFile() const { return m_logFile.isOpen(); }
 
     void setSaveToFile(bool value);
     Q_INVOKABLE QString moveHistoryUp();
     Q_INVOKABLE QString moveHistoryDown();
 
-    QString recentInput() const
-    {
-        return m_recentInput;
-    }
+    QString recentInput() const { return m_recentInput; }
 
-    bool noStatus() const
-    {
-        return m_noStatus;
-    }
+    bool noStatus() const { return m_noStatus; }
 
 public slots:
     void setUserInput(const QString &recentInput);
@@ -109,5 +100,4 @@ class QmlGrblConsole : public QmlSingletoneBase<GrblConsole>
     QML_NAMED_ELEMENT(GrblConsole)
 };
 
-}
-
+} // namespace QtGrbl

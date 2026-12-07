@@ -28,8 +28,8 @@
 #include "grblabstractdatamodel.h"
 
 #include <QObject>
-#include <grblconsolerecord.h>
 #include <QtQmlIntegration>
+#include <grblconsolerecord.h>
 
 namespace QtGrbl {
 
@@ -44,6 +44,7 @@ class GrblCoordinates
     constexpr static size_t X = 0;
     constexpr static size_t Y = 1;
     constexpr static size_t Z = 2;
+
 public:
     qreal x() const;
     qreal y() const;
@@ -67,7 +68,7 @@ public:
         return *this;
     }
 
-    friend GrblCoordinates operator+(GrblCoordinates lhs, const GrblCoordinates& rhs)
+    friend GrblCoordinates operator+(GrblCoordinates lhs, const GrblCoordinates &rhs)
     {
         lhs.m_coord[X] += rhs.m_coord[X];
         lhs.m_coord[Y] += rhs.m_coord[Y];
@@ -75,7 +76,7 @@ public:
         return lhs;
     }
 
-    friend GrblCoordinates operator-(GrblCoordinates lhs, const GrblCoordinates& rhs)
+    friend GrblCoordinates operator-(GrblCoordinates lhs, const GrblCoordinates &rhs)
     {
         lhs.m_coord[X] -= rhs.m_coord[X];
         lhs.m_coord[Y] -= rhs.m_coord[Y];
@@ -86,10 +87,11 @@ public:
     friend bool operator==(const GrblCoordinates &lhs, const GrblCoordinates &rhs)
     {
         return lhs.m_coord[X] == rhs.m_coord[X] && lhs.m_coord[Y] == rhs.m_coord[Y]
-                && lhs.m_coord[Z] == rhs.m_coord[Z];
+            && lhs.m_coord[Z] == rhs.m_coord[Z];
     }
 
     friend QDebug operator<<(QDebug debug, const GrblCoordinates &coord);
+
 private:
     qreal m_coord[3]{ 0.0, 0.0, 0.0 };
 };
@@ -99,7 +101,7 @@ class GrblStatus : public GrblAbstractDataModel
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(GrblState grblState READ grblState NOTIFY grblStateChanged)
-    Q_PROPERTY(QString grblStateString READ grblStateString NOTIFY grblStateChanged)
+    Q_PROPERTY(QString grblStateString READ grblStateString NOTIFY grblStateStringChanged)
     Q_PROPERTY(QtGrbl::GrblCoordinates mPos READ mPos NOTIFY posChanged)
     Q_PROPERTY(QtGrbl::GrblCoordinates wPos READ wPos NOTIFY posChanged)
     // GRBL reports one of MPos/WPos and sends the work offset (WCO) only every
@@ -126,10 +128,7 @@ public:
     GrblStatus();
     ~GrblStatus() = default;
 
-    GrblState grblState() const
-    {
-        return m_grblState;
-    }
+    GrblState grblState() const { return m_grblState; }
 
     GrblCoordinates mPos() const { return m_mPos; }
     GrblCoordinates wPos() const { return m_wPos; }
@@ -138,10 +137,15 @@ public:
     bool wPosKnown() const { return isValid() && (!m_lastUpdateMPos || m_wcoKnown); }
 
     QString grblStateString() const;
+    // Re-announces the state text after a language change.
+    void retranslate() { emit grblStateStringChanged(); }
     void setFeedSpeed(qreal newFeedSpeed);
 
 signals:
     void grblStateChanged();
+    // The text changes with the state and with the language; the state
+    // signal stays a pure state change for the connection state machine.
+    void grblStateStringChanged();
 
     void feedSpeedChanged();
     void posChanged();
@@ -152,7 +156,8 @@ protected:
 
 private:
     Q_DISABLE_COPY_MOVE(GrblStatus)
-    void setGrblState(GrblState state) {
+    void setGrblState(GrblState state)
+    {
         if (state != m_grblState) {
             m_grblState = state;
             emit grblStateChanged();
@@ -173,8 +178,7 @@ private:
     bool m_wasValid = false;
 };
 
-}
+} // namespace QtGrbl
 
 Q_DECLARE_METATYPE(QtGrbl::GrblStatus::GrblState)
 Q_DECLARE_METATYPE(QtGrbl::GrblCoordinates)
-

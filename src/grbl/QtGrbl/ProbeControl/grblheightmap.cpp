@@ -34,29 +34,32 @@ namespace {
 constexpr double missing = std::numeric_limits<double>::quiet_NaN();
 bool validRect(const QRectF &rect)
 {
-    return std::isfinite(rect.x()) && std::isfinite(rect.y())
-        && std::isfinite(rect.width()) && std::isfinite(rect.height())
-        && std::isfinite(rect.right()) && std::isfinite(rect.bottom())
-        && rect.width() > 0 && rect.height() > 0
+    return std::isfinite(rect.x()) && std::isfinite(rect.y()) && std::isfinite(rect.width())
+        && std::isfinite(rect.height()) && std::isfinite(rect.right())
+        && std::isfinite(rect.bottom()) && rect.width() > 0 && rect.height() > 0
         && rect.right() > rect.left() && rect.bottom() > rect.top();
 }
 double tolerance(double a, double b)
 {
     return 16 * std::numeric_limits<double>::epsilon()
-        * std::max({1.0, std::abs(a), std::abs(b)});
+        * std::max({ 1.0, std::abs(a), std::abs(b) });
 }
 double cubic(const std::array<double, 4> &p, double t)
 {
-    return p[1] + 0.5 * t * (p[2] - p[0] + t * (2*p[0] - 5*p[1] + 4*p[2] - p[3]
-        + t * (3*(p[1] - p[2]) + p[3] - p[0])));
+    return p[1]
+        + 0.5 * t
+        * (p[2] - p[0]
+           + t * (2 * p[0] - 5 * p[1] + 4 * p[2] - p[3] + t * (3 * (p[1] - p[2]) + p[3] - p[0])));
 }
 double blend(double a, double b, double t)
 {
-    if (t == 0) return a;
-    if (t == 1) return b;
-    return (1-t)*a + t*b;
+    if (t == 0)
+        return a;
+    if (t == 1)
+        return b;
+    return (1 - t) * a + t * b;
 }
-}
+} // namespace
 
 namespace QtGrbl {
 
@@ -75,7 +78,8 @@ bool HeightMap::setSize(const GridSize &size)
 
 bool HeightMap::setRect(const QRectF &rect)
 {
-    if (!validRect(rect)) return false;
+    if (!validRect(rect))
+        return false;
     m_rect = rect;
     return true;
 }
@@ -83,7 +87,7 @@ bool HeightMap::setRect(const QRectF &rect)
 void HeightMap::clear()
 {
     m_values.clear();
-    m_size = {};
+    m_size = { };
     m_filled = 0;
 }
 
@@ -107,9 +111,11 @@ bool HeightMap::validPoint(int column, int row) const
 
 bool HeightMap::setVertexHeight(int column, int row, double z)
 {
-    if (!validPoint(column, row) || !std::isfinite(z)) return false;
+    if (!validPoint(column, row) || !std::isfinite(z))
+        return false;
     auto &sample = m_values[indexOf(column, row)];
-    if (!std::isfinite(sample)) ++m_filled;
+    if (!std::isfinite(sample))
+        ++m_filled;
     sample = z;
     return true;
 }
@@ -121,29 +127,32 @@ double HeightMap::value(int column, int row) const
 
 QPointF HeightMap::position(int column, int row) const
 {
-    if (!validPoint(column, row) || !validRect(m_rect)) return {missing, missing};
-    return {m_rect.x() + m_rect.width() * (double(column) / (m_size.columns-1)),
-            m_rect.y() + m_rect.height() * (double(row) / (m_size.rows-1))};
+    if (!validPoint(column, row) || !validRect(m_rect))
+        return { missing, missing };
+    return { m_rect.x() + m_rect.width() * (double(column) / (m_size.columns - 1)),
+             m_rect.y() + m_rect.height() * (double(row) / (m_size.rows - 1)) };
 }
 
 bool HeightMap::contains(double x, double y) const
 {
     return std::isfinite(x) && std::isfinite(y) && validRect(m_rect)
-        && x >= m_rect.left()-tolerance(m_rect.left(), m_rect.right())
-        && x <= m_rect.right()+tolerance(m_rect.left(), m_rect.right())
-        && y >= m_rect.top()-tolerance(m_rect.top(), m_rect.bottom())
-        && y <= m_rect.bottom()+tolerance(m_rect.top(), m_rect.bottom());
+        && x >= m_rect.left() - tolerance(m_rect.left(), m_rect.right())
+        && x <= m_rect.right() + tolerance(m_rect.left(), m_rect.right())
+        && y >= m_rect.top() - tolerance(m_rect.top(), m_rect.bottom())
+        && y <= m_rect.bottom() + tolerance(m_rect.top(), m_rect.bottom());
 }
 
 bool HeightMap::cell(double x, double y, int &column, int &row, double &tx, double &ty) const
 {
-    if (!isValid() || !contains(x, y)) return false;
-    const double gx = std::clamp((x-m_rect.x()) / m_rect.width(), 0.0, 1.0) * (m_size.columns-1);
-    const double gy = std::clamp((y-m_rect.y()) / m_rect.height(), 0.0, 1.0) * (m_size.rows-1);
-    column = std::min(int(std::floor(gx)), m_size.columns-2);
-    row = std::min(int(std::floor(gy)), m_size.rows-2);
-    tx = std::clamp(gx-column, 0.0, 1.0);
-    ty = std::clamp(gy-row, 0.0, 1.0);
+    if (!isValid() || !contains(x, y))
+        return false;
+    const double gx = std::clamp((x - m_rect.x()) / m_rect.width(), 0.0, 1.0)
+        * (m_size.columns - 1);
+    const double gy = std::clamp((y - m_rect.y()) / m_rect.height(), 0.0, 1.0) * (m_size.rows - 1);
+    column = std::min(int(std::floor(gx)), m_size.columns - 2);
+    row = std::min(int(std::floor(gy)), m_size.rows - 2);
+    tx = std::clamp(gx - column, 0.0, 1.0);
+    ty = std::clamp(gy - row, 0.0, 1.0);
     return true;
 }
 
@@ -151,9 +160,10 @@ double HeightMap::interpolateBilinear(double x, double y) const
 {
     int column, row;
     double tx, ty;
-    if (!cell(x, y, column, row, tx, ty)) return missing;
-    const double result = blend(blend(value(column,row), value(column+1,row), tx),
-                                blend(value(column,row+1), value(column+1,row+1), tx), ty);
+    if (!cell(x, y, column, row, tx, ty))
+        return missing;
+    const double result = blend(blend(value(column, row), value(column + 1, row), tx),
+                                blend(value(column, row + 1), value(column + 1, row + 1), tx), ty);
     return std::isfinite(result) ? result : missing;
 }
 
@@ -161,16 +171,17 @@ double HeightMap::interpolate2D(double x, double y) const
 {
     int column, row;
     double tx, ty;
-    if (!cell(x, y, column, row, tx, ty)) return missing;
-    std::array<double,4> rows;
-    for (int j=0; j<4; ++j) {
-        std::array<double,4> samples;
-        for (int i=0; i<4; ++i)
-            samples[i] = value(std::clamp(column+i-1,0,m_size.columns-1),
-                               std::clamp(row+j-1,0,m_size.rows-1));
+    if (!cell(x, y, column, row, tx, ty))
+        return missing;
+    std::array<double, 4> rows;
+    for (int j = 0; j < 4; ++j) {
+        std::array<double, 4> samples;
+        for (int i = 0; i < 4; ++i)
+            samples[i] = value(std::clamp(column + i - 1, 0, m_size.columns - 1),
+                               std::clamp(row + j - 1, 0, m_size.rows - 1));
         rows[j] = cubic(samples, tx);
     }
     const double result = cubic(rows, ty);
     return std::isfinite(result) ? result : missing;
 }
-}
+} // namespace QtGrbl

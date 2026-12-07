@@ -33,12 +33,12 @@
 #include <QTimer>
 
 #include "JogControl/grbljogcontroller.h"
+#include "ProbeControl/grblprobecontroller.h"
+#include "grblgcodestate.h"
+#include "grblsettingsmodel.h"
+#include "grblstatus.h"
 #include "qmlsingletonebase.h"
 #include "qtgrblcommon.h"
-#include "grblgcodestate.h"
-#include "grblstatus.h"
-#include "grblsettingsmodel.h"
-#include "ProbeControl/grblprobecontroller.h"
 
 namespace QtGrbl {
 
@@ -61,7 +61,7 @@ public:
     explicit GrblEngine(QObject *parent = nullptr);
     virtual ~GrblEngine();
 
-    static GrblEngine* instance()
+    static GrblEngine *instance()
     {
         static GrblEngine instance;
         return &instance;
@@ -74,7 +74,7 @@ public:
     GrblProbeController *probe() const { return m_probe.get(); }
     bool busy() const { return m_operation != Operation::None; }
     QString error() const { return m_error; }
-    double jobProgress() const { return m_job.isEmpty() ? 0 : double(m_jobIndex)/m_job.size(); }
+    double jobProgress() const { return m_job.isEmpty() ? 0 : double(m_jobIndex) / m_job.size(); }
     Q_INVOKABLE void home();
     Q_INVOKABLE void returnToZero();
     Q_INVOKABLE void resetToZero();
@@ -89,39 +89,19 @@ public:
     Q_INVOKABLE void requestSettings();
     Q_INVOKABLE void clearSettings();
 
+    QString filePath() const { return QFileInfo(m_file).absoluteFilePath(); }
 
-    QString filePath() const
-    {
-        return QFileInfo(m_file).absoluteFilePath();
-    }
-
-    GrblGCodeState *gcodeState() const
-    {
-        return m_gcodeState.get();
-    }
+    GrblGCodeState *gcodeState() const { return m_gcodeState.get(); }
 
     void setFilePath(const QString &fileUrl);
 
-    QtGrbl::GrblStatus *grblStatus() const
-    {
-        return m_grblStatus.get();
-    }
+    QtGrbl::GrblStatus *grblStatus() const { return m_grblStatus.get(); }
 
-    QtGrbl::GrblSettingsModel *settings() const
-    {
-        return m_settings.get();
-    }
+    QtGrbl::GrblSettingsModel *settings() const { return m_settings.get(); }
 
-    GrblSettingsSortingModel *settingsProxy() const
-    {
-        return m_settingsProxy.get();
-    }
+    GrblSettingsSortingModel *settingsProxy() const { return m_settingsProxy.get(); }
 
-    QtGrbl::GrblJogController *jog() const
-    {
-        return m_jog.get();
-    }
-
+    QtGrbl::GrblJogController *jog() const { return m_jog.get(); }
 
     Q_INVOKABLE void resetState();
 
@@ -154,14 +134,14 @@ private:
     void abortOperation(const QString &reason);
     void setError(const QString &error);
     QString automaticMapPath() const;
-    Operation m_operation=Operation::None;
+    Operation m_operation = Operation::None;
     MachineSnapshot m_snapshot;
-    int m_queryStep=0;
-    bool m_waitingForStatus=false;
-    bool m_sessionCommands=false;
+    int m_queryStep = 0;
+    bool m_waitingForStatus = false;
+    bool m_sessionCommands = false;
     QString m_error;
     QByteArrayList m_job;
-    qsizetype m_jobIndex=0;
+    qsizetype m_jobIndex = 0;
     QTimer m_operationTimeout;
     std::unique_ptr<GrblProbeController> m_probe;
 
@@ -184,6 +164,6 @@ class QmlGrblEngine : public QmlSingletoneBase<GrblEngine>
     QML_NAMED_ELEMENT(GrblEngine)
 };
 
-}
+} // namespace QtGrbl
 
 //Q_DECLARE_METATYPE(QtGrbl::GrblEngine)
