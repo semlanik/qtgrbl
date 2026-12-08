@@ -162,6 +162,7 @@ private:
     // An aborted session that may be moving is held first and reset only once
     // GRBL reports it stopped; the transport stays owned until then.
     bool m_stopping = false;
+    bool m_resyncing = false; // After a snapshot query timed out.
     bool m_stopStartedPolling = false;
     QTimer m_stopTimeout;
     std::unique_ptr<GrblProbeController> m_probe;

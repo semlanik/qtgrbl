@@ -92,8 +92,19 @@ GrblEngine::GrblEngine(QObject *parent)
     initStatusUpdates();
     m_probe = std::make_unique<GrblProbeController>();
     m_operationTimeout.setSingleShot(true);
-    connect(&m_operationTimeout, &QTimer::timeout, this,
-            [this] { abortOperation(tr("Controller response timed out")); });
+    connect(&m_operationTimeout, &QTimer::timeout, this, [this] {
+        const bool querying = m_operation == Operation::StartProbe
+            || m_operation == Operation::StartFile;
+        abortOperation(tr("Controller response timed out"));
+        // A snapshot query left unanswered keeps the transport Busy. If GRBL
+        // still answers status, the query's newline was lost: complete the
+        // line so its reply arrives (on the next status reply). A reset
+        // would also free it but clears the G92 offset (gc_init()).
+        if (querying && m_serialEngine && m_serialEngine->status() == GrblSerial::Status::Busy) {
+            m_resyncing = true;
+            m_serialEngine->sendCommand(QByteArray("?"), CommandPriority::Realtime);
+        }
+    });
     m_silenceTimeout.setSingleShot(true);
     connect(&m_silenceTimeout, &QTimer::timeout, this,
             [this] { abortOperation(tr("Controller response timed out")); });
@@ -190,7 +201,8 @@ void GrblEngine::saveSettings(const QUrl &fileUrl) const
         return;
     }
 
-    QFile settingFile(fileUrl.path());
+    // toLocalFile(): path() keeps the leading slash of "/C:/..." on Windows.
+    QFile settingFile(fileUrl.toLocalFile());
     if (!settingFile.open(QFile::WriteOnly)) {
         // TODO: show error message
         qDebug() << "Unable to open file to write settings" << settingFile.fileName();
@@ -583,6 +595,7 @@ void GrblEngine::attach(GrblSerial *serialEngine)
     connect(m_serialEngine, &GrblSerial::commandFinished, this, &GrblEngine::commandFinished);
     connect(m_serialEngine, &GrblSerial::isConnectedChanged, this, [this] {
         if (!m_serialEngine->isConnected()) {
+            m_resyncing = false;
             abortOperation(tr("Serial port disconnected"));
             endStop();
             m_probe->setEnabled(false);
@@ -599,6 +612,11 @@ void GrblEngine::attach(GrblSerial *serialEngine)
                 // Before the operation sees it: a line that aborts the operation
                 // starts a stop and must not also count as its stopped report.
                 receiveStopResponse(response);
+                if (m_resyncing && (response.startsWith('<') || response.startsWith("Grbl "))) {
+                    m_resyncing = false;
+                    if (response.startsWith('<'))
+                        m_serialEngine->resync();
+                }
                 receiveOperationResponse(response);
                 if (response.startsWith("Grbl ")) {
                     // A reset restores GRBL's default modal state. GrblSerial clears its

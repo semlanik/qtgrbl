@@ -104,6 +104,7 @@ signals:
 private:
     bool jogImpl(qreal x, qreal y, qreal z);
     bool jogImpl(const QByteArray &command);
+    void sendCancel();
 
     qreal m_xUpperLimit = 0.0;
     qreal m_xLowerLimit = 0.0;
@@ -113,6 +114,7 @@ private:
     qreal m_zLowerLimit = 0.0;
     qreal m_feedRate = 250.0;
     GrblEngine *m_engine = nullptr;
+    QByteArray m_pendingJog; // Waits for the previous jog's cancel to complete.
 };
 
 } // namespace QtGrbl

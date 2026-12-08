@@ -27,6 +27,7 @@
 
 #include "grblengine.h"
 #include "grblsettingsmodel.h"
+#include "grblstatus.h"
 
 Q_STATIC_LOGGING_CATEGORY(JogTraces, "qtgbl.jog.traces")
 
@@ -53,6 +54,20 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
 {
     Q_ASSERT(settings != nullptr);
     Q_ASSERT(engine != nullptr);
+    // A jog requested while the previous one was still cancelling goes out
+    // once GRBL reports Idle; any other state (alarm, door...) drops it.
+    connect(engine->grblStatus(), &GrblStatus::grblStateChanged, this, [this] {
+        if (m_pendingJog.isEmpty())
+            return;
+        const auto state = m_engine->grblStatus()->grblState();
+        if (state == GrblStatus::GrblState::Jog)
+            return;
+        const auto command = std::exchange(m_pendingJog, { });
+        if (state == GrblStatus::GrblState::Idle) {
+            qCDebug(JogTraces, "Previous jog cancelled, sending %s", command.constData());
+            m_engine->sendCommand(command, QtGrbl::CommandPriority::Back);
+        }
+    });
     connect(settings, &GrblSettingsModel::settingUpdated, this, [settings, this](int code) {
         decltype(&GrblJogController::setXLimits) setter = nullptr;
         switch (code) {
@@ -138,10 +153,15 @@ bool GrblJogController::jogImpl(const QByteArray &command)
     auto *engine = m_engine;
     switch (engine->grblStatus()->grblState()) {
     case GrblStatus::GrblState::Jog:
+        // GRBL flushes its planner when a jog cancel completes (plan_reset()
+        // in protocol.c), dropping any jog accepted before then. Send this one
+        // once the cancel has finished and GRBL reports Idle.
         qCDebug(JogTraces, "Another jog is active cancel it");
-        cancel();
-        break;
+        sendCancel();
+        m_pendingJog = command;
+        return true;
     case GrblStatus::GrblState::Idle:
+        m_pendingJog.clear();
         break;
     default:
         qCDebug(JogTraces) << "Jog is disabled in " << engine->grblStatus()->grblState()
@@ -157,12 +177,18 @@ bool GrblJogController::jogImpl(const QByteArray &command)
 
 bool GrblJogController::cancel()
 {
+    m_pendingJog.clear(); // A released button also withdraws a queued jog.
+    sendCancel();
+    return true;
+}
+
+void GrblJogController::sendCancel()
+{
     // 0x85
     auto *engine = m_engine;
     qCDebug(JogTraces, "Jog cancel");
     // Realtime, so the cancel reaches GRBL even while a line awaits its "ok".
     engine->sendCommand("\x85", QtGrbl::CommandPriority::Realtime);
-    return true;
 }
 
 qreal GrblJogController::xUpperLimit() const

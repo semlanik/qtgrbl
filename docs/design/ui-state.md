@@ -88,5 +88,8 @@ setting yet.
 The jog panel permits both idle and jog, keeping pressed-button handling
 available while the machine jogs. `jogImpl()` permits Idle or Jog machine states.
 Targets are millimetres, so the jog selects G21; GRBL restores modal units after.
-The controller uses its owning engine. If already jogging, it calls `cancel()`
-before enqueuing the next command; `cancel()` sends realtime `0x85`.
+The controller uses its owning engine. If already jogging, it sends realtime
+`0x85` and keeps the new jog until GRBL reports Idle: GRBL flushes its planner
+when the cancel completes (`plan_reset()`), which would drop a jog accepted
+before then. Any other state drops the waiting jog, and `cancel()` (button
+release) withdraws it and sends `0x85`.

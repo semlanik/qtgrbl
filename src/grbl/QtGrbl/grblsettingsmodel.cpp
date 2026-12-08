@@ -138,6 +138,30 @@ QVariant dataByIndex(int row)
     return { };
 }
 
+// The row's setting with an edited value in place of the controller's, so a
+// redrawn delegate still has the name and unit.
+QVariant dataWithValue(int row, const QVariant &value)
+{
+    if (row >= IntSettintgsStartIndex && row < FloatSettingsStartIndex) {
+        auto setting = IntSettings.at(row - IntSettintgsStartIndex);
+        setting.value = value.toInt();
+        return QVariant::fromValue(setting);
+    } else if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
+        auto setting = FloatSettings.at(row - FloatSettingsStartIndex);
+        setting.value = value.toDouble();
+        return QVariant::fromValue(setting);
+    } else if (row >= BoolSettingsStartIndex && row < MaskSettingsStartIndex) {
+        auto setting = BoolSettings.at(row - BoolSettingsStartIndex);
+        setting.value = value.toBool();
+        return QVariant::fromValue(setting);
+    } else if (row >= MaskSettingsStartIndex && row < SettingsSize) {
+        auto setting = MaskSettings.at(row - MaskSettingsStartIndex);
+        setting.value = value.toInt();
+        return QVariant::fromValue(setting);
+    }
+    return { };
+}
+
 inline bool isInRange(int row)
 {
     return row >= 0 && row < SettingsSize;
@@ -242,7 +266,7 @@ QVariant GrblSettingsModel::data(const QModelIndex &index, int role) const
         switch (role) {
         case SettingModelRoles::Data:
             if (!m_data->userValues[row].isNull())
-                return m_data->userValues[row];
+                return dataWithValue(row, m_data->userValues[row]);
             else
                 return dataByIndex(row);
             break;
@@ -315,11 +339,13 @@ QList<QByteArray> GrblSettingsModel::serialize(SerializeMode mode) const
                 result.append(m_data->grblValues[i]);
             break;
         case SerializeMode::Saved:
-            if (!m_data->grblValues[i].isNull())
+            if (!m_data->grblValues[i].isEmpty())
                 result.append(m_data->grblValues[i]);
+            break;
         case SerializeMode::Changed:
             if (!m_data->userValues[i].isNull())
                 result.append(m_data->serializeUserValue(i));
+            break;
         }
     }
     return result;
@@ -369,7 +395,8 @@ bool GrblSettingsModel::parseItemData(const QByteArray &data)
         qDebug() << "Row: " << row;
     }
     if (isInRange(row)) {
-        m_data->grblValues[row] = data;
+        // Without the line ending, so serialized lines join cleanly.
+        m_data->grblValues[row] = data.trimmed();
         emit dataChanged(index(row), index(row),
                          { SettingModelRoles::Data, SettingModelRoles::Valid,
                            SettingModelRoles::Changed });

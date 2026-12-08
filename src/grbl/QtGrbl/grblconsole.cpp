@@ -34,12 +34,28 @@ GrblConsole::GrblConsole(QObject *parent)
 {
 }
 
+// Appends in constant time and keeps the newest MaxRecords records: the base
+// append() searches the whole list for a duplicate pointer on every call, and
+// with status reports shown a session would grow the log without limit.
+void GrblConsole::addRecord(GrblConsoleRecord *record)
+{
+    if (m_container.size() >= MaxRecords) {
+        beginRemoveRows(QModelIndex(), 0, TrimRecords - 1);
+        m_container.remove(0, TrimRecords);
+        endRemoveRows();
+    }
+    beginInsertRows(QModelIndex(), m_container.size(), m_container.size());
+    m_container.append(QSharedPointer<GrblConsoleRecord>(record));
+    endInsertRows();
+    emit countChanged();
+}
+
 void GrblConsole::writeCommand(const QByteArray &buffer)
 {
     if (buffer == "?")
         return;
-    append(new GrblConsoleRecord(GrblConsoleRecord::Command, QDateTime::currentDateTime(),
-                                 QString::fromLatin1(buffer)));
+    addRecord(new GrblConsoleRecord(GrblConsoleRecord::Command, QDateTime::currentDateTime(),
+                                    QString::fromLatin1(buffer)));
 }
 
 void GrblConsole::writeResponse(const QByteArray &buffer)
@@ -51,7 +67,8 @@ void GrblConsole::writeResponse(const QByteArray &buffer)
         }
         type = GrblConsoleRecord::Status;
     }
-    append(new GrblConsoleRecord(type, QDateTime::currentDateTime(), QString::fromLatin1(buffer)));
+    addRecord(new GrblConsoleRecord(type, QDateTime::currentDateTime(),
+                                    QString::fromLatin1(buffer)));
 }
 
 void GrblConsole::clear()
@@ -72,6 +89,8 @@ void GrblConsole::sendCommand(const QString &command)
 
     m_recentInput.clear();
     m_inputHistory.push_back(command);
+    if (m_inputHistory.size() > MaxHistory)
+        m_inputHistory.pop_front();
     m_inputHistoryPointer = m_inputHistory.end();
 
     // GRBL's realtime commands typed on their own go out as realtime bytes:

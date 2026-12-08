@@ -160,7 +160,9 @@ bool GrblSerial::connectPortName(const QString &name)
                 setErrorCode(errorCode);
                 const auto command = m_activeCommand;
                 discardPendingCommands();
-                sendCommand(QString("!"), QtGrbl::CommandPriority::Realtime);
+                // No feed hold here: a rejected line while idle would leave
+                // GRBL in Hold. A running job or scan is stopped by its owner
+                // (GrblEngine holds, then resets once stopped).
                 emit commandFinished(command, false);
                 continue;
             }
@@ -296,8 +298,12 @@ void GrblSerial::processQueue()
             if (buffer.size() > GrblMaxCommandLineSize) {
                 qCritical() << "Invalid command size: " << buffer.size() << "Maximum command size"
                             << "is" << GrblMaxCommandLineSize << "bytes";
-                m_queue.clear();
-                setStatus(Status::Error);
+                // Report it as GRBL reports its own line overflow (error:11),
+                // so the error popup shows and clearing it resumes sending.
+                discardPendingCommands();
+                if (m_status != Status::Alarm)
+                    setStatus(Status::Error);
+                setErrorCode(11);
                 emit commandFinished(buffer, false);
                 return;
             }
@@ -332,6 +338,14 @@ bool GrblSerial::write(const QByteArray &buffer)
 
     emit commandSent(buffer);
     return true;
+}
+
+void GrblSerial::resync()
+{
+    // GRBL answers an empty line with "ok", and a newline also ends a line
+    // whose own newline was lost. Either way the awaited reply arrives.
+    if (m_status == Status::Busy && !m_activeCommand.isEmpty())
+        write("\n");
 }
 
 void GrblSerial::clearError()

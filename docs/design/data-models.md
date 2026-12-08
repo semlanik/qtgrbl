@@ -59,10 +59,12 @@ Apply never writes 0 for a cleared field. Only a reset (null) refreshes `data`,
 so the field being typed in is not overwritten. The QML fields also have
 validators with a lower bound of 0, and 0–255 for masks.
 
-`serialize(All)` combines edits with saved values; `Changed` emits edits only.
-`Saved` is intended to ignore edits, but its switch branch currently falls through
-into `Changed`, so pending edits may also be appended. `GrblEngine::applySettings()` queues changed lines,
-then `$$` to reread. `saveSettings()` writes serialized local-file output.
+`serialize(All)` combines edits with saved values; `Changed` emits edits only;
+`Saved` emits only the controller's values. Values are stored without their
+line ending. A row's `data` is the setting with any edited value in place, so a
+redrawn delegate keeps its name and unit. `GrblEngine::applySettings()` queues
+changed lines, then `$$` to reread. `saveSettings()` writes `serialize(All)`, CRLF-joined,
+to the URL's local file.
 Jog limits/feed react to `settingUpdated`; see [UI state](ui-state.md).
 
 ## Numeric display
@@ -79,8 +81,11 @@ this display, including initially zero axis limits.
 ## Console and shared infrastructure
 
 `grblconsole.{h,cpp}` uses `UniversalListModel<GrblConsoleRecord>` for timestamped
-records plus input history. User commands default to `Front`. Sent `?` is hidden;
-received status lines can be filtered with `noStatus`. `save()` is a stub.
+records plus input history. Records are appended in constant time, and the
+newest 5000 are kept (the oldest 500 are dropped at once); the input history
+keeps 500 entries. User commands default to `Front`; a lone `?`, `!` or `~` is
+sent as a realtime byte. Sent `?` is hidden; received status lines can be
+filtered with `noStatus`. `save()` and the log file are stubs.
 
 `src/grbl/universallistmodel.h` exposes QObject properties as QML roles and owns
 records through shared pointers. `modelData` exposes the record object. Keep

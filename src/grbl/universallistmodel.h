@@ -187,7 +187,7 @@ public:
      * \param i index of looking object
      * \return Object at provided index
      */
-    T *at(int i) const { return m_container.at(i); }
+    T *at(int i) const { return m_container.at(i).data(); }
 
     /*!
      * \brief Looking for index of objec

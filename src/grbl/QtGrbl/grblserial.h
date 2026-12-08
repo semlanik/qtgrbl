@@ -72,6 +72,8 @@ public:
     Q_INVOKABLE void disconnectPort();
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void clearAlarm();
+    // Ask GRBL for the reply the active command still awaits (see .cpp).
+    void resync();
 
     void clearCommandQueue();
     bool connectPortName(const QString &name);

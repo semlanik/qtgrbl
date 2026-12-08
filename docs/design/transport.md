@@ -34,7 +34,11 @@ next owned command. The reader drains all available lines, including several
 acknowledgements/reports delivered in one callback.
 
 `ALARM:`/`error:` set transport codes/status, drop queued/active commands and emit
-failure; errors also send realtime hold. An `error:` during an alarm (GRBL's
+failure. Errors send no feed hold: a rejected line while idle would leave GRBL
+in Hold, and a running session is stopped by `GrblEngine` (hold, then reset
+once stopped). A queued line over the 126-byte limit is reported as GRBL
+reports its own line overflow, `error:11`. It drops the queue like any error,
+and clearing it resumes sending. An `error:` during an alarm (GRBL's
 error:9 lockout) keeps status Alarm: `clearError()` then only dismisses the code,
 and the alarm's soft reset (`clearAlarm()`) clears both. The UI shows both in the
 single `GrblMessagePopup`, whose content follows the condition raised last. A GRBL startup banner drops stale
@@ -70,7 +74,11 @@ alarm. A new operation started meanwhile is refused. A preflight rejection keeps
 so a second Start cannot silently run the file uncompensated. Hardware faults
 and disconnects likewise abort the operation.
 
-Deadlines: the snapshot queries have 10 s. While probing or streaming, the
+Deadlines: the snapshot queries have 10 s. If one times out while GRBL still
+answers status, its newline was lost: the engine sends a bare newline
+(`GrblSerial::resync()`). GRBL answers an empty line with `ok` (`protocol.c`),
+which completes the query and frees the transport. A reset would also free it,
+but `gc_init()` clears the G92 work offset. While probing or streaming, the
 engine polls status, and any reply from GRBL restarts a 30 s silence
 watchdog. GRBL serves `?` while it runs, holds, dwells or waits for planner
 space; only homing is silent (`limits.c`), so a streamed `$H` line suspends the
