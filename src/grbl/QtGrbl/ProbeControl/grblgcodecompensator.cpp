@@ -649,12 +649,17 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
             }
             position = target;
         }
+        // Output is in mm. Program end resets distance, feed mode, plane and
+        // motion but not the units (gcode.c), so give an inch program its G20 back.
+        if (unit != 1 && (after.contains(" M2") || after.contains(" M30")))
+            after.prepend(" G20");
         if (!append(after.trimmed()))
             return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                         "Output budget exceeded"));
     }
     // Restore the final source units/distance/feed mode for later interactive use.
-    // M2/M30 already reset GRBL's modal state, so do not append after program end.
+    // After M2/M30 (which reset all of these but the units, restored above)
+    // append nothing past program end.
     if (!ended) {
         QByteArray restore = (unit == 1 ? QByteArray("G21") : QByteArray("G20"))
             + (incremental ? " G91" : " G90") + (inverse ? " G93" : " G94") + " G"
