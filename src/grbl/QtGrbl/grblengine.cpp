@@ -666,8 +666,12 @@ void GrblEngine::stop()
         abortOperation(tr("Operation stopped"));
         return;
     }
+    // A console move or Return to 0: hold, then reset once stopped, as a
+    // cancelled session does. M5/M0 would only run after the planned motion
+    // (protocol_buffer_synchronize()), and 0x85 cancels only a jog.
     m_serialEngine->clearCommandQueue();
-    emit sendCommand(QByteArrayList() << "M5" << "M0", CommandPriority::Front);
+    if (!m_stopping && m_serialEngine->isConnected())
+        beginStop();
 }
 
 void GrblEngine::returnToZero()

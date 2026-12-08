@@ -89,8 +89,9 @@ for the user (M0, feed hold, safety door); they restart in full when the hold
 ends. Hold and Resume themselves no longer touch the deadlines.
 
 `clearCommandQueue()` notifies the engine and sends `0x85` at realtime priority.
-Engine stop aborts active sessions; for manual use it clears first, then submits
-M5/M0. Jog controller cancellation sends realtime `0x85`, so it is not held
+Engine stop aborts active sessions. With none (a console move, Return to 0)
+it clears the queue and runs the same hold-then-reset stop; M5/M0 would wait for
+the planned motion, and `0x85` cancels only a jog. Jog controller cancellation sends realtime `0x85`, so it is not held
 behind a line awaiting `ok`; it is outside file compensation. Outside sessions the
 engine re-queries `$G` (Front) after each accepted non-`$` line and after the
 `Grbl ` welcome (queued, since the serial layer clears its queue for that line). Status polling sends realtime `?` every 200 ms
