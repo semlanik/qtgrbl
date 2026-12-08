@@ -25,5 +25,5 @@
 import QtQuick
 
 SettingUnitView {
-    validator: IntValidator { bottom: 0 }
+    validator: IntValidator { bottom: 0; top: 255 } // GRBL stores a byte.
 }

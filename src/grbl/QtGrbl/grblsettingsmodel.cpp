@@ -169,7 +169,8 @@ inline bool isInRange(int row)
 
 // The edited text as the setting's type, or a null QVariant when it is not a
 // complete, valid value. GRBL rejects negative values (settings.c) and stores
-// masks in a byte. Empty or half-typed text must never be applied as 0.
+// every non-axis setting through a byte, so $1=256 would become 0; $0 below 3
+// is error:6. Empty or half-typed text must never be applied as 0.
 QVariant typedUserValue(int row, const QVariant &value)
 {
     if (value.isNull())
@@ -191,8 +192,8 @@ QVariant typedUserValue(int row, const QVariant &value)
         return { };
     }
     const int number = QLocale::c().toInt(text, &ok);
-    const bool mask = row >= MaskSettingsStartIndex;
-    if (ok && number >= 0 && (!mask || number <= 255))
+    const int minimum = codeByIndex(row) == 0 ? 3 : 0; // $0: step pulse time
+    if (ok && number >= minimum && number <= 255)
         return number;
     return { };
 }

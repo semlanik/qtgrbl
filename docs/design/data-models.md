@@ -54,10 +54,11 @@ setting numbers. `setting(code)` returns a typed table entry only after a value
 has been received. QML delegates in `Settings/` use roles `type`, `data`,
 `isValid`, `isChanged`, and the write-only `userValue` role. `userValue` text is
 stored as the setting's type (C locale). Empty, half-typed, negative (GRBL
-rejects those) or out-of-range text, or masks above 255, counts as no edit, so
+rejects those) or out-of-range text, integers and masks above 255 (GRBL stores them in a
+byte) or `$0` below 3 (error:6), counts as no edit, so
 Apply never writes 0 for a cleared field. Only a reset (null) refreshes `data`,
 so the field being typed in is not overwritten. The QML fields also have
-validators with a lower bound of 0, and 0–255 for masks.
+validators with a lower bound of 0, and 0–255 for integers and masks.
 
 `serialize(All)` combines edits with saved values; `Changed` emits edits only;
 `Saved` emits only the controller's values. Values are stored without their
