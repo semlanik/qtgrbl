@@ -412,6 +412,10 @@ void GrblEngine::prepareOperation()
     for (auto &line : m_job)
         line = grblLine(line);
     m_job.removeAll(QByteArray());
+    // GRBL acknowledges the last line once planned, before the cycle starts,
+    // and a status reply queued meanwhile still says Idle. A dwell waits for
+    // all planned motion (mc_dwell()), so its ok means the job has run.
+    m_job.append("G4 P0");
     m_operation = Operation::Stream;
     startWatch();
     sendNextLine();

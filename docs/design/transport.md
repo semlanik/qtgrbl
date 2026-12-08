@@ -56,7 +56,10 @@ are rejected until release. Realtime status/hold/reset remain available.
 The engine sequences fresh snapshot queries and routes acknowledgements to its
 probe controller or file sender. Files rewind and preflight before streaming;
 compensation failure cannot send a partial transformed job. Streaming sends one
-line per acknowledgement and waits for final reported Idle before releasing.
+line per acknowledgement, then a `G4 P0`: GRBL acknowledges a line once it is
+planned, before the cycle starts, so a status reply queued meanwhile still says
+Idle, while a dwell is acknowledged only after all planned motion. The engine
+then waits for a reported Idle before releasing.
 
 Cancellation discards unsent commands. An active snapshot query retains its
 pending acknowledgement so it cannot acknowledge a later command accidentally.
