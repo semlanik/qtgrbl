@@ -465,6 +465,7 @@ void GrblEngine::abortOperation(const QString &reason)
 void GrblEngine::beginStop()
 {
     m_stopping = true;
+    m_stopSawJog = m_grblStatus->grblState() == GrblStatus::GrblState::Jog;
     m_serialEngine->sendCommand(QByteArray("!"), CommandPriority::Realtime);
     m_stopStartedPolling = !m_statusTimer.isActive();
     subscribeStatusUpdate();
@@ -483,9 +484,15 @@ void GrblEngine::receiveStopResponse(const QByteArray &response)
     if (!line.startsWith('<') || !line.endsWith('>'))
         return;
     const auto state = line.mid(1, line.size() - 2).split('|').first();
-    static const QByteArrayList Stopped{ "Idle",  "Hold:0", "Door:0", "Door:1",
-                                         "Alarm", "Check",  "Sleep" };
-    if (Stopped.contains(state))
+    // These states persist until GRBL is told otherwise, so even a report
+    // sent before the '!' is still true. Idle is not: a report already in
+    // flight may precede motion. After '!' GRBL reaches Idle only when the
+    // hold cancels a jog (protocol.c), so accept it only once Jog was seen.
+    static const QByteArrayList Stopped{ "Hold:0", "Door:0", "Door:1",
+                                         "Alarm",  "Check",  "Sleep" };
+    if (state == "Jog")
+        m_stopSawJog = true;
+    if (Stopped.contains(state) || (state == "Idle" && m_stopSawJog))
         resetStoppedMachine();
 }
 void GrblEngine::resetStoppedMachine()
@@ -506,6 +513,7 @@ void GrblEngine::endStop()
     if (!m_stopping)
         return;
     m_stopping = false;
+    m_stopSawJog = false;
     m_stopTimeout.stop();
     if (m_stopStartedPolling)
         unsubscribeStatusUpdate();

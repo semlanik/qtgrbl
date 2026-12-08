@@ -66,8 +66,10 @@ the transport until it has reset the controller. GRBL runs Ctrl-X from its
 serial interrupt and raises ALARM:3, losing position, if anything still
 moves, whereas `!` only takes effect in its main loop (`mc_reset()`,
 `protocol.c`). So Ctrl-X waits for a status report showing the motion has
-stopped: `Idle`, `Hold:0`, `Door:0`, `Door:1`, `Alarm`, `Check` or `Sleep`, not
-`Run`, `Hold:1`, `Jog`, `Door:2` or `Door:3`. A welcome banner (already reset), a
+stopped: `Hold:0`, `Door:0`, `Door:1`, `Alarm`, `Check` or `Sleep`, not
+`Run`, `Hold:1`, `Jog`, `Door:2` or `Door:3`. `Idle` counts only once `Jog` was
+seen (a held jog ends in Idle): an Idle report already in flight when `!` went
+out may precede motion. A welcome banner (already reset), a
 user Reset or a disconnect ends the wait; with no stopped report for 10 s the
 engine resets anyway. The startup banner then regains Idle, or keeps an
 alarm. A new operation started meanwhile is refused. A preflight rejection keeps compensation enabled,

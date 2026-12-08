@@ -84,6 +84,7 @@ public:
     bool pauseProbe = false, failProbe = false, respond = true, pauseBarrier = false;
     int barriers = 0;
     int resetCount = 0, probes = 0, jogCancels = 0;
+    bool held = false;
 
 private:
     void readInput()
@@ -95,17 +96,19 @@ private:
                 char c = bytes[i];
                 if (c == '?') {
                     if (respond)
-                        reply("<Idle|MPos:" + TestSupport::number(position[0] + 10) + ","
+                        reply("<" + QByteArray(held ? "Hold:0" : "Idle") + "|MPos:" + TestSupport::number(position[0] + 10) + ","
                               + TestSupport::number(position[1] - 20) + ","
                               + TestSupport::number(position[2] + 30)
                               + "|WCO:10,-20,30|FS:0,0>\r\n");
                 } else if (c == '\x18') {
                     ++resetCount;
+                    held = false;
                     pending.clear();
                     reply("Grbl 1.1h ['$' for help]\r\n");
                 } else if (c == '\x85')
                     ++jogCancels;
                 else if (c == '!' || c == '~') {
+                    held = c == '!'; // A feed hold reports Hold:0 until resumed or reset.
                 } else if (c == '\n') {
                     const auto command = pending.trimmed();
                     pending.clear();
