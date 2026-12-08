@@ -65,9 +65,10 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
         const auto command = std::exchange(m_pendingJog, { });
         if (state == GrblStatus::GrblState::Idle) {
             qCDebug(JogTraces, "Previous jog cancelled, sending %s", command.constData());
-            m_engine->sendCommand(command, QtGrbl::CommandPriority::Back);
+            send(command);
         }
     });
+    connect(engine, &GrblEngine::commandAcknowledged, this, &GrblJogController::acknowledged);
     connect(settings, &GrblSettingsModel::settingUpdated, this, [settings, this](int code) {
         decltype(&GrblJogController::setXLimits) setter = nullptr;
         switch (code) {
@@ -162,6 +163,13 @@ bool GrblJogController::jogImpl(const QByteArray &command)
         return true;
     case GrblStatus::GrblState::Idle:
         m_pendingJog.clear();
+        // Released before GRBL acknowledged it: the repeated cancel would also
+        // flush this jog, and a status report may not show the cancel end.
+        // The window is one line parse; an unanswered jog expires after 1 s.
+        if (m_cancelOnAck && m_unackedSince.isValid() && m_unackedSince.elapsed() < 1000) {
+            qCDebug(JogTraces, "Previous jog not acknowledged yet");
+            return false;
+        }
         break;
     default:
         qCDebug(JogTraces) << "Jog is disabled in " << engine->grblStatus()->grblState()
@@ -171,8 +179,27 @@ bool GrblJogController::jogImpl(const QByteArray &command)
 
     qCDebug(JogTraces) << "Start jogging in " << engine->grblStatus()->grblState() << " state";
     qCDebug(JogTraces, "Make jog with following GCode %s", qPrintable(command));
-    engine->sendCommand(command, QtGrbl::CommandPriority::Back);
+    send(command);
     return true;
+}
+
+void GrblJogController::send(const QByteArray &command)
+{
+    m_unackedJog = command;
+    m_unackedSince.start();
+    m_cancelOnAck = false;
+    m_engine->sendCommand(command, QtGrbl::CommandPriority::Back);
+}
+
+void GrblJogController::acknowledged(const QByteArray &command, bool success)
+{
+    if (m_unackedJog.isEmpty() || command.trimmed() != m_unackedJog)
+        return;
+    m_unackedJog.clear();
+    if (std::exchange(m_cancelOnAck, false) && success) {
+        qCDebug(JogTraces, "Jog acknowledged after its release, cancel again");
+        sendCancel();
+    }
 }
 
 bool GrblJogController::cancel()
@@ -180,8 +207,11 @@ bool GrblJogController::cancel()
     m_pendingJog.clear(); // A released button also withdraws a queued jog.
     // A jog may wait in the transport queue behind a line awaiting its "ok"
     // (a G4 dwell reports Idle). GRBL drops 0x85 outside Jog, so withdraw it.
-    m_engine->withdrawQueuedJogs();
+    if (m_engine->withdrawQueuedJogs() > 0)
+        m_unackedJog.clear(); // Never sent, so never acknowledged.
     sendCancel();
+    // Sent but not yet parsed: GRBL may drop this 0x85, so repeat it on the ok.
+    m_cancelOnAck = !m_unackedJog.isEmpty();
     return true;
 }
 

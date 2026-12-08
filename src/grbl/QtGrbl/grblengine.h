@@ -107,8 +107,8 @@ public:
 
     Q_INVOKABLE void applySettings();
     Q_INVOKABLE void saveSettings(const QUrl &fileUrl) const;
-    // Drops jog lines still waiting in the transport queue.
-    void withdrawQueuedJogs();
+    // Drops jog lines still waiting in the transport queue; returns how many.
+    int withdrawQueuedJogs();
 
 signals:
     void busyChanged();
@@ -122,6 +122,8 @@ signals:
     void sendCommand(const QByteArrayList &command, QtGrbl::CommandPriority prio);
     void gcodeStateChanged();
     void grblStateChanged();
+    // Every acknowledged line (ok or error), session or not.
+    void commandAcknowledged(const QByteArray &command, bool success);
 
 private:
     enum class Operation { None, StartProbe, StartFile, Probe, Stream, Finish };

@@ -177,10 +177,9 @@ void GrblEngine::setFilePath(const QString &fileUrl)
     emit filePathChanged();
 }
 
-void GrblEngine::withdrawQueuedJogs()
+int GrblEngine::withdrawQueuedJogs()
 {
-    if (m_serialEngine)
-        m_serialEngine->withdrawQueued("$J=");
+    return m_serialEngine ? m_serialEngine->withdrawQueued("$J=") : 0;
 }
 
 void GrblEngine::resetState()
@@ -304,6 +303,7 @@ void GrblEngine::receiveOperationResponse(const QByteArray &response)
 }
 void GrblEngine::commandFinished(const QByteArray &command, bool success)
 {
+    emit commandAcknowledged(command, success);
     if (!busy()) {
         // A G-code line may change modal state (units, plane, offsets...). '$'
         // lines do not, and excluding them keeps $G and jogs from re-triggering.

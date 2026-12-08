@@ -94,3 +94,7 @@ when the cancel completes (`plan_reset()`), which would drop a jog accepted
 before then. Any other state drops the waiting jog, and `cancel()` (button
 release) withdraws it, drops any `$J=` still in the transport queue (behind a
 line awaiting its `ok`, e.g. a G4 dwell that reports Idle), and sends `0x85`.
+GRBL enters Jog only when it parses the `$J=` line and drops a `0x85` that
+arrives earlier, so a release before the jog's `ok` sends `0x85` again on that
+`ok` (the engine's `commandAcknowledged`). A press in that short window is
+refused rather than flushed by the repeated cancel.
