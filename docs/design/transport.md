@@ -60,8 +60,7 @@ line per acknowledgement and waits for final reported Idle before releasing.
 
 Cancellation discards unsent commands. An active snapshot query retains its
 pending acknowledgement so it cannot acknowledge a later command accidentally.
-After motion/session commands, cancellation sends a feed hold (`!`) and
-disables map compensation; the operation ends at once, but the engine keeps
+After motion/session commands, cancellation sends a feed hold (`!`); the operation ends at once, but the engine keeps
 the transport until it has reset the controller. GRBL runs Ctrl-X from its
 serial interrupt and raises ALARM:3, losing position, if anything still
 moves, whereas `!` only takes effect in its main loop (`mc_reset()`,
@@ -72,8 +71,11 @@ seen (a held jog ends in Idle): an Idle report already in flight when `!` went
 out may precede motion. A welcome banner (already reset), a
 user Reset or a disconnect ends the wait; with no stopped report for 10 s the
 engine resets anyway. The startup banner then regains Idle, or keeps an
-alarm. A new operation or a Resume started meanwhile is refused. A preflight rejection keeps compensation enabled,
-so a second Start cannot silently run the file uncompensated. Hardware faults
+alarm. A new operation or a Resume started meanwhile is refused. Map
+compensation stays enabled through a cancel and this own reset (the hold kept
+the position; Start re-checks the offsets), so a second Start cannot silently
+run the file uncompensated. An `ALARM:` line, any other welcome banner, a user
+Reset or a disconnect disables it. Hardware faults
 and disconnects likewise abort the operation.
 
 Deadlines: the snapshot queries have 10 s. If one times out while GRBL still

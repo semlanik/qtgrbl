@@ -439,10 +439,9 @@ void GrblEngine::abortOperation(const QString &reason)
     endWatch();
     if (m_probe->busy())
         m_probe->abort(reason);
-    // A preflight rejection must not silently turn the next Start into an
-    // uncompensated job. Disable only when an interrupted session could move.
-    if (mayBeMoving)
-        m_probe->setEnabled(false);
+    // Compensation stays enabled: the stop holds before it resets, so the
+    // position survives, and Start checks the offsets again (matches()). A
+    // lost position shows up as an ALARM: line, which disables it.
     setError(reason);
     if (m_serialEngine) {
         // An in-flight query still owns its eventual ok, even after cancellation.
@@ -501,6 +500,7 @@ void GrblEngine::resetStoppedMachine()
         return;
     if (m_serialEngine && m_serialEngine->isConnected()) {
         m_serialEngine->sendCommand(QByteArray("\x18"), CommandPriority::Realtime);
+        m_expectOwnBanner = true;
         // An alarm (e.g. ALARM:5 that aborted a probe) must survive the reset
         // banner until it is cleared; only replace other states.
         if (m_serialEngine->status() != GrblSerial::Status::Alarm)
@@ -610,6 +610,7 @@ void GrblEngine::attach(GrblSerial *serialEngine)
     connect(m_serialEngine, &GrblSerial::isConnectedChanged, this, [this] {
         if (!m_serialEngine->isConnected()) {
             m_resyncing = false;
+            m_expectOwnBanner = false;
             abortOperation(tr("Serial port disconnected"));
             endStop();
             m_probe->setEnabled(false);
@@ -621,7 +622,11 @@ void GrblEngine::attach(GrblSerial *serialEngine)
     });
     connect(m_serialEngine, &GrblSerial::responseReceived, this,
             [this](const QByteArray &response) {
-                if (response.startsWith("Grbl ") || response.startsWith("ALARM:"))
+                // The banner after the engine's own hold-then-reset keeps the
+                // map: the position survived. Any other reset may not have.
+                if (response.startsWith("Grbl ") && m_expectOwnBanner)
+                    m_expectOwnBanner = false;
+                else if (response.startsWith("Grbl ") || response.startsWith("ALARM:"))
                     m_probe->setEnabled(false);
                 // Before the operation sees it: a line that aborts the operation
                 // starts a stop and must not also count as its stopped report.
@@ -721,6 +726,7 @@ void GrblEngine::reset()
     if (busy())
         abortOperation(tr("Controller reset"));
     endStop(); // The user's reset replaces the one awaiting the stop.
+    m_expectOwnBanner = false;
     m_probe->setEnabled(false);
     emit sendCommand(QByteArray("\x18"), CommandPriority::Realtime);
 }
