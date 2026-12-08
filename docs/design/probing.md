@@ -87,7 +87,9 @@ job output. It tracks unrounded nominal position and emits absolute mm commands
 with six decimals, converting units/feed and relative coordinates independently.
 It includes Z on XY-only moves, splits lines at grid boundaries, and refines both
 surface error and segment length. G2/G3 are linearized in G17/G18/G19, including
-R/IJK, full circles and helices. Arc grid crossings and compensated curvature
+R/IJK, full circles and helices. The sweep is computed as GRBL's `mc_arc()`
+does: travel within 5e-7 rad of zero is a full turn, so rounding in the start
+position cannot shrink a circle to a dot. Arc grid crossings and compensated curvature
 bounds prevent missed ridges; inverse-time segments retain total block duration.
 
 Current XY and every compensated path must remain inside coverage. Coordinate

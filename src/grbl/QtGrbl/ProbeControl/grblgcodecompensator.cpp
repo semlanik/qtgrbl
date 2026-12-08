@@ -106,14 +106,17 @@ Position along(const Position &a, const Position &b, double t)
         return b;
     return { a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t };
 }
-double sweepAngle(double start, double end, bool clockwise, bool full = false)
+// The arc's angular travel as GRBL computes it (mc_arc() in motion_control.c):
+// from the start and end vectors (center to point), and any travel within
+// ARC_ANGULAR_TRAVEL_EPSILON (config.h) of zero is a full turn. An exact
+// start == end test would miss a full circle whose start carries rounding.
+double sweepAngle(double startU, double startV, double endU, double endV, bool clockwise)
 {
-    if (full)
-        return clockwise ? -2 * Pi : 2 * Pi;
-    double sweep = std::fmod(end - start, 2 * Pi);
-    if (clockwise && sweep >= 0)
+    constexpr double Epsilon = 5e-7;
+    double sweep = std::atan2(startU * endV - startV * endU, startU * endU + startV * endV);
+    if (clockwise && sweep >= -Epsilon)
         sweep -= 2 * Pi;
-    if (!clockwise && sweep <= 0)
+    if (!clockwise && sweep <= Epsilon)
         sweep += 2 * Pi;
     return sweep;
 }
@@ -413,9 +416,8 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                         centerU = position[u] + du * 0.5 - sign * dv * h / chord;
                         centerV = position[v] + dv * 0.5 + sign * du * h / chord;
                         startAngle = std::atan2(position[v] - centerV, position[u] - centerU);
-                        sweep = sweepAngle(startAngle,
-                                           std::atan2(target[v] - centerV, target[u] - centerU),
-                                           clockwise);
+                        sweep = sweepAngle(position[u] - centerU, position[v] - centerV,
+                                           target[u] - centerU, target[v] - centerV, clockwise);
                         if ((val('R') >= 0 && std::abs(sweep) <= Pi + 1e-12)
                             || (val('R') < 0 && std::abs(sweep) >= Pi - 1e-12)) {
                             selected = true;
@@ -438,10 +440,8 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                         return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                     "Arc radii disagree"));
                     startAngle = std::atan2(position[v] - centerV, position[u] - centerU);
-                    const bool full = position[u] == target[u] && position[v] == target[v];
-                    sweep = sweepAngle(startAngle,
-                                       std::atan2(target[v] - centerV, target[u] - centerU),
-                                       clockwise, full);
+                    sweep = sweepAngle(position[u] - centerU, position[v] - centerV,
+                                       target[u] - centerU, target[v] - centerV, clockwise);
                 }
                 // Check analytic circle extrema, including short excursions between
                 // tessellation points, before accepting any chord approximation.
