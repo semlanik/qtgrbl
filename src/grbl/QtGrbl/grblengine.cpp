@@ -144,6 +144,24 @@ GrblEngine::~GrblEngine()
     endStop();
 }
 
+void GrblEngine::shutdown()
+{
+    if (!m_serialEngine || !m_serialEngine->isConnected())
+        return;
+    const auto state = m_grblStatus->grblState();
+    const bool mayBeMoving = busy() || m_stopping || state == GrblStatus::GrblState::Run
+            || state == GrblStatus::GrblState::Jog;
+    if (busy())
+        abortOperation(tr("Application closing"));
+    const bool held = m_stopping; // A stop has sent its '!' already.
+    endStop(); // No reset: nobody is left to wait for the hold.
+    if (!m_serialEngine->isConnected())
+        return;
+    if (mayBeMoving && !held)
+        m_serialEngine->sendCommand(QByteArray("!"), CommandPriority::Realtime);
+    m_serialEngine->flushAndDisconnect(500);
+}
+
 void GrblEngine::initStatusUpdates()
 {
     m_statusTimer.setInterval(StatusUpdateInterval);

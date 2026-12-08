@@ -55,7 +55,7 @@
         <translation>Ungültige Zahl oder Zahl außerhalb des Bereichs</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+51"/>
         <source>Invalid map, machine snapshot or compensation limits</source>
         <translation>Ungültige Karte, ungültiger Maschinenzustand oder ungültige Kompensationsgrenzen</translation>
     </message>
@@ -66,14 +66,14 @@
     </message>
     <message>
         <location line="+13"/>
-        <location line="+462"/>
+        <location line="+459"/>
         <location line="+37"/>
         <location line="+13"/>
         <source>Output budget exceeded</source>
         <translation>Ausgabelimit überschritten</translation>
     </message>
     <message>
-        <location line="-496"/>
+        <location line="-493"/>
         <source>Line %1: %2</source>
         <translation>Zeile %1: %2</translation>
     </message>
@@ -149,12 +149,12 @@
     </message>
     <message>
         <location line="+4"/>
-        <location line="+338"/>
+        <location line="+335"/>
         <source>Output line/budget limit exceeded</source>
         <translation>Zeilen- oder Ausgabelimit überschritten</translation>
     </message>
     <message>
-        <location line="-334"/>
+        <location line="-331"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation>Ein Bogen benötigt eine Zielachse in der gewählten Ebene</translation>
     </message>
@@ -199,7 +199,7 @@
         <translation>Unmöglicher R-Bogen</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+19"/>
         <source>Ambiguous R arc</source>
         <translation>Mehrdeutiger R-Bogen</translation>
     </message>
@@ -214,7 +214,7 @@
         <translation>Bogenradien stimmen nicht überein</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+21"/>
         <source>Arc leaves the probed area</source>
         <translation>Der Bogen verlässt den abgetasteten Bereich</translation>
     </message>
@@ -1454,12 +1454,17 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Wird beendet</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+14"/>
+        <source>Application closing</source>
+        <translation>Anwendung wird beendet</translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>Wait for the current operation before selecting a file</source>
         <translation>Vor der Dateiauswahl den laufenden Vorgang abwarten</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+73"/>
         <source>Operation cancelled</source>
         <translation>Vorgang abgebrochen</translation>
     </message>
@@ -1470,12 +1475,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+419"/>
+        <location line="+425"/>
         <source>Wait until the machine has stopped</source>
         <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
-        <location line="-415"/>
+        <location line="-421"/>
         <source>Select a G-code file first</source>
         <translation>Zuerst eine G-Code-Datei wählen</translation>
     </message>
@@ -1495,7 +1500,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ein vollständiger Maschinenzustand im Zustand Bereit ist erforderlich</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Controller rejected a command: %1</source>
         <translation>Der Controller hat einen Befehl abgelehnt: %1</translation>
     </message>
@@ -1530,7 +1535,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="+226"/>
+        <location line="+227"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
@@ -1540,7 +1545,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+70"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>

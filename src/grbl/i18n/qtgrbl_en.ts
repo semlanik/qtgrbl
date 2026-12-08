@@ -55,7 +55,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+51"/>
         <source>Invalid map, machine snapshot or compensation limits</source>
         <translation type="unfinished"></translation>
     </message>
@@ -66,14 +66,14 @@
     </message>
     <message>
         <location line="+13"/>
-        <location line="+462"/>
+        <location line="+459"/>
         <location line="+37"/>
         <location line="+13"/>
         <source>Output budget exceeded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-496"/>
+        <location line="-493"/>
         <source>Line %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -149,12 +149,12 @@
     </message>
     <message>
         <location line="+4"/>
-        <location line="+338"/>
+        <location line="+335"/>
         <source>Output line/budget limit exceeded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-334"/>
+        <location line="-331"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation type="unfinished"></translation>
     </message>
@@ -199,7 +199,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+19"/>
         <source>Ambiguous R arc</source>
         <translation type="unfinished"></translation>
     </message>
@@ -214,7 +214,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+21"/>
         <source>Arc leaves the probed area</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1453,12 +1453,17 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+14"/>
+        <source>Application closing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>Wait for the current operation before selecting a file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+73"/>
         <source>Operation cancelled</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1469,12 +1474,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+419"/>
+        <location line="+425"/>
         <source>Wait until the machine has stopped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-415"/>
+        <location line="-421"/>
         <source>Select a G-code file first</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1494,7 +1499,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Controller rejected a command: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1529,7 +1534,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+226"/>
+        <location line="+227"/>
         <source>Serial port disconnected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1539,7 +1544,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+70"/>
         <source>Operation stopped</source>
         <translation type="unfinished"></translation>
     </message>

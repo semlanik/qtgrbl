@@ -172,6 +172,15 @@ bool GrblSerial::connectPortName(const QString &name)
     return true;
 }
 
+void GrblSerial::flushAndDisconnect(int msecs)
+{
+    if (m_port && m_port->isOpen()) {
+        m_port->flush();
+        m_port->waitForBytesWritten(msecs);
+    }
+    disconnectPort();
+}
+
 void GrblSerial::disconnectPort()
 {
     if (m_port) {

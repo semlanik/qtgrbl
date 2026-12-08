@@ -70,6 +70,8 @@ public:
     Q_INVOKABLE void connectPort();
     Q_INVOKABLE void connectPort(int portIndex);
     Q_INVOKABLE void disconnectPort();
+    // Waits up to msecs for written bytes to leave, then disconnects.
+    void flushAndDisconnect(int msecs);
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void clearAlarm();
     // Ask GRBL for the reply the active command still awaits (see .cpp).

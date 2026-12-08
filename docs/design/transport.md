@@ -78,6 +78,12 @@ run the file uncompensated. An `ALARM:` line, any other welcome banner, a user
 Reset or a disconnect disables it. Hardware faults
 and disconnects likewise abort the operation.
 
+On quit (`aboutToQuit`, before static destructors close the port)
+`GrblEngine::shutdown()` aborts any session, sends `!` if the machine may be
+moving (a session, a stop wait, or Run/Jog reported), waits up to 500 ms for it
+to be written and disconnects. It never resets: the hold keeps the position,
+but the spindle keeps running.
+
 Deadlines: the snapshot queries have 10 s. If one times out while GRBL still
 answers status, its newline was lost: the engine sends a bare newline
 (`GrblSerial::resync()`). GRBL answers an empty line with `ok` (`protocol.c`),

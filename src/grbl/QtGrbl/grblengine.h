@@ -104,6 +104,10 @@ public:
     QtGrbl::GrblJogController *jog() const { return m_jog.get(); }
 
     Q_INVOKABLE void resetState();
+    // Before the application quits: hold a machine that may be moving and
+    // close the port once the '!' is written. Never resets (that would raise
+    // ALARM:3 mid-motion); GRBL keeps its position in the hold.
+    void shutdown();
 
     Q_INVOKABLE void applySettings();
     Q_INVOKABLE void saveSettings(const QUrl &fileUrl) const;

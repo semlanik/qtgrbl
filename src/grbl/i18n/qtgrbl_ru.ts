@@ -55,7 +55,7 @@
         <translation>Некорректное число или число вне диапазона</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+51"/>
         <source>Invalid map, machine snapshot or compensation limits</source>
         <translation>Некорректная карта, снимок состояния станка или пределы компенсации</translation>
     </message>
@@ -66,14 +66,14 @@
     </message>
     <message>
         <location line="+13"/>
-        <location line="+462"/>
+        <location line="+459"/>
         <location line="+37"/>
         <location line="+13"/>
         <source>Output budget exceeded</source>
         <translation>Превышен лимит вывода</translation>
     </message>
     <message>
-        <location line="-496"/>
+        <location line="-493"/>
         <source>Line %1: %2</source>
         <translation>Строка %1: %2</translation>
     </message>
@@ -149,12 +149,12 @@
     </message>
     <message>
         <location line="+4"/>
-        <location line="+338"/>
+        <location line="+335"/>
         <source>Output line/budget limit exceeded</source>
         <translation>Превышен лимит длины строки или объёма вывода</translation>
     </message>
     <message>
-        <location line="-334"/>
+        <location line="-331"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation>Для дуги нужна конечная ось в выбранной плоскости</translation>
     </message>
@@ -199,7 +199,7 @@
         <translation>Невозможная дуга R</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+19"/>
         <source>Ambiguous R arc</source>
         <translation>Неоднозначная дуга R</translation>
     </message>
@@ -214,7 +214,7 @@
         <translation>Радиусы дуги не совпадают</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+21"/>
         <source>Arc leaves the probed area</source>
         <translation>Дуга выходит за измеренную область</translation>
     </message>
@@ -1454,12 +1454,17 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Завершение работы</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+14"/>
+        <source>Application closing</source>
+        <translation>Приложение закрывается</translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>Wait for the current operation before selecting a file</source>
         <translation>Дождитесь завершения текущей операции перед выбором файла</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+73"/>
         <source>Operation cancelled</source>
         <translation>Операция отменена</translation>
     </message>
@@ -1470,12 +1475,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+419"/>
+        <location line="+425"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="-415"/>
+        <location line="-421"/>
         <source>Select a G-code file first</source>
         <translation>Сначала выберите файл G-кода</translation>
     </message>
@@ -1495,7 +1500,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Требуется полный снимок состояния станка в ожидании</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Controller rejected a command: %1</source>
         <translation>Контроллер отклонил команду: %1</translation>
     </message>
@@ -1530,7 +1535,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="+226"/>
+        <location line="+227"/>
         <source>Serial port disconnected</source>
         <translation>Последовательный порт отключён</translation>
     </message>
@@ -1540,7 +1545,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Очередь команд очищена</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+70"/>
         <source>Operation stopped</source>
         <translation>Операция остановлена</translation>
     </message>
