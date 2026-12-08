@@ -40,6 +40,13 @@ inline QByteArray valueToGCode(QLatin1StringView gCodeTemplate, double value)
 // GRBL applies the modal units to jog targets. Limits and feed are millimetres,
 // so select G21 for the jog itself; GRBL restores the modal state afterwards.
 constexpr QByteArrayView jogGCode("$J=G21G53");
+// The jog buttons move relative to where the machine is: before homing its
+// machine coordinates are only where it was powered up (MPos 0).
+constexpr QByteArrayView relativeJogGCode("$J=G21G91");
+// A button jog runs until released. Unknown travel: a bounded step.
+constexpr double UnknownTravelStep = 10.0;
+// Homed: stop this far inside GRBL's envelope [-travel, 0], off the switches.
+constexpr double EnvelopeMargin = 1.0;
 constexpr QLatin1StringView xGCode(" X%1");
 constexpr QLatin1StringView yGCode(" Y%1");
 constexpr QLatin1StringView zGCode(" Z%1");
@@ -85,6 +92,12 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
             if (const auto *setting = static_cast<const FloatSetting *>(settings->setting(code))) {
                 setFeedRate(setting->value);
             }
+            return;
+        case 13:
+        case 22:
+            if (const auto *setting = static_cast<const BoolSetting *>(settings->setting(code)))
+                (code == 13 ? m_reportInches : m_homingEnabled) = setting->value;
+            return;
         default:
             return;
         }
@@ -115,23 +128,48 @@ bool GrblJogController::jog(JogDirections directions)
         return false;
     }
 
-    // TODO: consider inversion mask
-    QByteArray gcode(jogGCode);
+    const auto *status = m_engine->grblStatus();
+    const auto mPos = status->mPos();
+    // How far an axis may move in direction sign: its travel, or with homing
+    // enabled the room left inside GRBL's envelope [-travel, 0] (MPos is
+    // reported in inches when $13 is set).
+    const auto distance = [&](double upperLimit, double position, double sign) {
+        const double travel = -upperLimit;
+        if (!(travel > 0))
+            return UnknownTravelStep;
+        if (!m_homingEnabled || !status->mPosKnown())
+            return travel;
+        const double mm = m_reportInches ? position * 25.4 : position;
+        const double room = sign > 0 ? -EnvelopeMargin - mm : mm + travel - EnvelopeMargin;
+        return std::min(travel, room);
+    };
+    QByteArray gcode(relativeJogGCode);
+    bool moves = false;
+    const auto axis = [&](QLatin1StringView word, double upperLimit, double position,
+                          double sign) {
+        const double d = distance(upperLimit, position, sign);
+        if (d < 0.001)
+            return; // At the edge of the envelope already.
+        gcode.append(valueToGCode(word, sign * d));
+        moves = true;
+    };
     if (directions.testFlag(JogDirection::Left))
-        gcode.append(valueToGCode(xGCode, m_xUpperLimit));
+        axis(xGCode, m_xUpperLimit, mPos.x(), -1);
     else if (directions.testFlag(JogDirection::Right))
-        gcode.append(valueToGCode(xGCode, m_xLowerLimit));
+        axis(xGCode, m_xUpperLimit, mPos.x(), 1);
 
     // Back (the up arrow) moves toward +Y, as the work-envelope view draws Y+ up.
     if (directions.testFlag(JogDirection::Back))
-        gcode.append(valueToGCode(yGCode, m_yLowerLimit));
+        axis(yGCode, m_yUpperLimit, mPos.y(), 1);
     else if (directions.testFlag(JogDirection::Front))
-        gcode.append(valueToGCode(yGCode, m_yUpperLimit));
+        axis(yGCode, m_yUpperLimit, mPos.y(), -1);
 
     if (directions.testFlag(JogDirection::Down))
-        gcode.append(valueToGCode(zGCode, m_zUpperLimit));
+        axis(zGCode, m_zUpperLimit, mPos.z(), -1);
     else if (directions.testFlag(JogDirection::Up))
-        gcode.append(valueToGCode(zGCode, m_zLowerLimit));
+        axis(zGCode, m_zUpperLimit, mPos.z(), 1);
+    if (!moves)
+        return false;
 
     // Use hald of Homing seek rate by now. If setting is not received from machine fall back to 250 mm/min.
     gcode.append(valueToGCode(feedGCode, m_feedRate));

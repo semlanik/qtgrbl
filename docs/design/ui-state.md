@@ -77,10 +77,16 @@ boxed views carry a `BlueprintSection` heading.
 
 ## Jogging
 
-`JogControl/grbljogcontroller.{h,cpp}` generates `$J=G21G53` absolute machine-coordinate
-targets, formatted to three decimal places, with feed `F`. Settings 130/131/132
-set axis endpoints to negative travel and -1; setting 25 supplies feed directly
-(fallback 250). Direction flags reject opposing directions on one axis. The
+`JogControl/grbljogcontroller.{h,cpp}` generates jogs formatted to three decimal
+places, with feed `F`. The direction buttons send relative `$J=G21G91` moves:
+before homing, machine coordinates are only the power-up position (MPos 0). A
+button jog runs until released and covers the axis travel (settings
+130/131/132), or 10 mm while the travel is unknown. With homing enabled (`$22`)
+it stops 1 mm inside GRBL's envelope [-travel, 0], measured from the reported
+MPos (converted from inches when `$13` is set); an axis already at that edge
+does not move. "Jog to" sends absolute `$J=G21G53` machine coordinates; the
+envelope limits it shows are negative travel and -1. Setting 25 supplies feed
+directly (fallback 250). Direction flags reject opposing directions on one axis. The
 buttons follow the work-envelope view: Left/Right are −X/+X, Back/Front (the
 up/down arrows) are +Y/−Y, Up/Down are +Z/−Z. There is no per-axis inversion
 setting yet.

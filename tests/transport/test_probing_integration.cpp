@@ -499,7 +499,7 @@ void TestProbingIntegration::jogUsesMetricUnits()
     m_fake->commands.clear();
     jogLeft();
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 1, 2000);
-    QVERIFY2(m_fake->commands[0].startsWith("$J=G21G53"), m_fake->commands[0].constData());
+    QVERIFY2(m_fake->commands[0].startsWith("$J=G21G91"), m_fake->commands[0].constData());
 }
 void TestProbingIntegration::jogCancelIsRealtime()
 {

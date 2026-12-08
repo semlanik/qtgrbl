@@ -123,6 +123,8 @@ private:
     QByteArray m_unackedJog;
     QElapsedTimer m_unackedSince;
     bool m_cancelOnAck = false;
+    bool m_homingEnabled = false; // $22: machine coordinates are meaningful.
+    bool m_reportInches = false; // $13: status positions are in inches.
 };
 
 } // namespace QtGrbl
