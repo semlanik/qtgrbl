@@ -665,6 +665,12 @@ void GrblEngine::resume()
         qCritical() << "Unable to resume, serial engine is null";
         return;
     }
+    if (m_stopping) {
+        // The cancel discarded the job; resuming would run what GRBL still
+        // has planned, and the pending Ctrl-X could then hit a moving machine.
+        setError(tr("Wait until the machine has stopped"));
+        return;
+    }
     // The deadlines restart when a status report shows the hold has ended.
     emit sendCommand(QByteArray("~"), CommandPriority::Realtime);
     subscribeStatusUpdate();

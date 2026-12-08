@@ -793,7 +793,7 @@
 <context>
     <name>GrblSettingsModel</name>
     <message>
-        <location filename="../QtGrbl/grblsettingsmodel.cpp" line="+35"/>
+        <location filename="../QtGrbl/grblsettingsmodel.cpp" line="+37"/>
         <source>Step pulse time</source>
         <translation>Schrittimpulsdauer</translation>
     </message>
@@ -1438,7 +1438,8 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+72"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+98"/>
+        <location line="+12"/>
         <source>Controller response timed out</source>
         <translation>Zeitüberschreitung bei der Controller-Antwort</translation>
     </message>
@@ -1458,7 +1459,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Vor der Dateiauswahl den laufenden Vorgang abwarten</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+74"/>
         <source>Operation cancelled</source>
         <translation>Vorgang abgebrochen</translation>
     </message>
@@ -1469,11 +1470,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+4"/>
+        <location line="+419"/>
         <source>Wait until the machine has stopped</source>
         <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-415"/>
         <source>Select a G-code file first</source>
         <translation>Zuerst eine G-Code-Datei wählen</translation>
     </message>
@@ -1483,7 +1485,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zuerst mit einem bereiten Controller mit leerer Befehlswarteschlange verbinden</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>Controller interrupted the operation: %1</source>
         <translation>Der Controller hat den Vorgang unterbrochen: %1</translation>
     </message>
@@ -1508,7 +1510,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Unerwartete Bestätigung beim Senden des Programms</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>G-code file is too large or cannot be rewound</source>
         <translation>Die G-Code-Datei ist zu groß oder kann nicht zurückgespult werden</translation>
     </message>
@@ -1528,7 +1530,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+226"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
@@ -1538,12 +1540,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+66"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+36"/>
         <source>Controller reset</source>
         <translation>Controller zurückgesetzt</translation>
     </message>
@@ -1709,12 +1711,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ungültiges Tastraster</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Probe travel time exceeds 24 hours</source>
         <translation>Die Antastdauer überschreitet 24 Stunden</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+26"/>
         <source>Controller interrupted probing: %1</source>
         <translation>Der Controller hat das Antasten unterbrochen: %1</translation>
     </message>
@@ -1754,7 +1756,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ungültige Tasthöhe</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+53"/>
         <source>A completed map and local file are required</source>
         <translation>Eine vollständige Karte und eine lokale Datei sind erforderlich</translation>
     </message>

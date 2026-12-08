@@ -793,7 +793,7 @@
 <context>
     <name>GrblSettingsModel</name>
     <message>
-        <location filename="../QtGrbl/grblsettingsmodel.cpp" line="+35"/>
+        <location filename="../QtGrbl/grblsettingsmodel.cpp" line="+37"/>
         <source>Step pulse time</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1437,7 +1437,8 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+72"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+98"/>
+        <location line="+12"/>
         <source>Controller response timed out</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1457,7 +1458,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+74"/>
         <source>Operation cancelled</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1468,11 +1469,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
+        <location line="+419"/>
         <source>Wait until the machine has stopped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-415"/>
         <source>Select a G-code file first</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1482,7 +1484,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>Controller interrupted the operation: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1507,7 +1509,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>G-code file is too large or cannot be rewound</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1527,7 +1529,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+226"/>
         <source>Serial port disconnected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1537,12 +1539,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+66"/>
         <source>Operation stopped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+36"/>
         <source>Controller reset</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1708,12 +1710,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Probe travel time exceeds 24 hours</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+26"/>
         <source>Controller interrupted probing: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1753,7 +1755,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+53"/>
         <source>A completed map and local file are required</source>
         <translation type="unfinished"></translation>
     </message>

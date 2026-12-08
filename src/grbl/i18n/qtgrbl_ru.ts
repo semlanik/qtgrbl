@@ -793,7 +793,7 @@
 <context>
     <name>GrblSettingsModel</name>
     <message>
-        <location filename="../QtGrbl/grblsettingsmodel.cpp" line="+35"/>
+        <location filename="../QtGrbl/grblsettingsmodel.cpp" line="+37"/>
         <source>Step pulse time</source>
         <translation>Длительность импульса шага</translation>
     </message>
@@ -1438,7 +1438,8 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+72"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+98"/>
+        <location line="+12"/>
         <source>Controller response timed out</source>
         <translation>Истекло время ожидания ответа контроллера</translation>
     </message>
@@ -1458,7 +1459,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Дождитесь завершения текущей операции перед выбором файла</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+74"/>
         <source>Operation cancelled</source>
         <translation>Операция отменена</translation>
     </message>
@@ -1469,11 +1470,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
+        <location line="+419"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-415"/>
         <source>Select a G-code file first</source>
         <translation>Сначала выберите файл G-кода</translation>
     </message>
@@ -1483,7 +1485,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Сначала подключитесь к контроллеру в ожидании с пустой очередью команд</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>Controller interrupted the operation: %1</source>
         <translation>Контроллер прервал операцию: %1</translation>
     </message>
@@ -1508,7 +1510,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Неожиданное подтверждение при передаче программы</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>G-code file is too large or cannot be rewound</source>
         <translation>Файл G-кода слишком большой или не перематывается</translation>
     </message>
@@ -1528,7 +1530,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+226"/>
         <source>Serial port disconnected</source>
         <translation>Последовательный порт отключён</translation>
     </message>
@@ -1538,12 +1540,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Очередь команд очищена</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+66"/>
         <source>Operation stopped</source>
         <translation>Операция остановлена</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+36"/>
         <source>Controller reset</source>
         <translation>Контроллер сброшен</translation>
     </message>
@@ -1709,12 +1711,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Неверная сетка измерений</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Probe travel time exceeds 24 hours</source>
         <translation>Время измерения превышает 24 часа</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+26"/>
         <source>Controller interrupted probing: %1</source>
         <translation>Контроллер прервал измерение: %1</translation>
     </message>
@@ -1754,7 +1756,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Неверная измеренная высота</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+53"/>
         <source>A completed map and local file are required</source>
         <translation>Нужны готовая карта и локальный файл</translation>
     </message>

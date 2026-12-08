@@ -72,7 +72,7 @@ seen (a held jog ends in Idle): an Idle report already in flight when `!` went
 out may precede motion. A welcome banner (already reset), a
 user Reset or a disconnect ends the wait; with no stopped report for 10 s the
 engine resets anyway. The startup banner then regains Idle, or keeps an
-alarm. A new operation started meanwhile is refused. A preflight rejection keeps compensation enabled,
+alarm. A new operation or a Resume started meanwhile is refused. A preflight rejection keeps compensation enabled,
 so a second Start cannot silently run the file uncompensated. Hardware faults
 and disconnects likewise abort the operation.
 
