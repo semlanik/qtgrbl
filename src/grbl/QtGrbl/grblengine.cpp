@@ -177,6 +177,12 @@ void GrblEngine::setFilePath(const QString &fileUrl)
     emit filePathChanged();
 }
 
+void GrblEngine::withdrawQueuedJogs()
+{
+    if (m_serialEngine)
+        m_serialEngine->withdrawQueued("$J=");
+}
+
 void GrblEngine::resetState()
 {
     m_grblStatus->clear();

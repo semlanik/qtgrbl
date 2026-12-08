@@ -178,6 +178,9 @@ bool GrblJogController::jogImpl(const QByteArray &command)
 bool GrblJogController::cancel()
 {
     m_pendingJog.clear(); // A released button also withdraws a queued jog.
+    // A jog may wait in the transport queue behind a line awaiting its "ok"
+    // (a G4 dwell reports Idle). GRBL drops 0x85 outside Jog, so withdraw it.
+    m_engine->withdrawQueuedJogs();
     sendCancel();
     return true;
 }

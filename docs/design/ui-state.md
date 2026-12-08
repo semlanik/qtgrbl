@@ -92,4 +92,5 @@ The controller uses its owning engine. If already jogging, it sends realtime
 `0x85` and keeps the new jog until GRBL reports Idle: GRBL flushes its planner
 when the cancel completes (`plan_reset()`), which would drop a jog accepted
 before then. Any other state drops the waiting jog, and `cancel()` (button
-release) withdraws it and sends `0x85`.
+release) withdraws it, drops any `$J=` still in the transport queue (behind a
+line awaiting its `ok`, e.g. a G4 dwell that reports Idle), and sends `0x85`.

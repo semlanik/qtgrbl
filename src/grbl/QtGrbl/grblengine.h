@@ -107,6 +107,8 @@ public:
 
     Q_INVOKABLE void applySettings();
     Q_INVOKABLE void saveSettings(const QUrl &fileUrl) const;
+    // Drops jog lines still waiting in the transport queue.
+    void withdrawQueuedJogs();
 
 signals:
     void busyChanged();

@@ -234,6 +234,12 @@ void GrblSerial::discardPendingCommands(bool keepActive)
         m_activeCommand.clear();
 }
 
+int GrblSerial::withdrawQueued(const QByteArray &prefix)
+{
+    return int(m_queue.removeIf(
+            [&prefix](const QByteArray &command) { return command.startsWith(prefix); }));
+}
+
 void GrblSerial::sendCommand(QByteArrayList commands, QtGrbl::CommandPriority prio)
 {
     enqueue(nullptr, std::move(commands), prio);
