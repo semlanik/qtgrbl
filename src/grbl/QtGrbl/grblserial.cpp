@@ -70,13 +70,14 @@ void GrblSerial::connectPort(int portIndex)
         return;
     }
 
-    auto ports = QSerialPortInfo::availablePorts();
-    if (portIndex >= ports.size() || portIndex < 0) {
+    // The index is into the list the user picked from. Enumerating again here
+    // could shift the index onto another port when one is plugged in or out.
+    if (portIndex >= m_portList.size() || portIndex < 0) {
         qCritical() << "invalid port index" << portIndex;
         emit isConnectedChanged();
         return;
     }
-    connectPortName(ports[portIndex].portName());
+    connectPortName(m_portList[portIndex]);
 }
 
 bool GrblSerial::connectPortName(const QString &name)
@@ -200,7 +201,9 @@ void GrblSerial::onError(QSerialPort::SerialPortError error)
 
 void GrblSerial::sendCommand(const QString &command, QtGrbl::CommandPriority prio)
 {
-    QByteArray buffer = command.trimmed().toLatin1();
+    // UTF-8, not Latin-1: Latin-1 turns any other letter into '?', a status
+    // request. Bytes >= 0x80 are dropped with the comment holding them.
+    QByteArray buffer = command.trimmed().toUtf8();
     sendCommand(buffer, prio);
 }
 
@@ -250,22 +253,22 @@ void GrblSerial::enqueue(QObject *owner, QByteArrayList commands, QtGrbl::Comman
     }
 
     for (auto command : commands) {
-        command = command.trimmed();
-        if (command.isEmpty())
-            continue;
-        if (command.startsWith(';')
-            || (command.startsWith('(') && command.endsWith(')') && command.count('(') == 1
-                && command.count(')') == 1)) { // Commands commented out
-            qDebug() << "Skip command: " << command;
-            continue;
-        }
-
-        command = command.trimmed();
-        grblSerialDump("[O] command: %s Prio: %d", qPrintable(command), prio);
         if (prio == QtGrbl::CommandPriority::Realtime) {
+            if (command.isEmpty())
+                continue;
+            grblSerialDump("[O] realtime: %s", qPrintable(command.toHex()));
             write(command);
             continue;
         }
+        // Comments and realtime bytes must not reach GRBL inside a line.
+        const auto original = command.trimmed();
+        command = grblLine(original);
+        if (command.isEmpty()) {
+            if (!original.isEmpty())
+                qDebug() << "Skip command: " << original;
+            continue;
+        }
+        grblSerialDump("[O] command: %s Prio: %d", qPrintable(command), prio);
 
         command.append('\n'); /* TODO: add setting to switch carriage
                                * return symbol

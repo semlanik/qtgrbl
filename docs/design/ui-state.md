@@ -80,8 +80,10 @@ boxed views carry a `BlueprintSection` heading.
 `JogControl/grbljogcontroller.{h,cpp}` generates `$J=G21G53` absolute machine-coordinate
 targets, formatted to three decimal places, with feed `F`. Settings 130/131/132
 set axis endpoints to negative travel and -1; setting 25 supplies feed directly
-(fallback 250). Direction flags reject opposing directions on one axis. Code
-notes still mention inversion-mask work.
+(fallback 250). Direction flags reject opposing directions on one axis. The
+buttons follow the work-envelope view: Left/Right are −X/+X, Back/Front (the
+up/down arrows) are +Y/−Y, Up/Down are +Z/−Z. There is no per-axis inversion
+setting yet.
 
 The jog panel permits both idle and jog, keeping pressed-button handling
 available while the machine jogs. `jogImpl()` permits Idle or Jog machine states.

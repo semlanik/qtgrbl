@@ -5,16 +5,24 @@ Sources: `src/grbl/QtGrbl/grblserial.{h,cpp}`, `grblengine.{h,cpp}`,
 
 `GrblSerial` opens a selected port at 115200 baud, 8N1 with no flow control.
 Transport `Idle/Busy/Error/Alarm` differs from reported machine state and the QML
-connection lifecycle. C++ `connectPortName()` also permits local PTY simulation.
+connection lifecycle. `connectPort(index)` opens the port by name from the
+displayed `portList`, not by index into a fresh enumeration, which shifts
+when adapters come and go. C++ `connectPortName()` also permits local PTY simulation.
 
 | Priority | Behavior |
 | --- | --- |
-| `Back` | Trim, append LF, queue at the end |
-| `Front` | Trim, append LF, prepend; reverse batches to preserve their order |
-| `Realtime` | Write trimmed bytes immediately, without LF or waiting for ok |
+| `Back` | Clean, append LF, queue at the end |
+| `Front` | Clean, append LF, prepend; reverse batches to preserve their order |
+| `Realtime` | Write the bytes immediately, without LF or waiting for ok |
 
-Blank/full-line comments are skipped after trimming; mixed comment/code blocks
-are sent for GRBL to parse. `processQueue()` dispatches one command while Idle
+Queued lines are cleaned with `grblLine()` (`qtgrblcommon.h`): comments are
+removed as GRBL parses them, then `?`, `!`, `~`, control characters and bytes
+≥ 0x80 are dropped, because GRBL acts on those anywhere in the stream (a `!`
+in a comment holds the feed; UTF-8 text can hit 0x84, the safety door). Lines
+left empty are skipped. Cleaning is idempotent, so `GrblEngine` builds jobs
+from cleaned lines and acknowledgements still match. Strings are encoded as
+UTF-8, and the console sends a lone `?`, `!` or `~` as a realtime byte.
+`processQueue()` dispatches one command while Idle
 and enforces the 126-byte limit including LF. Active command and Busy state are
 installed before writing. Full writes emit `commandSent`; failed/oversized sends
 report failure. `GrblRemoteMessageBuffer` is not used as a streaming window.
@@ -31,7 +39,7 @@ error:9 lockout) keeps status Alarm: `clearError()` then only dismisses the code
 and the alarm's soft reset (`clearAlarm()`) clears both. The UI shows both in the
 single `GrblMessagePopup`, whose content follows the condition raised last. A GRBL startup banner drops stale
 commands and returns transport to Idle, except after an alarm: GRBL comes back
-locked (e.g. ALARM:3 from an abort's reset during motion), so Alarm and its code
+locked (e.g. ALARM:3 after a reset during motion), so Alarm and its code
 stay until `clearAlarm()`. `clearAlarm()` acts whenever an alarm code is set. Serial-port errors close the port.
 Disconnect clears ownership and buffers. `NoError` notifications are ignored.
 
@@ -48,11 +56,29 @@ line per acknowledgement and waits for final reported Idle before releasing.
 
 Cancellation discards unsent commands. An active snapshot query retains its
 pending acknowledgement so it cannot acknowledge a later command accidentally.
-After motion/session commands, cancellation sends hold and Ctrl-X, waits for the
-startup banner to regain Idle, and disables map compensation. A preflight rejection keeps compensation enabled,
+After motion/session commands, cancellation sends a feed hold (`!`) and
+disables map compensation; the operation ends at once, but the engine keeps
+the transport until it has reset the controller. GRBL runs Ctrl-X from its
+serial interrupt and raises ALARM:3, losing position, if anything still
+moves, whereas `!` only takes effect in its main loop (`mc_reset()`,
+`protocol.c`). So Ctrl-X waits for a status report showing the motion has
+stopped: `Idle`, `Hold:0`, `Door:0`, `Door:1`, `Alarm`, `Check` or `Sleep`, not
+`Run`, `Hold:1`, `Jog`, `Door:2` or `Door:3`. A welcome banner (already reset), a
+user Reset or a disconnect ends the wait; with no stopped report for 10 s the
+engine resets anyway. The startup banner then regains Idle, or keeps an
+alarm. A new operation started meanwhile is refused. A preflight rejection keeps compensation enabled,
 so a second Start cannot silently run the file uncompensated. Hardware faults
-and disconnects likewise abort the operation. Current command timeouts are
-bounded; see the controller/engine timer setup for exact values.
+and disconnects likewise abort the operation.
+
+Deadlines: the snapshot queries have 10 s. While probing or streaming, the
+engine polls status, and any reply from GRBL restarts a 30 s silence
+watchdog. GRBL serves `?` while it runs, holds, dwells or waits for planner
+space; only homing is silent (`limits.c`), so a streamed `$H` line suspends the
+watchdog. Each streamed line must be acknowledged within 300 s, plus the length
+of a `G4` dwell (P in seconds). `Hold` or `Door` reports pause that deadline and
+the probe controller's per-command deadline, because the machine is waiting
+for the user (M0, feed hold, safety door); they restart in full when the hold
+ends. Hold and Resume themselves no longer touch the deadlines.
 
 `clearCommandQueue()` notifies the engine and sends `0x85` at realtime priority.
 Engine stop aborts active sessions; for manual use it clears first, then submits

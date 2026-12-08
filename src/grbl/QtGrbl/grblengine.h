@@ -132,6 +132,14 @@ private:
     void sendNextLine();
     void finishOperation();
     void abortOperation(const QString &reason);
+    void startWatch();
+    void watchResponse(const QByteArray &line);
+    void startLineTimeout();
+    void endWatch();
+    void beginStop();
+    void receiveStopResponse(const QByteArray &response);
+    void resetStoppedMachine();
+    void endStop();
     void setError(const QString &error);
     QString automaticMapPath() const;
     Operation m_operation = Operation::None;
@@ -143,6 +151,19 @@ private:
     QByteArrayList m_job;
     qsizetype m_jobIndex = 0;
     QTimer m_operationTimeout;
+    // Running sessions: a silence watchdog fed by every reply, and the current
+    // line's acknowledgement deadline, paused while GRBL reports Hold or Door.
+    QTimer m_silenceTimeout;
+    int m_silenceLimit = 30000;
+    int m_lineTimeout = 300000;
+    bool m_held = false;
+    bool m_homing = false;
+    bool m_watchStartedPolling = false;
+    // An aborted session that may be moving is held first and reset only once
+    // GRBL reports it stopped; the transport stays owned until then.
+    bool m_stopping = false;
+    bool m_stopStartedPolling = false;
+    QTimer m_stopTimeout;
     std::unique_ptr<GrblProbeController> m_probe;
 
     QFile m_file;

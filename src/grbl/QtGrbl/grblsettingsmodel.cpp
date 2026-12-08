@@ -24,10 +24,12 @@
  */
 #include "grblsettingsmodel.h"
 
+#include <QLocale>
 #include <QRegularExpression>
 #include <QStringLiteral>
 
 #include <array>
+#include <cmath>
 
 namespace {
 // clang-format off: one setting per line, kept as a table.
@@ -139,6 +141,36 @@ QVariant dataByIndex(int row)
 inline bool isInRange(int row)
 {
     return row >= 0 && row < SettingsSize;
+}
+
+// The edited text as the setting's type, or a null QVariant when it is not a
+// complete, valid value. GRBL rejects negative values (settings.c) and stores
+// masks in a byte. Empty or half-typed text must never be applied as 0.
+QVariant typedUserValue(int row, const QVariant &value)
+{
+    if (value.isNull())
+        return { };
+    if (row >= BoolSettingsStartIndex && row < MaskSettingsStartIndex) {
+        if (value.typeId() == QMetaType::Bool)
+            return value;
+        const auto text = value.toString().trimmed();
+        if (text == u"0" || text == u"1")
+            return text == u"1";
+        return { };
+    }
+    const auto text = value.toString().trimmed();
+    bool ok = false;
+    if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
+        const double number = QLocale::c().toDouble(text, &ok);
+        if (ok && std::isfinite(number) && number >= 0)
+            return number;
+        return { };
+    }
+    const int number = QLocale::c().toInt(text, &ok);
+    const bool mask = row >= MaskSettingsStartIndex;
+    if (ok && number >= 0 && (!mask || number <= 255))
+        return number;
+    return { };
 }
 
 } // namespace
@@ -361,16 +393,22 @@ bool GrblSettingsModel::setData(const QModelIndex &index, const QVariant &value,
 
     if (const auto row = index.row(); isInRange(row)) {
         qDebug() << "set value" << row << value;
-        if (m_data->userValues[row] != value) {
-            m_data->userValues[row] = value;
+        // Invalid text counts as no edit: Apply leaves that setting alone.
+        const auto typed = typedUserValue(row, value);
+        if (!value.isNull() && typed.isNull())
+            qDebug() << "Ignoring incomplete or invalid value" << value;
+        if (m_data->userValues[row] != typed) {
+            m_data->userValues[row] = typed;
             auto roles = QList<int>{ SettingModelRoles::Changed };
-            if (m_data->userValues[row].isNull())
+            // A reset shows the controller's value again. Invalid text does
+            // not: refreshing the field would overwrite what is being typed.
+            if (value.isNull())
                 roles << SettingModelRoles::Data;
 
             emit dataChanged(index, index, roles);
             emit hasChangesChanged();
             return true;
-        } else if (value.isNull()) {
+        } else if (typed.isNull()) {
 
             emit dataChanged(index, index, { SettingModelRoles::Changed });
             emit hasChangesChanged();

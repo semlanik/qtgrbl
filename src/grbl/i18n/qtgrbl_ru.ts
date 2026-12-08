@@ -379,6 +379,16 @@
         <source>Could not find limit switch within search distance. Defined as `1.5 * max_travel` on search and `5 * pulloff` on locate phases.</source>
         <translation>Концевик не найден на расстоянии поиска: `1.5 * max_travel` при поиске и `5 * pulloff` при уточнении.</translation>
     </message>
+    <message>
+        <location line="+14"/>
+        <source>Unknown alarm</source>
+        <translation>Неизвестная тревога</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Alarm %1 is not described by GRBL 1.1. See the controller firmware documentation.</source>
+        <translation>Тревога %1 не описана в GRBL 1.1. См. документацию прошивки контроллера.</translation>
+    </message>
 </context>
 <context>
     <name>GrblErrorCodeMapper</name>
@@ -746,6 +756,16 @@
         <source>Tool number greater than max supported value.</source>
         <translation>Номер инструмента больше максимально допустимого.</translation>
     </message>
+    <message>
+        <location line="+14"/>
+        <source>Unknown error</source>
+        <translation>Неизвестная ошибка</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Error %1 is not described by GRBL 1.1. See the controller firmware documentation.</source>
+        <translation>Ошибка %1 не описана в GRBL 1.1. См. документацию прошивки контроллера.</translation>
+    </message>
 </context>
 <context>
     <name>GrblMessagePopup</name>
@@ -1093,7 +1113,12 @@
         <translation>Неверная настройка единиц отчёта $13</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+7"/>
+        <source>Invalid steps per millimetre</source>
+        <translation>Недопустимое число шагов на миллиметр</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Malformed modal report</source>
         <translation>Некорректный отчёт о модальном состоянии</translation>
     </message>
@@ -1413,12 +1438,12 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+69"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+72"/>
         <source>Controller response timed out</source>
         <translation>Истекло время ожидания ответа контроллера</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+19"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Карта есть в памяти, но автосохранение не удалось: %1</translation>
     </message>
@@ -1428,7 +1453,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Завершение работы</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+17"/>
         <source>Wait for the current operation before selecting a file</source>
         <translation>Дождитесь завершения текущей операции перед выбором файла</translation>
     </message>
@@ -1441,6 +1466,11 @@ Drag to rotate · Scroll to zoom</source>
         <location line="+16"/>
         <source>An operation is already active</source>
         <translation>Операция уже выполняется</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Wait until the machine has stopped</source>
+        <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -1493,22 +1523,22 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Сохранённая карта относится к другому рабочему смещению; измерьте заново или выберите соответствующую систему координат</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+22"/>
         <source>G-code line/output size limit exceeded</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+156"/>
         <source>Serial port disconnected</source>
         <translation>Последовательный порт отключён</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Command queue cleared</source>
         <translation>Очередь команд очищена</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+56"/>
         <source>Operation stopped</source>
         <translation>Операция остановлена</translation>
     </message>
@@ -1699,7 +1729,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Некорректные координаты щупа</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation>Результат измерения вне ожидаемой позиции или хода</translation>
     </message>
@@ -1832,7 +1862,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>ThemeSelector</name>
     <message>
-        <location filename="../QtGrbl/ThemeSelector.qml" line="+49"/>
+        <location filename="../QtGrbl/ThemeSelector.qml" line="+55"/>
         <source>%1 theme</source>
         <translation>Тема «%1»</translation>
     </message>

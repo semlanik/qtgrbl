@@ -123,18 +123,20 @@ GrblErrorCodeMapper::GrblErrorCodeMapper(QObject *parent) : QObject(parent)
 
 QString GrblErrorCodeMapper::getString(int errorCode) const
 {
-    --errorCode;
-    Q_ASSERT_X(errorCode >= 0 && errorCode < ErrorCodeMax, "GrblErrorCodeMapper::getString",
-               "Error code is out of bounds");
+    // Codes outside GRBL 1.1's table come from other firmware (e.g. grblHAL).
+    if (errorCode < 1 || size_t(errorCode) > ErrorCodeMax)
+        return QCoreApplication::translate("GrblErrorCodeMapper", "Unknown error");
     return QCoreApplication::translate("GrblErrorCodeMapper",
-                                       ErrorCodeMappings[errorCode].errorString.data());
+                                       ErrorCodeMappings[errorCode - 1].errorString.data());
 }
 
 QString GrblErrorCodeMapper::getDetails(int errorCode) const
 {
-    --errorCode;
-    Q_ASSERT_X(errorCode >= 0 && errorCode < ErrorCodeMax, "GrblErrorCodeMapper::getDetails",
-               "Error code is out of bounds");
+    if (errorCode < 1 || size_t(errorCode) > ErrorCodeMax)
+        return QCoreApplication::translate("GrblErrorCodeMapper",
+                                           "Error %1 is not described by GRBL 1.1. See the "
+                                           "controller firmware documentation.")
+            .arg(errorCode);
     return QCoreApplication::translate("GrblErrorCodeMapper",
-                                       ErrorCodeMappings[errorCode].details.data());
+                                       ErrorCodeMappings[errorCode - 1].details.data());
 }

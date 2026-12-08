@@ -379,6 +379,16 @@
         <source>Could not find limit switch within search distance. Defined as `1.5 * max_travel` on search and `5 * pulloff` on locate phases.</source>
         <translation>Endschalter innerhalb der Suchstrecke nicht gefunden: `1.5 * max_travel` beim Suchen und `5 * pulloff` beim Feinsuchen.</translation>
     </message>
+    <message>
+        <location line="+14"/>
+        <source>Unknown alarm</source>
+        <translation>Unbekannter Alarm</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Alarm %1 is not described by GRBL 1.1. See the controller firmware documentation.</source>
+        <translation>Alarm %1 ist in GRBL 1.1 nicht beschrieben. Siehe Dokumentation der Controller-Firmware.</translation>
+    </message>
 </context>
 <context>
     <name>GrblErrorCodeMapper</name>
@@ -746,6 +756,16 @@
         <source>Tool number greater than max supported value.</source>
         <translation>Werkzeugnummer größer als der maximal unterstützte Wert.</translation>
     </message>
+    <message>
+        <location line="+14"/>
+        <source>Unknown error</source>
+        <translation>Unbekannter Fehler</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Error %1 is not described by GRBL 1.1. See the controller firmware documentation.</source>
+        <translation>Fehler %1 ist in GRBL 1.1 nicht beschrieben. Siehe Dokumentation der Controller-Firmware.</translation>
+    </message>
 </context>
 <context>
     <name>GrblMessagePopup</name>
@@ -1093,7 +1113,12 @@
         <translation>Ungültige Berichtseinheit $13</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+7"/>
+        <source>Invalid steps per millimetre</source>
+        <translation>Ungültige Schritte pro Millimeter</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Malformed modal report</source>
         <translation>Fehlerhafter Modalbericht</translation>
     </message>
@@ -1413,12 +1438,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+69"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+72"/>
         <source>Controller response timed out</source>
         <translation>Zeitüberschreitung bei der Controller-Antwort</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+19"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Die Karte ist im Speicher, aber das automatische Speichern ist fehlgeschlagen: %1</translation>
     </message>
@@ -1428,7 +1453,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Wird beendet</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+17"/>
         <source>Wait for the current operation before selecting a file</source>
         <translation>Vor der Dateiauswahl den laufenden Vorgang abwarten</translation>
     </message>
@@ -1441,6 +1466,11 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <location line="+16"/>
         <source>An operation is already active</source>
         <translation>Es läuft bereits ein Vorgang</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Wait until the machine has stopped</source>
+        <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -1493,22 +1523,22 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Die gespeicherte Karte gehört zu einer anderen Nullpunktverschiebung; erneut abtasten oder das passende Koordinatensystem wählen</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+22"/>
         <source>G-code line/output size limit exceeded</source>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+156"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Command queue cleared</source>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+56"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>
@@ -1699,7 +1729,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Fehlerhafte Tastkoordinaten</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation>Das Tastergebnis liegt außerhalb der erwarteten Position oder des Wegs</translation>
     </message>
@@ -1832,7 +1862,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>ThemeSelector</name>
     <message>
-        <location filename="../QtGrbl/ThemeSelector.qml" line="+49"/>
+        <location filename="../QtGrbl/ThemeSelector.qml" line="+55"/>
         <source>%1 theme</source>
         <translation>Design „%1“</translation>
     </message>

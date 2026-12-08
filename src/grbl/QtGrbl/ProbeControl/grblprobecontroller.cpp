@@ -175,7 +175,7 @@ bool GrblProbeController::begin(const MachineSnapshot &context)
                       m_size.rows, m_safeZ, m_probeDepth, m_feedRate))
         return false;
     // Raising to clearance must never start by moving down into the workpiece.
-    if (context.position[2] > m_safeZ + context.reportTolerance()) {
+    if (context.position[2] > m_safeZ + context.positionTolerance(2)) {
         setError(tr("Clearance is below the current work Z; choose a higher clearance"));
         return false;
     }
@@ -188,6 +188,7 @@ bool GrblProbeController::begin(const MachineSnapshot &context)
     m_samples = 0;
     m_busy = true;
     m_receivedProbe = false;
+    m_held = m_deadlinePaused = false;
     emit busyChanged();
     emit progressChanged();
     setError({ });
@@ -205,6 +206,10 @@ void GrblProbeController::request(const QByteArray &command, Phase phase)
         return;
     }
     m_timeout.start(int(std::max(15.0, seconds) * 1000));
+    if (m_held) {
+        m_timeout.stop();
+        m_deadlinePaused = true;
+    }
     emit commandRequested(command);
 }
 QPointF GrblProbeController::scanPosition() const
@@ -243,10 +248,11 @@ void GrblProbeController::receiveResponse(const QByteArray &response)
     for (int i = 0; i < 3; ++i)
         hit[i] -= m_context.offset[i];
     const auto expected = scanPosition();
-    const double tolerance = m_context.reportTolerance();
-    if (!Numeric::finite(hit) || std::abs(hit[0] - expected.x()) > tolerance
-        || std::abs(hit[1] - expected.y()) > tolerance || hit[2] < m_probeDepth - tolerance
-        || hit[2] > m_safeZ + tolerance) {
+    // GRBL moves to the nearest whole step, so XY may be off by half a step.
+    const double toleranceZ = m_context.positionTolerance(2);
+    if (!Numeric::finite(hit) || std::abs(hit[0] - expected.x()) > m_context.positionTolerance(0)
+        || std::abs(hit[1] - expected.y()) > m_context.positionTolerance(1)
+        || hit[2] < m_probeDepth - toleranceZ || hit[2] > m_safeZ + toleranceZ) {
         abort(tr("Probe result is outside the expected position/travel"));
         return;
     }
@@ -319,6 +325,20 @@ void GrblProbeController::commandFinished(const QByteArray &command, bool succes
         break;
     }
 }
+void GrblProbeController::setHeld(bool held)
+{
+    if (held == m_held)
+        return;
+    m_held = held;
+    if (held) {
+        m_deadlinePaused = m_timeout.isActive();
+        m_timeout.stop();
+    } else if (m_deadlinePaused) {
+        m_deadlinePaused = false;
+        if (busy() && !m_pending.isEmpty())
+            m_timeout.start(); // The full interval again.
+    }
+}
 void GrblProbeController::abort(const QString &reason)
 {
     if (!busy()) {
@@ -326,6 +346,7 @@ void GrblProbeController::abort(const QString &reason)
         return;
     }
     m_timeout.stop();
+    m_held = m_deadlinePaused = false;
     m_pending.clear();
     m_scan.clear();
     m_busy = false;

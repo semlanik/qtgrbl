@@ -379,6 +379,16 @@
         <source>Could not find limit switch within search distance. Defined as `1.5 * max_travel` on search and `5 * pulloff` on locate phases.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location line="+14"/>
+        <source>Unknown alarm</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Alarm %1 is not described by GRBL 1.1. See the controller firmware documentation.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>GrblErrorCodeMapper</name>
@@ -746,6 +756,16 @@
         <source>Tool number greater than max supported value.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location line="+14"/>
+        <source>Unknown error</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Error %1 is not described by GRBL 1.1. See the controller firmware documentation.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>GrblMessagePopup</name>
@@ -1093,7 +1113,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+7"/>
+        <source>Invalid steps per millimetre</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Malformed modal report</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1412,12 +1437,12 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+69"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+72"/>
         <source>Controller response timed out</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+19"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1427,7 +1452,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+17"/>
         <source>Wait for the current operation before selecting a file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1439,6 +1464,11 @@ Drag to rotate · Scroll to zoom</source>
     <message>
         <location line="+16"/>
         <source>An operation is already active</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Wait until the machine has stopped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1492,22 +1522,22 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+22"/>
         <source>G-code line/output size limit exceeded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+156"/>
         <source>Serial port disconnected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Command queue cleared</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+56"/>
         <source>Operation stopped</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1698,7 +1728,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1831,7 +1861,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>ThemeSelector</name>
     <message>
-        <location filename="../QtGrbl/ThemeSelector.qml" line="+49"/>
+        <location filename="../QtGrbl/ThemeSelector.qml" line="+55"/>
         <source>%1 theme</source>
         <translation type="unfinished"></translation>
     </message>

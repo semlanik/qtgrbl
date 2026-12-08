@@ -25,5 +25,5 @@
 import QtQuick
 
 SettingUnitView {
-    validator: IntValidator {}
+    validator: IntValidator { bottom: 0 }
 }

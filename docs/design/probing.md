@@ -21,13 +21,20 @@ The controller sets G21/G90/G94, raises to clearance and scans rows in serpentin
 order. `G4 P0` barriers wait for retract/XY motion completion. Each `G38.2` owns
 exactly one successful `[PRB:machineXYZ:1]` report; the following `ok` commits its
 sample. Reports are converted into the captured work frame and checked against
-expected XY/travel. Missing, duplicate, malformed or failed reports abort. Final
+expected XY/travel. The tolerance is report rounding plus half a step per axis
+(`$100`–`$102` from the `$$` snapshot), since GRBL moves to whole steps. Missing, duplicate, malformed or failed reports abort. Final
 retraction completes before restoring units/distance/feed/plane. Prior arc/probe modes
 restore as G0 because bare G2/G3/G38.x cannot be restored without moving.
 
+Each command has a deadline: G38.2 gets its travel time plus 15 s, other
+commands 300 s. It pauses while GRBL reports `Hold` or `Door`
+(`GrblProbeController::setHeld`), and the engine's 30 s silence watchdog also
+applies (see the transport note).
+
 A map becomes usable only after the entire scan and restoration succeed.
 Cancel, timeout, reset, controller errors and disconnects invalidate partial
-acquisition. Once motion commands have been sent, abort flushes/reset the session.
+acquisition. Once motion commands have been sent, abort holds the machine and resets it
+once it has stopped (see the transport note).
 
 ## Storage and interpolation
 

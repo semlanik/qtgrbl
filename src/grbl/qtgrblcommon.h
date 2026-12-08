@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QMetaEnum>
 #include <QString>
 #include <string_view>
@@ -38,6 +39,36 @@ enum CommandPriority {
 
 constexpr unsigned int GrblMaxCommandLineSize = 128 - 2; //Allow sending realtime commands anytime
 
+// Returns the line as GRBL's line buffer would keep it, minus everything that
+// would also act on the controller. GRBL picks '?', '!', '~', 0x18 and every
+// byte >= 0x80 out of the serial stream wherever they appear, comments
+// included: "(Careful!)" holds the feed and the UTF-8 of "ф" (0xD1 0x84) is
+// the safety door. So drop comments the way GRBL does ("(" to ")" or to the
+// end of an unclosed comment, ";" to the end of the line), then drop those
+// bytes and other control characters. The result is trimmed, and empty for a
+// line that holds only a comment. Cleaning a clean line changes nothing.
+inline QByteArray grblLine(const QByteArray &line)
+{
+    QByteArray result;
+    result.reserve(line.size());
+    bool comment = false;
+    for (const char c : line) {
+        const auto byte = static_cast<unsigned char>(c);
+        if (comment) {
+            comment = c != ')';
+        } else if (c == '(') {
+            comment = true;
+        } else if (c == ';') {
+            break;
+        } else if (byte == '\t') {
+            result.append(' ');
+        } else if (byte >= 0x20 && byte < 0x7F && c != '?' && c != '!' && c != '~') {
+            result.append(c);
+        }
+    }
+    return result.trimmed();
+}
+
 constexpr std::string_view GCodeStatePrefix = "[GC:";
 constexpr std::string_view GCodeStatePostfix = "]";
 
@@ -49,4 +80,4 @@ QString enumToString(T value, bool isValid = true)
 {
     return isValid ? QMetaEnum::fromType<T>().valueToKey(quint64(value)) : "-";
 }
-}
+} // namespace QtGrbl

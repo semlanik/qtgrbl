@@ -65,18 +65,20 @@ GrblAlarmCodeMapper::GrblAlarmCodeMapper(QObject *parent) : QObject(parent)
 
 QString GrblAlarmCodeMapper::getString(int errorCode) const
 {
-    --errorCode;
-    Q_ASSERT_X(errorCode >= 0 && errorCode < ErrorCodeMax, "GrblAlarmCodeMapper::getString",
-               "Error code is out of bounds");
+    // Codes outside GRBL 1.1's table come from other firmware (e.g. grblHAL).
+    if (errorCode < 1 || size_t(errorCode) > ErrorCodeMax)
+        return QCoreApplication::translate("GrblAlarmCodeMapper", "Unknown alarm");
     return QCoreApplication::translate("GrblAlarmCodeMapper",
-                                       AlarmCodeMappings[errorCode].errorString.data());
+                                       AlarmCodeMappings[errorCode - 1].errorString.data());
 }
 
 QString GrblAlarmCodeMapper::getDetails(int errorCode) const
 {
-    --errorCode;
-    Q_ASSERT_X(errorCode >= 0 && errorCode < ErrorCodeMax, "GrblAlarmCodeMapper::getDetails",
-               "Error code is out of bounds");
+    if (errorCode < 1 || size_t(errorCode) > ErrorCodeMax)
+        return QCoreApplication::translate("GrblAlarmCodeMapper",
+                                           "Alarm %1 is not described by GRBL 1.1. See the "
+                                           "controller firmware documentation.")
+            .arg(errorCode);
     return QCoreApplication::translate("GrblAlarmCodeMapper",
-                                       AlarmCodeMappings[errorCode].details.data());
+                                       AlarmCodeMappings[errorCode - 1].details.data());
 }

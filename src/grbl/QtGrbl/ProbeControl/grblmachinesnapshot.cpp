@@ -43,6 +43,12 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid $13 report-units setting"));
         reportScale = line == "$13=1" ? 25.4 : 1;
         m_reporting = true;
+    } else if (line.startsWith("$100=") || line.startsWith("$101=") || line.startsWith("$102=")) {
+        bool ok = false;
+        const double steps = line.mid(5).toDouble(&ok);
+        if (!ok || !std::isfinite(steps) || steps <= 0)
+            return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid steps per millimetre"));
+        stepsPerMm[line.at(3) - '0'] = steps;
     } else if (line.startsWith("[GC:")) {
         if (!line.endsWith(']'))
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Malformed modal report"));

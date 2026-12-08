@@ -16,7 +16,8 @@ Development and testing are done on Linux with GRBL 1.1h.
   use.
 - **Jogging and work zero.** Jog to typed X/Y/Z positions, or hold a jog
   button to move until it is released. Zero the work position at the current
-  point (`G92`), or return to work zero (lift to Z5, move in XY, then down to Z0).
+  point (`G92`), or return to work zero (lift to Z 5 mm, move in XY, then down to
+  Z0; the units and distance mode in effect are restored afterwards).
 - **Running programs.** Select a G-code file and stream it to the controller.
 - **GRBL settings.** Read the `$$` settings, edit them with their units, apply
   only the changed values, and save a copy to a `.sgrbl` file.

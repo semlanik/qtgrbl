@@ -106,10 +106,11 @@ bool GrblJogController::jog(JogDirections directions)
     else if (directions.testFlag(JogDirection::Right))
         gcode.append(valueToGCode(xGCode, m_xLowerLimit));
 
+    // Back (the up arrow) moves toward +Y, as the work-envelope view draws Y+ up.
     if (directions.testFlag(JogDirection::Back))
-        gcode.append(valueToGCode(yGCode, m_yUpperLimit));
-    else if (directions.testFlag(JogDirection::Front))
         gcode.append(valueToGCode(yGCode, m_yLowerLimit));
+    else if (directions.testFlag(JogDirection::Front))
+        gcode.append(valueToGCode(yGCode, m_yUpperLimit));
 
     if (directions.testFlag(JogDirection::Down))
         gcode.append(valueToGCode(zGCode, m_zUpperLimit));

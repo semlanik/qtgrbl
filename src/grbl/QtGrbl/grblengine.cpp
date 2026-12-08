@@ -32,8 +32,10 @@
 #include "grblstatus.h"
 #include <QDir>
 #include <QStandardPaths>
+#include <algorithm>
 
 #include <QFile>
+#include <QRegularExpression>
 #include <QTimer>
 #include <QUrl>
 
@@ -43,7 +45,32 @@ namespace {
 // 5Hz according to recomendation:
 // https://github.com/gnea/grbl/wiki/Grbl-v1.1-Interface#status-reporting
 constexpr int StatusUpdateInterval = 200;
+// A feed hold decelerates within seconds. Should GRBL never report the stop
+// (no status replies), reset anyway: the user asked for the motion to end.
+constexpr int StopTimeout = 10000;
+// GRBL answers status requests while it runs, holds, dwells or waits for planner
+// space (protocol_execute_realtime() in its loops), so a running session hears
+// from it every StatusUpdateInterval. Silence this long means it has gone away.
+constexpr int SilenceTimeout = 30000;
+// Each streamed line must be acknowledged within this time while the machine
+// runs; a hold pauses it and a G4 dwell adds its own length.
+constexpr int LineTimeout = 300000;
+
+// Seconds of the G4 dwell in a cleaned G-code line, or 0. GRBL 1.1 reads P as
+// seconds.
+double dwellSeconds(const QByteArray &line)
+{
+    static const QRegularExpression dwell("G0*4(?![0-9.])",
+                                          QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression seconds("P([0-9]*\\.?[0-9]+)",
+                                            QRegularExpression::CaseInsensitiveOption);
+    const auto text = QString::fromLatin1(line).remove(' ');
+    if (!dwell.match(text).hasMatch())
+        return 0;
+    const auto match = seconds.match(text);
+    return match.hasMatch() ? match.captured(1).toDouble() : 0;
 }
+} // namespace
 
 using namespace QtGrbl;
 
@@ -67,6 +94,14 @@ GrblEngine::GrblEngine(QObject *parent)
     m_operationTimeout.setSingleShot(true);
     connect(&m_operationTimeout, &QTimer::timeout, this,
             [this] { abortOperation(tr("Controller response timed out")); });
+    m_silenceTimeout.setSingleShot(true);
+    connect(&m_silenceTimeout, &QTimer::timeout, this,
+            [this] { abortOperation(tr("Controller response timed out")); });
+    m_stopTimeout.setSingleShot(true);
+    connect(&m_stopTimeout, &QTimer::timeout, this, [this] {
+        qWarning() << "No stopped state reported after the feed hold; resetting anyway";
+        resetStoppedMachine();
+    });
     connect(m_probe.get(), &GrblProbeController::commandRequested, this,
             [this](const QByteArray &command) {
                 if (m_operation == Operation::Probe && m_serialEngine) {
@@ -93,6 +128,9 @@ GrblEngine::~GrblEngine()
 {
     if (busy())
         abortOperation(tr("Engine shutting down"));
+    // Nobody is left to send the reset: leave a moving machine in its feed hold,
+    // where it keeps its position.
+    endStop();
 }
 
 void GrblEngine::initStatusUpdates()
@@ -192,6 +230,10 @@ void GrblEngine::beginOperation(Operation operation)
         setError(tr("An operation is already active"));
         return;
     }
+    if (m_stopping) {
+        setError(tr("Wait until the machine has stopped"));
+        return;
+    }
     if (operation == Operation::StartFile && !m_file.isOpen()) {
         setError(tr("Select a G-code file first"));
         return;
@@ -218,6 +260,7 @@ void GrblEngine::receiveOperationResponse(const QByteArray &response)
     if (!busy())
         return;
     const auto line = response.trimmed();
+    watchResponse(line);
     if (line.startsWith("ALARM:") || line.startsWith("error:") || line.startsWith("Grbl ")) {
         abortOperation(tr("Controller interrupted the operation: %1")
                            .arg(QString::fromLatin1(line)));
@@ -285,6 +328,7 @@ void GrblEngine::prepareOperation()
     m_operationTimeout.stop();
     if (m_operation == Operation::StartProbe) {
         m_operation = Operation::Probe;
+        startWatch();
         if (!m_probe->begin(m_snapshot))
             abortOperation(m_probe->error());
         return;
@@ -314,15 +358,13 @@ void GrblEngine::prepareOperation()
             return;
         }
     } else {
-        for (auto line : program.split('\n')) {
-            line = line.trimmed();
-            if (line.isEmpty() || line == "%" || line.startsWith(';'))
+        for (const auto &raw : program.split('\n')) {
+            // As GrblSerial will send it: no comments, no realtime bytes. Lines
+            // holding only a comment receive no acknowledgement, so skip them.
+            const auto line = grblLine(raw);
+            if (line.isEmpty() || line == "%")
                 continue;
-            // Strip standalone parenthesized comments, which receive no serial acknowledgement.
-            if (line.startsWith('(') && line.endsWith(')') && line.count('(') == 1
-                && line.count(')') == 1)
-                continue;
-            if (line.size() + 1 > GrblMaxCommandLineSize || line.contains('\0')
+            if (line.size() + 1 > GrblMaxCommandLineSize || raw.contains('\0')
                 || m_job.size() >= 200000) {
                 abortOperation(tr("G-code line/output size limit exceeded"));
                 return;
@@ -330,17 +372,30 @@ void GrblEngine::prepareOperation()
             m_job.append(line);
         }
     }
+    // Acknowledgements are matched against the lines as sent.
+    for (auto &line : m_job)
+        line = grblLine(line);
+    m_job.removeAll(QByteArray());
     m_operation = Operation::Stream;
-    subscribeStatusUpdate();
+    startWatch();
     sendNextLine();
 }
 void GrblEngine::sendNextLine()
 {
-    m_operationTimeout.start(300000);
     if (m_jobIndex < m_job.size()) {
+        const auto &line = m_job[m_jobIndex];
+        // GRBL acknowledges a dwell when it ends.
+        m_lineTimeout = LineTimeout + int(std::min(dwellSeconds(line), 86400.0) * 1000);
+        startLineTimeout();
+        // Homing ($H) runs without serving status requests: no silence check.
+        m_homing = line.startsWith("$H");
+        if (m_homing)
+            m_silenceTimeout.stop();
         m_sessionCommands = true;
-        m_serialEngine->sendOwnedCommand(this, m_job[m_jobIndex]);
+        m_serialEngine->sendOwnedCommand(this, line);
     } else {
+        m_lineTimeout = LineTimeout;
+        startLineTimeout();
         // GRBL ok means accepted, not motion complete. Keep ownership until Idle.
         m_operation = Operation::Finish;
         m_serialEngine->sendCommand(QByteArray("?"), CommandPriority::Realtime);
@@ -349,6 +404,7 @@ void GrblEngine::sendNextLine()
 void GrblEngine::finishOperation()
 {
     m_operationTimeout.stop();
+    endWatch();
     m_operation = Operation::None;
     if (m_serialEngine)
         m_serialEngine->release(this);
@@ -362,6 +418,7 @@ void GrblEngine::abortOperation(const QString &reason)
     const bool mayBeMoving = m_sessionCommands;
     m_operation = Operation::None;
     m_operationTimeout.stop();
+    endWatch();
     if (m_probe->busy())
         m_probe->abort(reason);
     // A preflight rejection must not silently turn the next Start into an
@@ -373,14 +430,120 @@ void GrblEngine::abortOperation(const QString &reason)
         // An in-flight query still owns its eventual ok, even after cancellation.
         // Keep that acknowledgement paired; clear motion only when issuing reset.
         m_serialEngine->discardPendingCommands(!mayBeMoving);
-        if (mayBeMoving && m_serialEngine->isConnected()) {
-            m_serialEngine->sendCommand(QByteArray("!"), CommandPriority::Realtime);
-            m_serialEngine->sendCommand(QByteArray("\x18"), CommandPriority::Realtime);
-            m_serialEngine->setStatus(GrblSerial::Status::Unknown);
-        }
-        m_serialEngine->release(this);
+        if (mayBeMoving && m_serialEngine->isConnected())
+            beginStop();
+        else
+            m_serialEngine->release(this);
     }
     emit busyChanged();
+}
+
+// GRBL acts on a soft reset (0x18) at once, from its serial interrupt, but on a
+// feed hold ('!') only when its main loop next runs. A reset that arrives while
+// the machine runs, jogs or is still decelerating raises ALARM:3 and kills the
+// steppers mid-move, losing position (mc_reset() in motion_control.c). So hold
+// first and reset once a status report shows the motion has stopped: the hold
+// is complete (Hold:0), the door retract is done (Door:0/1), or nothing moves.
+void GrblEngine::beginStop()
+{
+    m_stopping = true;
+    m_serialEngine->sendCommand(QByteArray("!"), CommandPriority::Realtime);
+    m_stopStartedPolling = !m_statusTimer.isActive();
+    subscribeStatusUpdate();
+    m_stopTimeout.start(StopTimeout);
+    m_serialEngine->sendCommand(QByteArray("?"), CommandPriority::Realtime);
+}
+void GrblEngine::receiveStopResponse(const QByteArray &response)
+{
+    if (!m_stopping)
+        return;
+    const auto line = response.trimmed();
+    if (line.startsWith("Grbl ")) { // The controller has reset already.
+        endStop();
+        return;
+    }
+    if (!line.startsWith('<') || !line.endsWith('>'))
+        return;
+    const auto state = line.mid(1, line.size() - 2).split('|').first();
+    static const QByteArrayList Stopped{ "Idle",  "Hold:0", "Door:0", "Door:1",
+                                         "Alarm", "Check",  "Sleep" };
+    if (Stopped.contains(state))
+        resetStoppedMachine();
+}
+void GrblEngine::resetStoppedMachine()
+{
+    if (!m_stopping)
+        return;
+    if (m_serialEngine && m_serialEngine->isConnected()) {
+        m_serialEngine->sendCommand(QByteArray("\x18"), CommandPriority::Realtime);
+        // An alarm (e.g. ALARM:5 that aborted a probe) must survive the reset
+        // banner until it is cleared; only replace other states.
+        if (m_serialEngine->status() != GrblSerial::Status::Alarm)
+            m_serialEngine->setStatus(GrblSerial::Status::Unknown);
+    }
+    endStop();
+}
+void GrblEngine::endStop()
+{
+    if (!m_stopping)
+        return;
+    m_stopping = false;
+    m_stopTimeout.stop();
+    if (m_stopStartedPolling)
+        unsubscribeStatusUpdate();
+    m_stopStartedPolling = false;
+    if (m_serialEngine)
+        m_serialEngine->release(this);
+}
+
+// While probing or streaming the engine polls status, and every reply from GRBL
+// restarts the silence watchdog. Hold and Door reports pause the per-command
+// deadlines of the stream and the probe controller: the machine waits for the
+// user (M0, feed hold, safety door) and acknowledges nothing meanwhile.
+void GrblEngine::startWatch()
+{
+    m_watchStartedPolling = !m_statusTimer.isActive();
+    subscribeStatusUpdate();
+    m_held = false;
+    m_homing = false;
+    m_silenceTimeout.start(m_silenceLimit);
+}
+void GrblEngine::watchResponse(const QByteArray &line)
+{
+    if (m_operation != Operation::Probe && m_operation != Operation::Stream
+        && m_operation != Operation::Finish)
+        return;
+    if (!m_homing || !line.startsWith('<'))
+        m_silenceTimeout.start(m_silenceLimit);
+    if (!line.startsWith('<') || !line.endsWith('>'))
+        return;
+    const auto state = line.mid(1, line.size() - 2).split('|').first();
+    const bool held = state.startsWith("Hold") || state.startsWith("Door");
+    if (held == m_held)
+        return;
+    m_held = held;
+    if (m_operation == Operation::Probe)
+        m_probe->setHeld(held);
+    else if (held)
+        m_operationTimeout.stop();
+    else
+        startLineTimeout();
+}
+void GrblEngine::startLineTimeout()
+{
+    if (m_held)
+        m_operationTimeout.stop();
+    else
+        m_operationTimeout.start(m_lineTimeout);
+}
+void GrblEngine::endWatch()
+{
+    m_silenceTimeout.stop();
+    m_held = false;
+    m_homing = false;
+    if (m_watchStartedPolling)
+        unsubscribeStatusUpdate();
+    m_watchStartedPolling = false;
 }
 
 void GrblEngine::home()
@@ -421,6 +584,7 @@ void GrblEngine::attach(GrblSerial *serialEngine)
     connect(m_serialEngine, &GrblSerial::isConnectedChanged, this, [this] {
         if (!m_serialEngine->isConnected()) {
             abortOperation(tr("Serial port disconnected"));
+            endStop();
             m_probe->setEnabled(false);
         }
     });
@@ -432,6 +596,9 @@ void GrblEngine::attach(GrblSerial *serialEngine)
             [this](const QByteArray &response) {
                 if (response.startsWith("Grbl ") || response.startsWith("ALARM:"))
                     m_probe->setEnabled(false);
+                // Before the operation sees it: a line that aborts the operation
+                // starts a stop and must not also count as its stopped report.
+                receiveStopResponse(response);
                 receiveOperationResponse(response);
                 if (response.startsWith("Grbl ")) {
                     // A reset restores GRBL's default modal state. GrblSerial clears its
@@ -456,7 +623,7 @@ void GrblEngine::hold()
         qCritical() << "Unable to hold, serial engine is null";
         return;
     }
-    m_operationTimeout.stop();
+    // The status reports that follow pause the session deadlines while held.
     emit sendCommand(QByteArray("!"), CommandPriority::Realtime);
 }
 
@@ -466,9 +633,8 @@ void GrblEngine::resume()
         qCritical() << "Unable to resume, serial engine is null";
         return;
     }
+    // The deadlines restart when a status report shows the hold has ended.
     emit sendCommand(QByteArray("~"), CommandPriority::Realtime);
-    if (busy())
-        m_operationTimeout.start(300000);
     subscribeStatusUpdate();
 }
 
@@ -492,14 +658,27 @@ void GrblEngine::returnToZero()
         qCritical() << "Unable to resume, serial engine is null";
         return;
     }
-    emit sendCommand(QByteArrayList() << "G90" << "G0 Z5" << "G0 Y0 X0" << "G0 Z0",
-                     CommandPriority::Front);
+    // Lift by 5 mm whatever the modal units: in G20 "G0 Z5" would be 5 inches
+    // (127 mm) and could hit the Z limit. G21/G90 are modal, so put back the
+    // units and distance mode in effect before, when the $G report is known.
+    QByteArrayList commands{ "G21 G90", "G0 Z5", "G0 Y0 X0", "G0 Z0" };
+    if (m_gcodeState->isValid()) {
+        QByteArrayList restore;
+        if (m_gcodeState->unitsMode() == GrblGCodeState::Inches)
+            restore << "G20";
+        if (m_gcodeState->distanceMode() == GrblGCodeState::IncrementalProgramming)
+            restore << "G91";
+        if (!restore.isEmpty())
+            commands << restore.join(' ');
+    }
+    emit sendCommand(commands, CommandPriority::Front);
 }
 
 void GrblEngine::reset()
 {
     if (busy())
         abortOperation(tr("Controller reset"));
+    endStop(); // The user's reset replaces the one awaiting the stop.
     m_probe->setEnabled(false);
     emit sendCommand(QByteArray("\x18"), CommandPriority::Realtime);
 }

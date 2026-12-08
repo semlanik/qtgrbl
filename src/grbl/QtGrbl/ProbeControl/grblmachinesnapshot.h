@@ -36,12 +36,21 @@ struct MachineSnapshot
     bool ready() const;
     QByteArray restoreModes() const;
     double reportTolerance() const { return reportScale == 1 ? 0.002 : 0.00508; }
+    // How far a reported position may be from its commanded target on one axis
+    // (0 = X): report rounding plus GRBL's rounding of targets to whole steps,
+    // up to half a step ($100-$102 from the $$ report).
+    double positionTolerance(int axis) const
+    {
+        const double steps = stepsPerMm[axis];
+        return reportTolerance() + (steps > 0 ? 0.5 / steps : 0);
+    }
     Numeric::Position position{ }; // Work position, always mm.
     Numeric::Position offset{ }; // WCS + G92 + tool length, always mm.
     double reportScale = 1;
     double unitScale = 1;
     double feed = 0; // mm/minute, or inverse minutes; $G uses $13 reporting units.
     double toolLengthOffset = 0;
+    Numeric::Position stepsPerMm{ }; // $100-$102; 0 when not reported.
     bool incremental = false;
     bool inverseTime = false;
     int motion = 0;

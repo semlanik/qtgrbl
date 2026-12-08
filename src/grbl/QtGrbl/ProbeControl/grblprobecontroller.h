@@ -82,6 +82,9 @@ public:
     void receiveResponse(const QByteArray &response);
     void commandFinished(const QByteArray &command, bool success);
     void abort(const QString &reason);
+    // While GRBL holds (feed hold, safety door) nothing completes: the command
+    // deadline pauses, and restarts in full when the hold ends.
+    void setHeld(bool held);
     void setError(const QString &error);
     // No implicit current XY: Z correction always needs both horizontal coordinates.
     double translate(double x, double y, double z) const;
@@ -116,6 +119,7 @@ private:
     double m_safeZ = 5, m_probeDepth = -1, m_feedRate = 100, m_maximumSegmentLength = 1;
     double m_referenceZ = 0, m_probeZ = 0;
     bool m_busy = false, m_enabled = false, m_receivedProbe = false;
+    bool m_held = false, m_deadlinePaused = false;
     int m_samples = 0;
     Phase m_phase = Phase::Setup;
     QByteArray m_pending;

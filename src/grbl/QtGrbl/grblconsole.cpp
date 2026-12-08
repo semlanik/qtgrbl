@@ -74,6 +74,13 @@ void GrblConsole::sendCommand(const QString &command)
     m_inputHistory.push_back(command);
     m_inputHistoryPointer = m_inputHistory.end();
 
+    // GRBL's realtime commands typed on their own go out as realtime bytes:
+    // inside a line they are removed (see grblLine).
+    const auto trimmed = command.trimmed();
+    if (trimmed == u"?" || trimmed == u"!" || trimmed == u"~") {
+        emit sendCommand(trimmed, QtGrbl::CommandPriority::Realtime);
+        return;
+    }
     //For user command default priority is Front
     emit sendCommand(command, QtGrbl::CommandPriority::Front);
 }
