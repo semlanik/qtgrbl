@@ -558,8 +558,15 @@ void GrblEngine::receiveStopResponse(const QByteArray &response)
     // sent before the '!' is still true. Idle is not: a report already in
     // flight may precede motion. After '!' GRBL reaches Idle only when the
     // hold cancels a jog (protocol.c), so accept it only once Jog was seen.
-    static const QByteArrayList Stopped{ "Hold:0", "Door:0", "Door:1",
-                                         "Alarm",  "Check",  "Sleep" };
+    // An alarm stopped and locked GRBL already, as the ALARM: line says (which
+    // may have been lost): a reset would clear G92 and the tool length
+    // offset, and the position may be lost, so the map no longer applies.
+    if (state == "Alarm") {
+        m_probe->setEnabled(false);
+        endStop();
+        return;
+    }
+    static const QByteArrayList Stopped{ "Hold:0", "Door:0", "Door:1", "Check", "Sleep" };
     if (state == "Jog")
         m_stopSawJog = true;
     if (Stopped.contains(state) || (state == "Idle" && m_stopSawJog))

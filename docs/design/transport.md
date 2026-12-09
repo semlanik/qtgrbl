@@ -88,8 +88,10 @@ the transport until it has reset the controller. GRBL runs Ctrl-X from its
 serial interrupt and raises ALARM:3, losing position, if anything still
 moves, whereas `!` only takes effect in its main loop (`mc_reset()`,
 `protocol.c`). So Ctrl-X waits for a status report showing the motion has
-stopped: `Hold:0`, `Door:0`, `Door:1`, `Alarm`, `Check` or `Sleep`, not
-`Run`, `Hold:1`, `Jog`, `Door:2` or `Door:3`. `Idle` counts only once `Jog` was
+stopped: `Hold:0`, `Door:0`, `Door:1`, `Check` or `Sleep`, not
+`Run`, `Hold:1`, `Jog`, `Door:2` or `Door:3`. An `Alarm` report ends the stop
+without a reset, as an `ALARM:` line does (the alarm stopped and locked GRBL),
+and disables compensation, since the position may be lost. `Idle` counts only once `Jog` was
 seen (a held jog ends in Idle): an Idle report already in flight when `!` went
 out may precede motion. A welcome banner (already reset), a
 user Reset or a disconnect ends the wait; with no stopped report for 10 s the
