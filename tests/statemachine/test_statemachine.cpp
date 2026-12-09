@@ -596,6 +596,21 @@ void TestStateMachine::mainWindowPolicies_data()
                                   << true;
     QTest::newRow("console-running")
         << QString("consoleInput") << QStringList{ "connected", "running" } << false;
+    // Hold acts while GRBL runs, jogs or idles (it then blocks streaming);
+    // it does nothing during the handshake, homing, door, sleep or check. An
+    // unparsed report keeps it, as a safety control.
+    for (const auto *st : { "idle", "running", "jog", "unknown" })
+        QTest::newRow(qPrintable(QString("hold-") + st))
+            << QString("holdButton") << QStringList{ "connected", st } << true;
+    for (const auto *st : { "hold", "alarm", "door", "sleep", "check", "home" })
+        QTest::newRow(qPrintable(QString("hold-") + st))
+            << QString("holdButton") << QStringList{ "connected", st } << false;
+    for (const auto *phase : { "openPort", "readSettings", "readGCodeState" })
+        QTest::newRow(qPrintable(QString("hold-connecting-") + phase))
+            << QString("holdButton") << QStringList{ "connecting", phase } << false;
+    QTest::newRow("hold-disconnecting")
+        << QString("holdButton") << QStringList{ "disconnecting" } << false;
+    QTest::newRow("hold-disconnected") << QString("holdButton") << QStringList{ } << false;
     QTest::newRow("reset-alarm-alarm")
         << QString("resetAlarmButton") << QStringList{ "connected", "alarm" } << true;
     QTest::newRow("reset-alarm-idle")

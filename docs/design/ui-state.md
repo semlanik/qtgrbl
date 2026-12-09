@@ -64,7 +64,8 @@ collection as context; destroying a policy disconnects its callbacks. Expired po
 controls, console, file/settings/probe dialogs and the lifecycle state machine.
 For new controls, bind the C++ action and applicable policy together. Reset
 (soft reset) is enabled in every connected state: it is the only exit from Sleep and
-the abort for homing. Resume covers hold and door (Door:0 awaits cycle start); the
+the abort for homing. Hold covers idle, running, jog and unknown (not the
+handshake, homing, door, sleep or check, where it does nothing). Resume covers hold and door (Door:0 awaits cycle start); the
 console covers idle, alarm and check so `$C` can be left again. Focus returns
 to the console when it moves to a control that edits no text, unless a modal
 popup is open; other text fields keep it. The central

@@ -423,7 +423,9 @@ Window {
             ToolButton {
                 objectName: "holdButton"
                 text: qsTr("Hold")
-                StatePolicy.forbidden: "hold|alarm|disconnected"
+                // Hold acts while GRBL runs, jogs or idles (blocking streaming);
+                // kept for an unparsed report, as a safety control.
+                StatePolicy.allowed: "idle|running|jog|unknown"
                 onClicked: {
                     GrblEngine.hold();
                 }
