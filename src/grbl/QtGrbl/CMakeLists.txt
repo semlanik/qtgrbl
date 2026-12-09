@@ -33,6 +33,7 @@ qt_add_qml_module(QtGrbl
         WorkEnvelopeView.qml
     SOURCES
         JogControl/grbljogcontroller.cpp JogControl/grbljogcontroller.h
+        JogControl/grblmachinereference.h
         grblserial.cpp grblserial.h
         grblgcodestate.cpp grblgcodestate.h
         grblconsolerecord.cpp grblconsolerecord.h

@@ -144,7 +144,9 @@ private:
     int m_selectedPort = -1;
     int m_errorCode = 0;
     int m_alarmCode = 0;
-    bool m_resetSent = false; // A 0x18 written whose banner has not arrived.
+    // A reset is under way whose startup banner has not arrived: our 0x18,
+    // or one GRBL makes itself (after ALARM:3/6-9, $C off or $RST).
+    bool m_bannerExpected = false;
     QPointer<QObject> m_owner;
 };
 

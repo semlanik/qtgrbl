@@ -26,6 +26,7 @@
 #include "../testsupport.h"
 #include "ProbeControl/grblheightmapsurface.h"
 #include "grblengine.h"
+#include "grblmachinereference.h"
 #include "grblserial.h"
 #include <QFile>
 #include <QGuiApplication>
@@ -212,6 +213,11 @@ private slots:
     void jogKeepsHomingThroughProbeAlarm_data();
     void jogKeepsHomingThroughProbeAlarm();
     void jogStaysInsideSoftLimitsUnhomed();
+    void machineReferenceTransitions_data();
+    void machineReferenceTransitions();
+    void jogKeepsHomingThroughOwnReset_data();
+    void jogKeepsHomingThroughOwnReset();
+    void jogForgetsHomingAfterRebootInLimitAlarm();
     void jogForgetsHomingAfterReboot_data();
     void jogForgetsHomingAfterReboot();
     void errorDuringAlarmKeepsAlarm();
@@ -781,8 +787,17 @@ void TestProbingIntegration::jogKeepsHomingThroughProbeAlarm()
     QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -32), line.constData());
 
     if (!alarm.isEmpty()) {
-        m_fake->reply(alarm + "\r\n");
+        // As GRBL 1.1: a failed homing resets it and ALARM:3 comes from a
+        // reset, so the startup banner follows. A hard or soft limit waits
+        // for the host's reset instead (protocol.c); a probe failure neither.
+        const bool selfReset = alarm == "ALARM:3" || alarm == "ALARM:9";
+        const bool critical = alarm == "ALARM:1" || alarm == "ALARM:2";
+        m_fake->reply(alarm + "\r\n"
+                      + (selfReset ? "\r\nGrbl 1.1h ['$' for help]\r\n[MSG:'$H'|'$X' to unlock]\r\n"
+                             : critical ? "[MSG:Reset to continue]\r\n"
+                                        : ""));
         QTRY_VERIFY_WITH_TIMEOUT(m_serial->alarmCode() != 0, 2000);
+        QTest::qWait(50);
     }
     status->parseRawData("<Alarm|MPos:-90.670,-78.918,-17.000|FS:0,0>\r\n");
     // As in the field: the popup's reset (GRBL stays locked), then $X.
@@ -824,6 +839,32 @@ void TestProbingIntegration::jogForgetsHomingAfterReboot_data()
     // lock with no banner seen: the ALARM:5 must not excuse that lock.
     QTest::newRow("unlocked-before-poll") << false;
 }
+// A soft limit (ALARM:2) waits for the host's reset; a banner meanwhile is a
+// power-cycle, not GRBL's own reset, and loses the position.
+void TestProbingIntegration::jogForgetsHomingAfterRebootInLimitAlarm()
+{
+    using D = GrblJogController::JogDirection;
+    configureJog(false);
+    m_serial->sendCommand(QByteArray("$H"));
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$H"), 2000);
+    QTest::qWait(50);
+    auto *status = m_engine->grblStatus();
+    status->parseRawData("<Idle|MPos:0,0,-17.000|FS:0,0>\r\n");
+    m_fake->reply("ALARM:2\r\n[MSG:Reset to continue]\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(), 2, 2000);
+    status->parseRawData("<Alarm|MPos:0,0,-17.000|FS:0,0>\r\n");
+    m_fake->reply("\r\nGrbl 1.1h ['$' for help]\r\n[MSG:'$H'|'$X' to unlock]\r\n");
+    QTest::qWait(100);
+    status->parseRawData("<Alarm|MPos:0,0,0|FS:0,0>\r\n");
+    m_serial->clearAlarm();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount, 1, 2000);
+    m_engine->resetAlarm();
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$X"), 2000);
+    QTest::qWait(100);
+    status->parseRawData("<Idle|MPos:0,0,0|FS:0,0>\r\n");
+    const auto line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -50), line.constData());
+}
 void TestProbingIntegration::jogForgetsHomingAfterReboot()
 {
     QFETCH(bool, rebootInAlarm);
@@ -859,4 +900,78 @@ void TestProbingIntegration::jogForgetsHomingAfterReboot()
     // measured from a power-up MPos 0.
     line = jogOnce(D::Down);
     QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -50), line.constData());
+}
+// Every state against every event: the whole table, so a change to one
+// transition is a deliberate change to this test.
+void TestProbingIntegration::machineReferenceTransitions_data()
+{
+    using S = MachineReference;
+    using E = MachineReferenceEvent;
+    QTest::addColumn<int>("from");
+    QTest::addColumn<int>("event");
+    QTest::addColumn<int>("to");
+    const S states[] = { S::NotHomed, S::Homed, S::AlarmAnnounced, S::HomedInAlarm };
+    const char *stateNames[] = { "not-homed", "homed", "announced", "in-alarm" };
+    const std::pair<E, const char *> events[] = {
+        { E::HomingDone,           "homing-done"    },
+        { E::Unlocked,             "unlocked"       },
+        { E::AlarmKeepsPosition,   "alarm-keeps"    },
+        { E::AlarmLosesPosition,   "alarm-loses"    },
+        { E::AlarmEntered,         "alarm-entered"  },
+        { E::NotInAlarm,           "not-in-alarm"   },
+        { E::Rebooted,             "rebooted"       },
+        { E::HomingSettingChanged, "homing-setting" },
+    };
+    // Rows: the states above; columns: the events above.
+    // clang-format off
+    const S table[4][8] = {
+        //  done      unlocked    keeps               loses        entered          not-in-alarm rebooted     setting
+        { S::Homed, S::NotHomed, S::NotHomed,       S::NotHomed, S::NotHomed,     S::NotHomed, S::NotHomed, S::NotHomed },
+        { S::Homed, S::Homed,    S::AlarmAnnounced, S::NotHomed, S::NotHomed,     S::Homed,    S::NotHomed, S::NotHomed },
+        { S::Homed, S::Homed,    S::AlarmAnnounced, S::NotHomed, S::HomedInAlarm, S::Homed,    S::NotHomed, S::NotHomed },
+        { S::Homed, S::Homed,    S::HomedInAlarm,   S::NotHomed, S::HomedInAlarm, S::Homed,    S::NotHomed, S::NotHomed },
+    };
+    // clang-format on
+    for (int i = 0; i < 4; ++i) {
+        for (int j = 0; j < 8; ++j) {
+            QTest::addRow("%s/%s", stateNames[i], events[j].second)
+                << int(states[i]) << int(events[j].first) << int(table[i][j]);
+        }
+    }
+}
+void TestProbingIntegration::machineReferenceTransitions()
+{
+    QFETCH(int, from);
+    QFETCH(int, event);
+    QFETCH(int, to);
+    QCOMPARE(int(nextMachineReference(MachineReference(from), MachineReferenceEvent(event))), to);
+    // Position-keeping codes: soft limit (held first) and probe failures.
+    for (int code = 0; code < 12; ++code)
+        QCOMPARE(alarmKeepsPosition(code), code == 2 || code == 4 || code == 5);
+}
+void TestProbingIntegration::jogKeepsHomingThroughOwnReset_data()
+{
+    QTest::addColumn<QByteArray>("before");
+    QTest::addColumn<double>("travelAfter");
+    // GRBL announces these resets of its own, which keep the position.
+    QTest::newRow("check-mode-off") << QByteArray("[MSG:Disabled]\r\n") << 32.0;
+    QTest::newRow("restore-defaults") << QByteArray("[MSG:Restoring defaults]\r\n") << 32.0;
+    // A banner with nothing before it is a reboot: MPos starts at 0.
+    QTest::newRow("unannounced") << QByteArray() << 50.0;
+}
+// A startup banner after GRBL's own announced reset is not a reboot.
+void TestProbingIntegration::jogKeepsHomingThroughOwnReset()
+{
+    QFETCH(QByteArray, before);
+    QFETCH(double, travelAfter);
+    using D = GrblJogController::JogDirection;
+    configureJog(false);
+    m_serial->sendCommand(QByteArray("$H"));
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$H"), 2000);
+    QTest::qWait(50);
+    m_fake->reply(before + "\r\nGrbl 1.1h ['$' for help]\r\n");
+    QTest::qWait(100); // The banner's $G refresh goes out before the jog.
+    m_engine->grblStatus()->parseRawData("<Idle|MPos:0,0,-17.000|FS:0,0>\r\n");
+    const auto line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -travelAfter), line.constData());
 }
