@@ -329,7 +329,8 @@ void GrblSerial::processQueue()
     case Status::Idle:
         if (m_queue.size() > 0) {
             auto buffer = m_queue.takeFirst();
-            if (buffer.size() > GrblMaxCommandLineSize) {
+            if (buffer.size() > GrblMaxCommandLineSize
+                || grblEffectiveLength(buffer) > GrblLineBufferChars) {
                 qCritical() << "Invalid command size: " << buffer.size() << "Maximum command size"
                             << "is" << GrblMaxCommandLineSize << "bytes";
                 // Report it as GRBL reports its own line overflow (error:11),

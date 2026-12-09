@@ -24,7 +24,11 @@ removed as GRBL parses them, then `?`, `!`, `~`, control characters and bytes
 in a comment holds the feed; UTF-8 text can hit 0x84, the safety door). Lines
 left empty are skipped. Cleaning is idempotent, so `GrblEngine` builds jobs
 from cleaned lines and acknowledgements still match. Strings are encoded as
-UTF-8, and the console sends a lone `?`, `!` or `~` as a realtime byte.
+UTF-8, and the console sends a lone `?`, `!` or `~` as a realtime byte. A
+line GRBL would overflow is refused before sending (job preflight, compensated
+output, console queue as error:11): GRBL keeps 79 characters, not counting
+spaces, control characters, `/` and comments (`grblEffectiveLength()`); the
+126-byte bound is only the serial buffer.
 `processQueue()` dispatches one command while Idle
 and enforces the 126-byte limit including LF. Active command and Busy state are
 installed before writing. Full writes emit `commandSent`; failed/oversized sends

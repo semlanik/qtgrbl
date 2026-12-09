@@ -401,7 +401,8 @@ void GrblEngine::prepareOperation()
             const auto line = grblLine(raw);
             if (line.isEmpty() || line == "%")
                 continue;
-            if (line.size() + 1 > GrblMaxCommandLineSize || raw.contains('\0')
+            if (line.size() + 1 > GrblMaxCommandLineSize
+                || grblEffectiveLength(line) > GrblLineBufferChars || raw.contains('\0')
                 || m_job.size() >= 200000) {
                 abortOperation(tr("G-code line/output size limit exceeded"));
                 return;

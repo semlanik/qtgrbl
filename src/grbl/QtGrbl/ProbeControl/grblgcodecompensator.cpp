@@ -149,7 +149,8 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
     auto append = [&](const QByteArray &line) {
         if (line.isEmpty())
             return true;
-        if (line.size() + 1 > 126 || generated.size() >= opt.maximumOutputLines)
+        if (line.size() + 1 > 126 || grblEffectiveLength(grblLine(line)) > GrblLineBufferChars
+            || generated.size() >= opt.maximumOutputLines)
             return false;
         generated.append(line);
         return true;

@@ -39,6 +39,20 @@ enum CommandPriority {
 };
 
 constexpr unsigned int GrblMaxCommandLineSize = 128 - 2; //Allow sending realtime commands anytime
+// GRBL keeps 79 characters of a line (LINE_BUFFER_SIZE 80, protocol.h); the
+// 80th is error:11 and the line does not run.
+constexpr int GrblLineBufferChars = 79;
+
+// The characters of a line GRBL keeps in its line buffer: it drops spaces,
+// control characters and '/' (block delete), and comments (removed by
+// grblLine() before this is called).
+inline int grblEffectiveLength(const QByteArray &cleaned)
+{
+    int count = 0;
+    for (const char c : cleaned)
+        count += (uchar(c) > ' ' && c != '/') ? 1 : 0;
+    return count;
+}
 
 // Returns the line as GRBL's line buffer would keep it, minus everything that
 // would also act on the controller. GRBL picks '?', '!', '~', 0x18 and every
