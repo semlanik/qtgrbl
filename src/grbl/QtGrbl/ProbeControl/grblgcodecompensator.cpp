@@ -688,16 +688,22 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
     // After M2/M30 (which reset all of these but the units, restored above)
     // append nothing past program end.
     if (!ended) {
+        // G1 needs a positive feed on GRBL (error:22); without one (G93
+        // zeroes it after each block), or one too small or large to write,
+        // restore G0. G38.x from the snapshot is no mode to restore either.
+        const auto feedText = Numeric::format(inverse ? feed : feed / unit);
+        const bool hasFeed = feed > 0 && !feedText.isEmpty() && feedText != "0.000000";
         QByteArray restore = (unit == 1 ? QByteArray("G21") : QByteArray("G20"))
             + (incremental ? " G91" : " G90") + (inverse ? " G93" : " G94") + " G"
             + QByteArray::number(plane)
-            // G1 needs a positive feed on GRBL (error:22); without one (G93
-            // zeroes it after each block) restore G0.
             + ((motion == 2 || motion == 3)
                        ? QByteArray{ }
-                       : " G" + QByteArray::number(motion == 1 && !(feed > 0) ? 0 : motion));
-        if (feed > 0)
-            restore += " F" + Numeric::format(inverse ? feed : feed / unit);
+                       : " G"
+                               + QByteArray::number((motion == 1 && !hasFeed) || motion >= 380
+                                                            ? 0
+                                                            : motion));
+        if (hasFeed)
+            restore += " F" + feedText;
         if (!append(restore))
             return fail(QCoreApplication::translate("GCodeCompensator", "Output budget exceeded"));
     }

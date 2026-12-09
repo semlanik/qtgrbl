@@ -31,8 +31,9 @@ expected XY/travel. The tolerance is report rounding plus half a step per axis
 (`$100`–`$102` from the `$$` snapshot), since GRBL moves to whole steps. Missing, duplicate, malformed or failed reports abort. Final
 retraction completes before restoring units/distance/feed/plane. Prior arc/probe modes
 restore as G0 because bare G2/G3/G38.x cannot be restored without moving. G1
-without a positive feed (F0, or G93 after its block) also restores as G0 with
-no F: GRBL rejects G1 without a feed (error:22). The compensator's final
+without a positive feed (F0, G93 after its block, or one that does not write as a
+positive 6-decimal number) also restores as G0 with no F: GRBL rejects G1
+without a feed (error:22). G0 and G80 are kept. The compensator's final
 restore does the same.
 
 Each command has a deadline: G38.2 gets its travel time plus 15 s, other

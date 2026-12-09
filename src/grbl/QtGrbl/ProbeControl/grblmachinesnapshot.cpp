@@ -160,13 +160,16 @@ QByteArray MachineSnapshot::restoreModes() const
 {
     // GRBL rejects G1 without a positive feed (error:22), and F0 is no feed:
     // without one, restore G0 (the scan's own moves left GRBL in G0 anyway).
-    const bool hasFeed = feed > 0;
-    const int restoredMotion = motion == 2 || motion == 3 || motion >= 380 || !hasFeed ? 0 : motion;
+    // A feed must also format to a positive number: not empty, not zero.
+    const auto feedText = Numeric::format(inverseTime ? feed : feed / unitScale);
+    const bool hasFeed = feed > 0 && !feedText.isEmpty() && feedText != "0.000000";
+    const int restoredMotion =
+            motion == 2 || motion == 3 || motion >= 380 || (motion == 1 && !hasFeed) ? 0 : motion;
     QByteArray line = (unitScale == 1 ? QByteArray("G21") : QByteArray("G20"))
         + (incremental ? " G91" : " G90") + (inverseTime ? " G93" : " G94") + " G"
         + QByteArray::number(plane) + " G" + QByteArray::number(restoredMotion);
     if (hasFeed)
-        line += " F" + Numeric::format(inverseTime ? feed : feed / unitScale);
+        line += " F" + feedText;
     return line;
 }
 } // namespace QtGrbl
