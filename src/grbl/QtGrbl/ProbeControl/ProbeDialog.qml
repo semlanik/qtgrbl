@@ -33,6 +33,10 @@ import BlueprintTheme
 Popup {
     id: root
     property var probe: GrblEngine.probe
+    // Number("") is 0: an emptied clearance or origin must not become 0.
+    readonly property bool fieldsValid: [originX, originY, mapWidth, mapHeight, columns, rows,
+                                         clearance, depth, feed].every(
+                                            f => f.acceptableInput && f.text.trim().length > 0)
     closePolicy: GrblEngine.busy ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     component NumberField: TextField {
         selectByMouse: true
@@ -89,15 +93,21 @@ Popup {
                     TextField { id: columns; text: String(root.probe.gridSize.columns); Layout.preferredWidth: 105; validator: IntValidator { bottom: 2; top: 1000 } }
                     TextField { id: rows; text: String(root.probe.gridSize.rows); Layout.preferredWidth: 105; validator: IntValidator { bottom: 2; top: 1000 } }
                     Label { text: qsTr("Clearance Z / depth Z") }
-                    NumberField { id: clearance; text: String(root.probe.safeZ) }
-                    NumberField { id: depth; text: String(root.probe.probeDepth) }
+                    NumberField { id: clearance; objectName: "probeClearance"; text: String(root.probe.safeZ) }
+                    NumberField { id: depth; objectName: "probeDepth"; text: String(root.probe.probeDepth) }
                     Label { text: qsTr("Probe feed (mm/min)") }
                     NumberField { id: feed; text: String(root.probe.feedRate) }
                     Item { }
                     Label { text: qsTr("Maximum segment (mm)") }
                     NumberField {
+                        objectName: "probeSegment"
                         text: String(root.probe.maximumSegmentLength)
-                        onEditingFinished: root.probe.maximumSegmentLength = Number(text)
+                        // The controller ignores a value out of range; show what it kept.
+                        onEditingFinished: {
+                            root.probe.maximumSegmentLength = Number(text)
+                            text = Qt.binding(() => String(root.probe.maximumSegmentLength))
+                        }
+                        onActiveFocusChanged: if (!activeFocus) text = Qt.binding(() => String(root.probe.maximumSegmentLength))
                     }
                     Item { }
                     CheckBox {
@@ -133,8 +143,11 @@ Popup {
         RowLayout {
             Button {
                 text: qsTr("Probe grid")
-                enabled: GrblSerial.isConnected && !GrblEngine.busy
+                objectName: "probeGridButton"
+                enabled: GrblSerial.isConnected && !GrblEngine.busy && root.fieldsValid
                 onClicked: {
+                    if (!root.fieldsValid)
+                        return
                     if (root.probe.configure(Number(originX.text), Number(originY.text), Number(mapWidth.text), Number(mapHeight.text),
                                              Number(columns.text), Number(rows.text), Number(clearance.text), Number(depth.text), Number(feed.text)))
                         GrblEngine.startProbing()
