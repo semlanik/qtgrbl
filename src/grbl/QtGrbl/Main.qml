@@ -58,11 +58,7 @@ Window {
         // A button that loses focus while pressed cancels the press: no
         // clicked, and a held jog stops. Take focus back once released.
         if (focused !== null && focused.pressed === true) {
-            const retry = function() {
-                focused.pressedChanged.disconnect(retry)
-                Qt.callLater(root.reclaimConsoleFocus)
-            }
-            focused.pressedChanged.connect(retry)
+            pressedControl.target = focused
             return
         }
         const popups = Overlay.overlay ? Overlay.overlay.children : []
@@ -71,6 +67,17 @@ Window {
                 return
         }
         consoleInput.forceActiveFocus()
+    }
+    Connections {
+        id: pressedControl
+        target: null
+        ignoreUnknownSignals: true
+        function onPressedChanged() {
+            if (target.pressed)
+                return
+            target = null
+            Qt.callLater(root.reclaimConsoleFocus)
+        }
     }
     color: Theme.paper
     // No system frame: the window controls, the move area and the resize
@@ -256,6 +263,10 @@ Window {
             objectName: "consoleInput"
             // Check mode ($C) is entered and left from the console.
             StatePolicy.allowed: "idle|alarm|check"
+            // Disabled while jogging or running, the console cannot take focus
+            // when a button is released: take it once enabled again, or the
+            // button keeps it and Space presses it (a jog) again.
+            onEnabledChanged: if (enabled) Qt.callLater(root.reclaimConsoleFocus)
             width: parent.width
             height: Theme.controlHeight
 

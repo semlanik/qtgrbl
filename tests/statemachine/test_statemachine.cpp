@@ -34,6 +34,7 @@
 #include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
@@ -191,6 +192,7 @@ private slots:
     void mainWindowPolicies();
     void consoleDoesNotStealFocus();
     void buttonPressSurvivesConsoleFocus();
+    void consoleRegainsFocusAfterJog();
     void messagePopupIsShared();
     void themeSelection();
     void languageSelection();
@@ -738,6 +740,67 @@ void TestStateMachine::buttonPressSurvivesConsoleFocus()
         QCOMPARE(clicked.count(), i);
         QTRY_VERIFY(console->hasActiveFocus());
     }
+}
+// The console is disabled while jogging. A jog button released then still
+// has focus: once Idle enables the console, it must take focus back, or the
+// next Space typed for the console presses the jog button again.
+void TestStateMachine::consoleRegainsFocusAfterJog()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    auto *policies = StatePolicyCollection::instance();
+    policies->exitState("disconnected");
+    policies->enterState("connected");
+    policies->enterState("idle");
+    QString current = "idle";
+    const auto leave = qScopeGuard([&] {
+        policies->exitState(current);
+        policies->exitState("connected");
+    });
+    window->showNormal();
+    window->resize(1280, 800);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QTRY_COMPARE(window->height(), 800);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    auto *console = window->findChild<QQuickItem *>("consoleInput");
+    QVERIFY(console);
+    QQuickItem *jogButton = nullptr;
+    for (auto *item : window->findChildren<QQuickItem *>())
+        if (item->inherits("QQuickAbstractButton") && item->isVisible() && item->isEnabled()
+            && QQmlProperty(item, "icon.source").read().toString().contains("jog-up"))
+            jogButton = item;
+    QVERIFY(jogButton);
+    console->forceActiveFocus();
+    QTRY_VERIFY(console->hasActiveFocus());
+    const QPoint centre =
+            jogButton->mapToScene(QPointF(jogButton->width() / 2, jogButton->height() / 2))
+                    .toPoint();
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, centre);
+    QTest::qWait(50);
+    QVERIFY(jogButton->property("pressed").toBool());
+    // GRBL reports Jog: the console is disabled.
+    policies->exitState("idle");
+    policies->enterState("jog");
+    current = "jog";
+    QTest::qWait(50);
+    QVERIFY(!console->isEnabled());
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, centre);
+    QTest::qWait(50); // Still Jog while it decelerates.
+    policies->exitState("jog");
+    policies->enterState("idle");
+    current = "idle";
+    QTRY_VERIFY(console->isEnabled());
+    QTRY_VERIFY2(console->hasActiveFocus(),
+                 qPrintable(QString("focus stays on %1").arg(
+                         window->activeFocusItem() ? window->activeFocusItem()->metaObject()->className()
+                                                   : "nothing")));
 }
 void TestStateMachine::bottomMargin()
 {

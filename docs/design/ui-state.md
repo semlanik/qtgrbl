@@ -69,7 +69,9 @@ handshake, homing, door, sleep or check, where it does nothing). Resume covers h
 console covers idle, alarm and check so `$C` can be left again. Focus returns
 to the console when it moves to a control that edits no text, unless a modal
 popup is open; other text fields keep it. A pressed control keeps focus until
-released: losing it mid-press cancels a button's click and a held jog. The central
+released: losing it mid-press cancels a button's click and a held jog. The
+console also takes focus back when it is enabled again (after a jog or a job),
+so a released button never keeps it. The central
 preview area shows `WorkEnvelopeView`: the tool at MPos (times 25.4 when
 `jog.reportInches`, `$13`), clipped to the view; a zero or unknown travel
 shows no envelope. Each `SideToolbar` collapses with its
