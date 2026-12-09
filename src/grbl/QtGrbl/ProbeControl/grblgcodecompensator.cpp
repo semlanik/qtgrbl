@@ -409,9 +409,13 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                 "Invalid arc center words"));
                 double centerU = 0, centerV = 0, radius = 0, startAngle = 0, sweep = 0;
+                // GRBL accepts an end radius slightly off the start radius and
+                // ends at the target; blend between them so no chord jumps.
+                double endRadius = 0;
                 bool clockwise = motion == 2;
                 if (has('R')) {
                     radius = std::abs(val('R') * unit);
+                    endRadius = radius;
                     const double du = target[u] - position[u], dv = target[v] - position[v],
                                  chord = std::hypot(du, dv);
                     if (!(radius > 0) || !(chord > 0) || chord > 2 * radius)
@@ -443,7 +447,7 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     centerU = position[u] + (has(cu) ? val(cu) * unit : 0);
                     centerV = position[v] + (has(cv) ? val(cv) * unit : 0);
                     radius = std::hypot(position[u] - centerU, position[v] - centerV);
-                    const double endRadius = std::hypot(target[u] - centerU, target[v] - centerV);
+                    endRadius = std::hypot(target[u] - centerU, target[v] - centerV);
                     if (!(radius > 0)
                         || std::abs(radius - endRadius) > std::max(0.002, radius * 0.0001))
                         return lineFail(QCoreApplication::translate("GCodeCompensator",
@@ -463,8 +467,9 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     if (travelled <= std::abs(sweep) + 1e-14) {
                         Position extreme = along(position, target,
                                                  std::clamp(travelled / std::abs(sweep), 0.0, 1.0));
-                        extreme[u] = centerU + radius * std::cos(angle);
-                        extreme[v] = centerV + radius * std::sin(angle);
+                        const double outer = std::max(radius, endRadius); // Conservative.
+                        extreme[u] = centerU + outer * std::cos(angle);
+                        extreme[v] = centerV + outer * std::sin(angle);
                         if (!map.contains(extreme[0], extreme[1]))
                             return lineFail(QCoreApplication::
                                                 translate("GCodeCompensator",
@@ -488,8 +493,9 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     Position p = along(position, target, t);
                     if (t > 0 && t < 1) {
                         const double angle = startAngle + sweep * t;
-                        p[u] = centerU + radius * std::cos(angle);
-                        p[v] = centerV + radius * std::sin(angle);
+                        const double r = radius + (endRadius - radius) * t;
+                        p[u] = centerU + r * std::cos(angle);
+                        p[v] = centerV + r * std::sin(angle);
                     }
                     return p;
                 };

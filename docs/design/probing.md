@@ -100,7 +100,9 @@ It includes Z on XY-only moves, splits lines at grid boundaries, and refines bot
 surface error and segment length. G2/G3 are linearized in G17/G18/G19, including
 R/IJK, full circles and helices. The sweep is computed as GRBL's `mc_arc()`
 does: travel within 5e-7 rad of zero is a full turn, so rounding in the start
-position cannot shrink a circle to a dot. Arc grid crossings and compensated curvature
+position cannot shrink a circle to a dot. An IJK arc whose end radius differs slightly
+from its start radius (GRBL allows it and ends at the target) blends the
+radius along the arc, so no chord jumps radially at the end. Arc grid crossings and compensated curvature
 bounds prevent missed ridges; inverse-time segments retain total block duration.
 
 Current XY and every compensated path must remain inside coverage. Coordinate
