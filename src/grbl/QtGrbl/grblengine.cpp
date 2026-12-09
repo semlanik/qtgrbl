@@ -70,6 +70,21 @@ double dwellSeconds(const QByteArray &line)
     const auto match = seconds.match(text);
     return match.hasMatch() ? match.captured(1).toDouble() : 0;
 }
+// A homing line ($H, $HX...). GRBL drops spaces and uppercases, so "$ h"
+// homes too.
+bool isHoming(QByteArray line)
+{
+    line.replace(' ', "").replace('\t', "");
+    return line.toUpper().startsWith("$H");
+}
+// A cleaned G-code line with M2 or M30 (program end), which waits for all
+// planned motion before its ok (protocol_buffer_synchronize() in gcode.c).
+bool endsProgram(const QByteArray &line)
+{
+    static const QRegularExpression end("M0*(2|30)(?![0-9.])",
+                                        QRegularExpression::CaseInsensitiveOption);
+    return !line.startsWith('$') && end.match(QString::fromLatin1(line).remove(' ')).hasMatch();
+}
 } // namespace
 
 using namespace QtGrbl;
@@ -345,7 +360,7 @@ void GrblEngine::commandFinished(const QByteArray &command, bool success)
         // lines do not, and excluding them keeps $G and jogs from re-triggering.
         // $H runs the $N startup lines after homing (system.c), which may.
         const auto line = command.trimmed();
-        if (success && !line.isEmpty() && (!line.startsWith('$') || line.startsWith("$H")))
+        if (success && !line.isEmpty() && (!line.startsWith('$') || isHoming(line)))
             refreshGCodeState();
         return;
     }
@@ -434,8 +449,11 @@ void GrblEngine::prepareOperation()
     m_job.removeAll(QByteArray());
     // GRBL acknowledges the last line once planned, before the cycle starts,
     // and a status reply queued meanwhile still says Idle. A dwell waits for
-    // all planned motion (mc_dwell()), so its ok means the job has run.
-    m_job.append("G4 P0");
+    // all planned motion (mc_dwell()), so its ok means the job has run. A
+    // program end (M2/M30) waits for it as well; a dwell after it would
+    // replace its program-flow state in $G.
+    if (m_job.isEmpty() || !endsProgram(m_job.last()))
+        m_job.append("G4 P0");
     m_operation = Operation::Stream;
     startWatch();
     sendNextLine();
@@ -447,11 +465,8 @@ void GrblEngine::sendNextLine()
         // GRBL acknowledges a dwell when it ends.
         m_lineTimeout = LineTimeout + int(std::min(dwellSeconds(line), 86400.0) * 1000);
         startLineTimeout();
-        // Homing ($H, $HX...) runs without serving status requests: no
-        // silence check. GRBL drops spaces and uppercases, so "$ h" homes too.
-        QByteArray command = line;
-        command.replace(' ', "").replace('\t', "");
-        const bool wasHoming = std::exchange(m_homing, command.toUpper().startsWith("$H"));
+        // Homing runs without serving status requests: no silence check.
+        const bool wasHoming = std::exchange(m_homing, isHoming(line));
         if (m_homing)
             m_silenceTimeout.stop();
         else if (wasHoming) // Homing is over: GRBL serves status requests again.

@@ -76,7 +76,9 @@ and preflight before streaming;
 compensation failure cannot send a partial transformed job. Streaming sends one
 line per acknowledgement, then a `G4 P0`: GRBL acknowledges a line once it is
 planned, before the cycle starts, so a status reply queued meanwhile still says
-Idle, while a dwell is acknowledged only after all planned motion. The engine
+Idle, while a dwell is acknowledged only after all planned motion. A job
+ending in M2/M30 gets no dwell: program end waits for the motion itself, and a
+dwell after it would clear the program-end state `$G` reports. The engine
 then waits for a reported Idle before releasing.
 
 Cancellation discards unsent commands. An active snapshot query retains its
@@ -137,7 +139,8 @@ Engine stop aborts active sessions. With none (a console move, Return to 0)
 it clears the queue and runs the same hold-then-reset stop; M5/M0 would wait for
 the planned motion, and `0x85` cancels only a jog. Jog controller cancellation sends realtime `0x85`, so it is not held
 behind a line awaiting `ok`; it is outside file compensation. Outside sessions the
-engine re-queries `$G` (Front) after each accepted non-`$` line or `$H` (which
+engine re-queries `$G` (Front) after each accepted non-`$` line or `$H` (any
+case or spacing, which
 runs the `$N` startup lines), when a job or probe session completes, and after the
 `Grbl ` welcome (queued, since the serial layer clears its queue for that line). The
 welcome also repeats a `requestSettings()` whose `$$` was never acknowledged
