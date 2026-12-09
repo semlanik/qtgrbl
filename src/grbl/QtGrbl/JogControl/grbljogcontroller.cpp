@@ -29,6 +29,8 @@
 #include "grblsettingsmodel.h"
 #include "grblstatus.h"
 
+#include <QScopeGuard>
+
 Q_STATIC_LOGGING_CATEGORY(JogTraces, "qtgbl.jog.traces")
 
 namespace {
@@ -90,12 +92,12 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
         case 132:
             setter = &GrblJogController::setZLimits;
             break;
-        case 25:
-            if (const auto *setting = static_cast<const FloatSetting *>(settings->setting(code)))
-                setFeedRate(setting->value);
-            else
-                setFeedRate(DefaultFeedRate); // Unknown, e.g. after a disconnect.
+        case 25: {
+            // Unknown (after a disconnect) or 0: GRBL rejects a jog at F0.
+            const auto *setting = static_cast<const FloatSetting *>(settings->setting(code));
+            setFeedRate(setting && setting->value > 0 ? setting->value : DefaultFeedRate);
             return;
+        }
         case 13:
         case 22: {
             const auto *setting = static_cast<const BoolSetting *>(settings->setting(code));
@@ -126,6 +128,9 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
 
 bool GrblJogController::jog(QString x, QString y, QString z)
 {
+    // Machine coordinates within a travel that is not known yet: refuse.
+    if (!limitsKnown())
+        return false;
     return jogImpl(x.toDouble(), y.toDouble(), z.toDouble());
 }
 
@@ -305,6 +310,11 @@ qreal GrblJogController::zLowerLimit() const
 
 void GrblJogController::setXLimits(qreal upper, qreal lower)
 {
+    const bool wasKnown = limitsKnown();
+    const auto notify = qScopeGuard([this, wasKnown] {
+        if (limitsKnown() != wasKnown)
+            emit limitsKnownChanged();
+    });
     qCDebug(JogTraces) << "setXLimits" << upper << "," << lower;
 
     if (m_xUpperLimit != upper) {
@@ -320,6 +330,11 @@ void GrblJogController::setXLimits(qreal upper, qreal lower)
 
 void GrblJogController::setYLimits(qreal upper, qreal lower)
 {
+    const bool wasKnown = limitsKnown();
+    const auto notify = qScopeGuard([this, wasKnown] {
+        if (limitsKnown() != wasKnown)
+            emit limitsKnownChanged();
+    });
     qCDebug(JogTraces) << "setYLimits" << upper << "," << lower;
     if (m_yUpperLimit != upper) {
         m_yUpperLimit = upper;
@@ -334,6 +349,11 @@ void GrblJogController::setYLimits(qreal upper, qreal lower)
 
 void GrblJogController::setZLimits(qreal upper, qreal lower)
 {
+    const bool wasKnown = limitsKnown();
+    const auto notify = qScopeGuard([this, wasKnown] {
+        if (limitsKnown() != wasKnown)
+            emit limitsKnownChanged();
+    });
     qCDebug(JogTraces) << "setZLimits" << upper << "," << lower;
     if (m_zUpperLimit != upper) {
         m_zUpperLimit = upper;
@@ -353,6 +373,8 @@ qreal GrblJogController::feedRate() const
 
 void GrblJogController::setFeedRate(qreal newFeedRate)
 {
+    if (!(newFeedRate > 0)) // GRBL rejects a jog without a positive feed.
+        return;
     if (qFuzzyCompare(m_feedRate, newFeedRate))
         return;
     m_feedRate = newFeedRate;

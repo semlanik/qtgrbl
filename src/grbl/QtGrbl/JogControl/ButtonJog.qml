@@ -47,7 +47,7 @@ Column {
             onClicked: {
                 GrblEngine.jog.jog(jogX.value, jogY.value, jogZ.value)
             }
-            enabled: jogX.isValid && jogY.isValid && jogZ.isValid
+            enabled: jogX.isValid && jogY.isValid && jogZ.isValid && GrblEngine.jog.limitsKnown
         }
         Item { width: Theme.grid; height: 1 }
         Text {

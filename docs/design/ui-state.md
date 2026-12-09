@@ -92,7 +92,9 @@ MPos (converted from inches when `$13` is set); an axis already at that edge
 does not move. "Jog to" sends absolute `$J=G21G53` machine coordinates; the
 envelope limits it shows are negative travel and -1 (both 0 when the travel
 is 0 or unknown). Setting 25 supplies feed
-directly (fallback 250). Direction flags reject opposing directions on one axis. The
+directly (fallback 250, also for `$25=0`: GRBL rejects F0). "Jog to" is
+refused, and its button disabled, until `jog.limitsKnown` (all of `$130`–`$132`
+positive). Direction flags reject opposing directions on one axis. The
 buttons follow the work-envelope view: Left/Right are −X/+X, Back/Front (the
 up/down arrows) are +Y/−Y, Up/Down are +Z/−Z. There is no per-axis inversion
 setting yet.

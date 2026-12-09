@@ -51,6 +51,8 @@ class GrblJogController : public QObject
     Q_PROPERTY(qreal zUpperLimit READ zUpperLimit NOTIFY zUpperLimitChanged)
     Q_PROPERTY(qreal zLowerLimit READ zLowerLimit NOTIFY zLowerLimitChanged)
 
+    // Every axis travel ($130-$132) is known and positive.
+    Q_PROPERTY(bool limitsKnown READ limitsKnown NOTIFY limitsKnownChanged FINAL)
     // $13: GRBL reports positions in inches (the limits stay in mm).
     Q_PROPERTY(bool reportInches READ reportInches NOTIFY reportInchesChanged FINAL)
     Q_PROPERTY(qreal feedRate READ feedRate WRITE setFeedRate NOTIFY feedRateChanged FINAL)
@@ -91,6 +93,11 @@ public:
 
     qreal feedRate() const;
     bool reportInches() const { return m_reportInches; }
+    bool limitsKnown() const
+    {
+        return m_xUpperLimit != m_xLowerLimit && m_yUpperLimit != m_yLowerLimit
+            && m_zUpperLimit != m_zLowerLimit;
+    }
     void setFeedRate(qreal newFeedRate);
 
 signals:
@@ -105,6 +112,7 @@ signals:
 
     void feedRateChanged();
     void reportInchesChanged();
+    void limitsKnownChanged();
 
 private:
     bool jogImpl(qreal x, qreal y, qreal z);
