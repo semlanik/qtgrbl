@@ -298,7 +298,8 @@ void GrblEngine::receiveOperationResponse(const QByteArray &response)
     watchResponse(line);
     if (line.startsWith("ALARM:") || line.startsWith("error:") || line.startsWith("Grbl ")) {
         abortOperation(tr("Controller interrupted the operation: %1")
-                           .arg(QString::fromLatin1(line)));
+                               .arg(QString::fromLatin1(line)),
+                       line.startsWith("Grbl "));
         return;
     }
     if (m_operation == Operation::StartProbe || m_operation == Operation::StartFile) {
@@ -461,7 +462,7 @@ void GrblEngine::finishOperation()
     emit operationCompleted();
     refreshGCodeState(); // The job or probe session may have changed modes.
 }
-void GrblEngine::abortOperation(const QString &reason)
+void GrblEngine::abortOperation(const QString &reason, bool controllerReset)
 {
     if (!busy())
         return;
@@ -478,8 +479,10 @@ void GrblEngine::abortOperation(const QString &reason)
     if (m_serialEngine) {
         // An in-flight query still owns its eventual ok, even after cancellation.
         // Keep that acknowledgement paired; clear motion only when issuing reset.
-        m_serialEngine->discardPendingCommands(!mayBeMoving);
-        if (mayBeMoving && m_serialEngine->isConnected())
+        // A controller that has reset itself (its banner) has stopped and
+        // dropped its buffer: nothing to hold, nothing to reset again.
+        m_serialEngine->discardPendingCommands(controllerReset || !mayBeMoving);
+        if (mayBeMoving && !controllerReset && m_serialEngine->isConnected())
             beginStop();
         else
             m_serialEngine->release(this);

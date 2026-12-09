@@ -85,7 +85,8 @@ seen (a held jog ends in Idle): an Idle report already in flight when `!` went
 out may precede motion. A welcome banner (already reset), a
 user Reset or a disconnect ends the wait; with no stopped report for 10 s the
 engine resets anyway. The startup banner then regains Idle, or keeps an
-alarm. A new operation or a Resume started meanwhile is refused. Map
+alarm. A banner that aborts an operation starts no stop at all: the
+controller has already reset and dropped its buffer. A new operation or a Resume started meanwhile is refused. Map
 compensation stays enabled through a cancel and this own reset (the hold kept
 the position; Start re-checks the offsets), so a second Start cannot silently
 run the file uncompensated. An `ALARM:` line, any other welcome banner, a user
