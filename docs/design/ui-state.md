@@ -67,8 +67,10 @@ For new controls, bind the C++ action and applicable policy together. Reset
 the abort for homing. Hold covers idle, running, jog and unknown (not the
 handshake, homing, door, sleep or check, where it does nothing). Resume covers hold and door (Door:0 awaits cycle start); the
 console covers idle, alarm and check so `$C` can be left again. Focus returns
-to the console when it moves to a control that edits no text, unless a modal
-popup is open; other text fields keep it. A pressed control keeps focus until
+to the console when it moves to a control that edits no text, unless the
+alarm/error popup, the settings dialog or the probe dialog is open (they take
+focus, so Escape closes them, and give it back when closed); other text fields
+keep it. A pressed control keeps focus until
 released: losing it mid-press cancels a button's click and a held jog. The
 console also takes focus back when it is enabled again (after a jog or a job),
 so a released button never keeps it. The central

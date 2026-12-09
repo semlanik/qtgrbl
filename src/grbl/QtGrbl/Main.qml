@@ -61,11 +61,10 @@ Window {
             pressedControl.target = focused
             return
         }
-        const popups = Overlay.overlay ? Overlay.overlay.children : []
-        for (let i = 0; i < popups.length; ++i) {
-            if (popups[i].visible && popups[i].modal === true)
-                return
-        }
+        // An open dialog keeps the keyboard: Escape closes it, and Enter
+        // must not send a console line behind it (or behind an alarm).
+        if (messagePopup.opened || settings.opened || probeControl.opened)
+            return
         consoleInput.forceActiveFocus()
     }
     Connections {
@@ -238,6 +237,8 @@ Window {
         // Same height rule as the probe dialog.
         contentHeight: Theme.snap(Math.min(560, parent.height - 4 * Theme.grid))
         contentWidth: 37 * Theme.grid
+        focus: true
+        onClosed: Qt.callLater(root.reclaimConsoleFocus)
     }
 
     ProbeDialog {
@@ -246,6 +247,8 @@ Window {
         y: Theme.snap((parent.height - height) / 2)
         contentHeight: Theme.snap(Math.min(560, parent.height - 4 * Theme.grid))
         contentWidth: Theme.snap(Math.min(912, parent.width - 4 * Theme.grid))
+        focus: true
+        onClosed: Qt.callLater(root.reclaimConsoleFocus)
     }
 
     BlueprintSection {
@@ -482,6 +485,7 @@ Window {
 
     GrblMessagePopup {
         id: messagePopup
+        onClosed: Qt.callLater(root.reclaimConsoleFocus)
     }
 
     GrblStateMachine {

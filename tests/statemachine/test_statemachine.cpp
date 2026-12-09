@@ -193,6 +193,7 @@ private slots:
     void consoleDoesNotStealFocus();
     void buttonPressSurvivesConsoleFocus();
     void consoleRegainsFocusAfterJog();
+    void consoleStaysBehindDialogs();
     void messagePopupIsShared();
     void themeSelection();
     void languageSelection();
@@ -801,6 +802,63 @@ void TestStateMachine::consoleRegainsFocusAfterJog()
                  qPrintable(QString("focus stays on %1").arg(
                          window->activeFocusItem() ? window->activeFocusItem()->metaObject()->className()
                                                    : "nothing")));
+}
+// An open dialog keeps the keyboard: a modal popup (alarm/error) must not
+// hand Enter to the console behind it, and a non-modal dialog must keep focus
+// so Escape closes it.
+void TestStateMachine::consoleStaysBehindDialogs()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    const QStringList states{ "connected", "idle" };
+    StatePolicyCollection::instance()->exitState("disconnected");
+    for (const auto &s : states)
+        StatePolicyCollection::instance()->enterState(s);
+    const auto leave = qScopeGuard([&] {
+        for (const auto &s : states)
+            StatePolicyCollection::instance()->exitState(s);
+    });
+    window->showNormal();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    auto *console = window->findChild<QQuickItem *>("consoleInput");
+    auto *popup = window->findChild<QObject *>("messagePopup");
+    auto *settings = window->findChild<QObject *>("settingsDialog");
+    QVERIFY(console && popup && settings);
+    console->forceActiveFocus();
+    QTRY_VERIFY(console->hasActiveFocus());
+
+    QVERIFY(QMetaObject::invokeMethod(popup, "show", Q_ARG(QVariant, QString("error"))));
+    QTRY_VERIFY(popup->property("opened").toBool());
+    QTest::qWait(100);
+    const bool consoleBehindModal = console->hasActiveFocus();
+    QVERIFY(QMetaObject::invokeMethod(popup, "show", Q_ARG(QVariant, QString())));
+    QTRY_VERIFY(!popup->property("visible").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(settings, "open"));
+    QTRY_VERIFY(settings->property("opened").toBool());
+    QTest::qWait(100);
+    const bool consoleBehindSettings = console->hasActiveFocus();
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTest::qWait(100);
+    const bool escapeClosed = !settings->property("visible").toBool();
+    if (!escapeClosed)
+        QMetaObject::invokeMethod(settings, "close");
+    QVERIFY2(!consoleBehindModal && !consoleBehindSettings && escapeClosed,
+             qPrintable(QString("console focused behind the modal popup: %1, behind settings: "
+                                "%2; Escape closed settings: %3")
+                                .arg(consoleBehindModal)
+                                .arg(consoleBehindSettings)
+                                .arg(escapeClosed)));
+    // Closed, the dialog gives the keyboard back to the console.
+    QTRY_VERIFY(console->hasActiveFocus());
 }
 void TestStateMachine::bottomMargin()
 {
