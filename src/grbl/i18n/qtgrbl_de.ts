@@ -30,7 +30,7 @@
 <context>
     <name>GCodeCompensator</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblgcodecompensator.cpp" line="+56"/>
+        <location filename="../QtGrbl/ProbeControl/grblgcodecompensator.cpp" line="+57"/>
         <source>Nested comment</source>
         <translation>Verschachtelter Kommentar</translation>
     </message>
@@ -65,15 +65,16 @@
         <translation>Die aktuelle XY-Position liegt außerhalb des abgetasteten Bereichs; vor dem Start hineinfahren</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <location line="+459"/>
+        <location line="+14"/>
+        <location line="+486"/>
         <location line="+37"/>
-        <location line="+13"/>
+        <location line="+9"/>
+        <location line="+18"/>
         <source>Output budget exceeded</source>
         <translation>Ausgabelimit überschritten</translation>
     </message>
     <message>
-        <location line="-493"/>
+        <location line="-534"/>
         <source>Line %1: %2</source>
         <translation>Zeile %1: %2</translation>
     </message>
@@ -83,7 +84,7 @@
         <translation>Befehle nach dem Programmende werden nicht unterstützt</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+28"/>
         <source>Fractional M code</source>
         <translation>Gebrochener M-Code</translation>
     </message>
@@ -93,7 +94,7 @@
         <translation>Widersprüchliche M-Codes</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Unsupported M code while compensation is enabled</source>
         <translation>M-Code wird bei aktiver Kompensation nicht unterstützt</translation>
     </message>
@@ -148,13 +149,13 @@
         <translation>P wird nur für die Verweilzeit G4 unterstützt</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+335"/>
+        <location line="+6"/>
+        <location line="+356"/>
         <source>Output line/budget limit exceeded</source>
         <translation>Zeilen- oder Ausgabelimit überschritten</translation>
     </message>
     <message>
-        <location line="-331"/>
+        <location line="-352"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation>Ein Bogen benötigt eine Zielachse in der gewählten Ebene</translation>
     </message>
@@ -194,7 +195,7 @@
         <translation>Ungültige Bogenmittelpunktwörter</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+13"/>
         <source>Impossible R arc</source>
         <translation>Unmöglicher R-Bogen</translation>
     </message>
@@ -214,7 +215,7 @@
         <translation>Bogenradien stimmen nicht überein</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Arc leaves the probed area</source>
         <translation>Der Bogen verlässt den abgetasteten Bereich</translation>
     </message>
@@ -224,7 +225,7 @@
         <translation>Der Bogen überschreitet das Unterteilungslimit</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+59"/>
         <source>Arc grid crossings exceed output budget</source>
         <translation>Gitterschnitte des Bogens überschreiten das Ausgabelimit</translation>
     </message>
@@ -234,8 +235,8 @@
         <translation>Bogen außerhalb der Karte oder Unterteilungslimit überschritten</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <location line="+27"/>
+        <location line="+22"/>
+        <location line="+35"/>
         <source>Compensated coordinate out of range</source>
         <translation>Kompensierte Koordinate außerhalb des Bereichs</translation>
     </message>
@@ -1046,7 +1047,7 @@
         <translation>Übernehmen</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+10"/>
         <source>Save as…</source>
         <translation>Speichern unter…</translation>
     </message>
@@ -1171,7 +1172,7 @@
         <translation>QtGrbl</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+66"/>
         <source>Work zero</source>
         <translation>Werkstücknullpunkt</translation>
     </message>
@@ -1216,7 +1217,7 @@
         <translation>Befehlszeile</translation>
     </message>
     <message>
-        <location line="+124"/>
+        <location line="+120"/>
         <source>Update</source>
         <translation>Aktualisieren</translation>
     </message>
@@ -1261,7 +1262,7 @@
         <translation>Halt</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <source>Resume</source>
         <translation>Fortsetzen</translation>
     </message>
@@ -1289,7 +1290,7 @@
 <context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+44"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+49"/>
         <source>Save probe grid</source>
         <translation>Tastraster speichern</translation>
     </message>
@@ -1345,7 +1346,7 @@
         <translation>Max. Segment (mm)</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+14"/>
         <source>Apply surface compensation to G-code files</source>
         <translation>Oberflächenkompensation auf G-Code anwenden</translation>
     </message>
@@ -1360,12 +1361,12 @@
         <translation>Kein vollständiges Raster</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+31"/>
         <source>Probe grid</source>
         <translation>Raster abtasten</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+12"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
@@ -1464,7 +1465,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Vor der Dateiauswahl den laufenden Vorgang abwarten</translation>
     </message>
     <message>
-        <location line="+73"/>
+        <location line="+40"/>
+        <source>Settings can only be applied while the machine is idle</source>
+        <translation>Einstellungen können nur übernommen werden, wenn die Maschine im Leerlauf ist</translation>
+    </message>
+    <message>
+        <location line="+41"/>
         <source>Operation cancelled</source>
         <translation>Vorgang abgebrochen</translation>
     </message>
@@ -1475,12 +1481,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+425"/>
+        <location line="+464"/>
         <source>Wait until the machine has stopped</source>
         <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
-        <location line="-421"/>
+        <location line="-460"/>
         <source>Select a G-code file first</source>
         <translation>Zuerst eine G-Code-Datei wählen</translation>
     </message>
@@ -1495,12 +1501,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Der Controller hat den Vorgang unterbrochen: %1</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>A complete, idle machine snapshot is required</source>
         <translation>Ein vollständiger Maschinenzustand im Zustand Bereit ist erforderlich</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+25"/>
         <source>Controller rejected a command: %1</source>
         <translation>Der Controller hat einen Befehl abgelehnt: %1</translation>
     </message>
@@ -1530,12 +1536,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Die gespeicherte Karte gehört zu einer anderen Nullpunktverschiebung; erneut abtasten oder das passende Koordinatensystem wählen</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>G-code line/output size limit exceeded</source>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="+227"/>
+        <location line="+246"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
@@ -1545,7 +1551,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location line="+85"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>

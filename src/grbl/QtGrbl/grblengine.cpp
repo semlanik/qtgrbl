@@ -208,6 +208,14 @@ void GrblEngine::resetState()
 
 void GrblEngine::applySettings()
 {
+    // GRBL writes settings to EEPROM only while idle (or locked): it refuses
+    // them in motion (error:8), and $$ is not answered while held.
+    const auto state = m_grblStatus->grblState();
+    if (busy() || m_stopping
+        || (state != GrblStatus::GrblState::Idle && state != GrblStatus::GrblState::Alarm)) {
+        setError(tr("Settings can only be applied while the machine is idle"));
+        return;
+    }
     const auto settings = m_settings->serialize(QtGrbl::GrblSettingsModel::SerializeMode::Changed);
     for (auto it = settings.cbegin(); it != settings.cend(); ++it)
         emit sendCommand(*it, CommandPriority::Back);

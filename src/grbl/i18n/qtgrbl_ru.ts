@@ -30,7 +30,7 @@
 <context>
     <name>GCodeCompensator</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblgcodecompensator.cpp" line="+56"/>
+        <location filename="../QtGrbl/ProbeControl/grblgcodecompensator.cpp" line="+57"/>
         <source>Nested comment</source>
         <translation>Вложенный комментарий</translation>
     </message>
@@ -65,15 +65,16 @@
         <translation>Текущая позиция XY вне измеренной области; переместитесь внутрь перед запуском</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <location line="+459"/>
+        <location line="+14"/>
+        <location line="+486"/>
         <location line="+37"/>
-        <location line="+13"/>
+        <location line="+9"/>
+        <location line="+18"/>
         <source>Output budget exceeded</source>
         <translation>Превышен лимит вывода</translation>
     </message>
     <message>
-        <location line="-493"/>
+        <location line="-534"/>
         <source>Line %1: %2</source>
         <translation>Строка %1: %2</translation>
     </message>
@@ -83,7 +84,7 @@
         <translation>Команды после конца программы не поддерживаются</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+28"/>
         <source>Fractional M code</source>
         <translation>Дробный M-код</translation>
     </message>
@@ -93,7 +94,7 @@
         <translation>Конфликтующие M-коды</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Unsupported M code while compensation is enabled</source>
         <translation>M-код не поддерживается при включённой компенсации</translation>
     </message>
@@ -148,13 +149,13 @@
         <translation>P поддерживается только для паузы G4</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+335"/>
+        <location line="+6"/>
+        <location line="+356"/>
         <source>Output line/budget limit exceeded</source>
         <translation>Превышен лимит длины строки или объёма вывода</translation>
     </message>
     <message>
-        <location line="-331"/>
+        <location line="-352"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation>Для дуги нужна конечная ось в выбранной плоскости</translation>
     </message>
@@ -194,7 +195,7 @@
         <translation>Некорректные слова центра дуги</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+13"/>
         <source>Impossible R arc</source>
         <translation>Невозможная дуга R</translation>
     </message>
@@ -214,7 +215,7 @@
         <translation>Радиусы дуги не совпадают</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Arc leaves the probed area</source>
         <translation>Дуга выходит за измеренную область</translation>
     </message>
@@ -224,7 +225,7 @@
         <translation>Дуга превышает лимит разбиения</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+59"/>
         <source>Arc grid crossings exceed output budget</source>
         <translation>Пересечения дуги с сеткой превышают лимит вывода</translation>
     </message>
@@ -234,8 +235,8 @@
         <translation>Дуга вне карты или превышен лимит разбиения</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <location line="+27"/>
+        <location line="+22"/>
+        <location line="+35"/>
         <source>Compensated coordinate out of range</source>
         <translation>Скомпенсированная координата вне диапазона</translation>
     </message>
@@ -1046,7 +1047,7 @@
         <translation>Применить</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+10"/>
         <source>Save as…</source>
         <translation>Сохранить как…</translation>
     </message>
@@ -1171,7 +1172,7 @@
         <translation>QtGrbl</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+66"/>
         <source>Work zero</source>
         <translation>Ноль заготовки</translation>
     </message>
@@ -1216,7 +1217,7 @@
         <translation>Командная строка</translation>
     </message>
     <message>
-        <location line="+124"/>
+        <location line="+120"/>
         <source>Update</source>
         <translation>Обновить</translation>
     </message>
@@ -1261,7 +1262,7 @@
         <translation>Пауза</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <source>Resume</source>
         <translation>Продолжить</translation>
     </message>
@@ -1289,7 +1290,7 @@
 <context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+44"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+49"/>
         <source>Save probe grid</source>
         <translation>Сохранить сетку измерений</translation>
     </message>
@@ -1345,7 +1346,7 @@
         <translation>Макс. сегмент (мм)</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+14"/>
         <source>Apply surface compensation to G-code files</source>
         <translation>Применять компенсацию поверхности к G-коду</translation>
     </message>
@@ -1360,12 +1361,12 @@
         <translation>Нет готовой сетки</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+31"/>
         <source>Probe grid</source>
         <translation>Измерить сетку</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+12"/>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
@@ -1464,7 +1465,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Дождитесь завершения текущей операции перед выбором файла</translation>
     </message>
     <message>
-        <location line="+73"/>
+        <location line="+40"/>
+        <source>Settings can only be applied while the machine is idle</source>
+        <translation>Настройки можно применить, только когда станок простаивает</translation>
+    </message>
+    <message>
+        <location line="+41"/>
         <source>Operation cancelled</source>
         <translation>Операция отменена</translation>
     </message>
@@ -1475,12 +1481,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+425"/>
+        <location line="+464"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="-421"/>
+        <location line="-460"/>
         <source>Select a G-code file first</source>
         <translation>Сначала выберите файл G-кода</translation>
     </message>
@@ -1495,12 +1501,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Контроллер прервал операцию: %1</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>A complete, idle machine snapshot is required</source>
         <translation>Требуется полный снимок состояния станка в ожидании</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+25"/>
         <source>Controller rejected a command: %1</source>
         <translation>Контроллер отклонил команду: %1</translation>
     </message>
@@ -1530,12 +1536,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Сохранённая карта относится к другому рабочему смещению; измерьте заново или выберите соответствующую систему координат</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>G-code line/output size limit exceeded</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="+227"/>
+        <location line="+246"/>
         <source>Serial port disconnected</source>
         <translation>Последовательный порт отключён</translation>
     </message>
@@ -1545,7 +1551,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Очередь команд очищена</translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location line="+85"/>
         <source>Operation stopped</source>
         <translation>Операция остановлена</translation>
     </message>

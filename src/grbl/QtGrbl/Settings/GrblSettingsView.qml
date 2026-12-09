@@ -141,7 +141,10 @@ Popup {
         RowLayout {
             Button {
                 text: qsTr("Apply")
-                enabled: GrblEngine.settings.hasChanges
+                // Settings are written only while idle or locked (alarm).
+                enabled: GrblEngine.settings.hasChanges && !GrblEngine.busy
+                         && (GrblEngine.grblStatus.grblState === GrblStatus.Idle
+                             || GrblEngine.grblStatus.grblState === GrblStatus.Alarm)
                 onClicked: {
                     GrblEngine.applySettings()
                 }

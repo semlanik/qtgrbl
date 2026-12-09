@@ -171,6 +171,32 @@ inline bool isInRange(int row)
 // complete, valid value. GRBL rejects negative values (settings.c) and stores
 // every non-axis setting through a byte, so $1=256 would become 0; $0 below 3
 // is error:6. Empty or half-typed text must never be applied as 0.
+// GRBL reports $30/$31 (spindle speeds) without decimals, others with 3
+// (report.c); an edit is kept, compared and sent at that precision.
+int decimalsByIndex(int row)
+{
+    const auto code = codeByIndex(row);
+    return code && (*code == 30 || *code == 31) ? 0 : 3;
+}
+
+double roundToDecimals(double value, int decimals)
+{
+    return QString::number(value, 'f', decimals).toDouble();
+}
+
+// Whether two values of a row are the same setting value, as GRBL reports it.
+bool sameValue(int row, const QVariant &a, const QVariant &b)
+{
+    if (a.isNull() || b.isNull())
+        return a.isNull() == b.isNull();
+    if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex)
+        return QString::number(a.toDouble(), 'f', decimalsByIndex(row))
+            == QString::number(b.toDouble(), 'f', decimalsByIndex(row));
+    if (row >= BoolSettingsStartIndex && row < MaskSettingsStartIndex)
+        return a.toBool() == b.toBool();
+    return a.toInt() == b.toInt();
+}
+
 QVariant typedUserValue(int row, const QVariant &value)
 {
     if (value.isNull())
@@ -188,7 +214,7 @@ QVariant typedUserValue(int row, const QVariant &value)
     if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
         const double number = QLocale::c().toDouble(text, &ok);
         if (ok && std::isfinite(number) && number >= 0)
-            return number;
+            return roundToDecimals(number, decimalsByIndex(row));
         return { };
     }
     const int number = QLocale::c().toInt(text, &ok);
@@ -291,7 +317,8 @@ QVariant GrblSettingsModel::data(const QModelIndex &index, int role) const
             return { };
         case SettingModelRoles::Changed:
             return QVariant::fromValue(!m_data->userValues[row].isNull()
-                                       && m_data->userValues[row] != valueByIndex(row));
+                                       && !sameValue(row, m_data->userValues[row],
+                                                     valueByIndex(row)));
         }
     }
     return { };
@@ -369,30 +396,50 @@ bool GrblSettingsModel::parseItemData(const QByteArray &data)
         const auto compare = [code](const QtGrbl::SettingBase &v) -> bool {
             return v.code() == code;
         };
+        // Find the row first, then convert into a local: a malformed value
+        // changes nothing.
         if (auto it = std::find_if(IntSettings.begin(), IntSettings.end(), compare);
-            it != IntSettings.end()) {
+            it != IntSettings.end())
             row = IntSettintgsStartIndex + std::distance(IntSettings.begin(), it);
-            it->value = match.captured(2).toInt(&result);
-            clearUserValue = m_data->userValues[row] == it->value;
-        } else if (auto it = std::find_if(FloatSettings.begin(), FloatSettings.end(), compare);
-                   it != FloatSettings.end()) {
+        else if (auto it = std::find_if(FloatSettings.begin(), FloatSettings.end(), compare);
+                 it != FloatSettings.end())
             row = FloatSettingsStartIndex + std::distance(FloatSettings.begin(), it);
-            it->value = match.captured(2).toDouble(&result);
-            clearUserValue = m_data->userValues[row] == it->value;
-        } else if (auto it = std::find_if(BoolSettings.begin(), BoolSettings.end(), compare);
-                   it != BoolSettings.cend()) {
+        else if (auto it = std::find_if(BoolSettings.begin(), BoolSettings.end(), compare);
+                 it != BoolSettings.end())
             row = BoolSettingsStartIndex + std::distance(BoolSettings.begin(), it);
-            it->value = bool(match.captured(2).toInt(&result));
-            clearUserValue = m_data->userValues[row] == it->value;
-        } else if (auto it = std::find_if(MaskSettings.begin(), MaskSettings.end(), compare);
-                   it != MaskSettings.end()) {
+        else if (auto it = std::find_if(MaskSettings.begin(), MaskSettings.end(), compare);
+                 it != MaskSettings.end())
             row = MaskSettingsStartIndex + std::distance(MaskSettings.begin(), it);
-            it->value = match.captured(2).toInt(&result);
-            clearUserValue = m_data->userValues[row] == it->value;
+        if (!isInRange(row))
+            return result;
+        const auto text = match.captured(2);
+        QVariant value;
+        if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
+            const double number = QLocale::c().toDouble(text, &result);
+            result = result && std::isfinite(number) && number >= 0;
+            value = number;
+        } else {
+            const int number = QLocale::c().toInt(text, &result);
+            const bool isBool = row >= BoolSettingsStartIndex && row < MaskSettingsStartIndex;
+            result = result && number >= 0 && number <= (isBool ? 1 : 255);
+            value = number;
         }
+        if (!result) {
+            qWarning() << "Ignoring malformed setting" << data;
+            return false;
+        }
+        if (row < FloatSettingsStartIndex)
+            IntSettings[row - IntSettintgsStartIndex].value = value.toInt();
+        else if (row < BoolSettingsStartIndex)
+            FloatSettings[row - FloatSettingsStartIndex].value = value.toDouble();
+        else if (row < MaskSettingsStartIndex)
+            BoolSettings[row - BoolSettingsStartIndex].value = value.toInt() != 0;
+        else
+            MaskSettings[row - MaskSettingsStartIndex].value = value.toInt();
+        // The readback confirms an edit (at GRBL's reported precision).
+        clearUserValue = !m_data->userValues[row].isNull()
+            && sameValue(row, m_data->userValues[row], valueByIndex(row));
 
-        if (clearUserValue)
-            m_data->userValues[row].clear();
         qDebug() << "Row: " << row;
     }
     if (isInRange(row)) {
@@ -402,6 +449,10 @@ bool GrblSettingsModel::parseItemData(const QByteArray &data)
                          { SettingModelRoles::Data, SettingModelRoles::Valid,
                            SettingModelRoles::Changed });
         emit settingUpdated(code);
+        if (clearUserValue) {
+            m_data->userValues[row].clear();
+            emit hasChangesChanged();
+        }
     }
 
     return result;
@@ -435,9 +486,13 @@ bool GrblSettingsModel::setData(const QModelIndex &index, const QVariant &value,
     if (const auto row = index.row(); isInRange(row)) {
         qDebug() << "set value" << row << value;
         // Invalid text counts as no edit: Apply leaves that setting alone.
-        const auto typed = typedUserValue(row, value);
+        auto typed = typedUserValue(row, value);
         if (!value.isNull() && typed.isNull())
             qDebug() << "Ignoring incomplete or invalid value" << value;
+        // The controller's own value is no edit (once it is known).
+        if (!typed.isNull() && !m_data->grblValues[row].isEmpty()
+            && sameValue(row, typed, valueByIndex(row)))
+            typed = QVariant();
         if (m_data->userValues[row] != typed) {
             m_data->userValues[row] = typed;
             auto roles = QList<int>{ SettingModelRoles::Changed };

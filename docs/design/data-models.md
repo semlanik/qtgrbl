@@ -58,7 +58,11 @@ stored as the setting's type (C locale). Empty, half-typed, negative (GRBL
 rejects those) or out-of-range text, integers and masks above 255 (GRBL stores them in a
 byte) or `$0` below 3 (error:6), counts as no edit, so
 Apply never writes 0 for a cleared field. Only a reset (null) refreshes `data`,
-so the field being typed in is not overwritten. The QML fields also have
+so the field being typed in is not overwritten. Float edits are rounded to the precision
+GRBL reports (0 decimals for `$30`/`$31`, else 3). An edit equal to the
+controller's value is no edit, and a readback equal to the edit clears it
+(emitting `hasChangesChanged`). A malformed readback (`$100=abc`, a bool above
+1, an integer outside 0–255) is ignored without changing anything. The QML fields also have
 validators with a lower bound of 0, and 0–255 for integers and masks. On disconnect
 `clear()` drops the received values and the staged edits and emits
 `settingUpdated` for every code, so the jog controller falls back to unknown
@@ -68,7 +72,8 @@ travel (0) and the default feed.
 `Saved` emits only the controller's values. Values are stored without their
 line ending. A row's `data` is the setting with any edited value in place, so a
 redrawn delegate keeps its name and unit. `GrblEngine::applySettings()` queues
-changed lines, then `$$` to reread. `saveSettings()` writes `serialize(All)`, CRLF-joined,
+changed lines, then `$$` to reread; it refuses (and the dialog's Apply is
+disabled) unless GRBL is Idle or Alarm and no operation or stop is running. `saveSettings()` writes `serialize(All)`, CRLF-joined,
 to the URL's local file.
 Jog limits/feed react to `settingUpdated`; see [UI state](ui-state.md).
 

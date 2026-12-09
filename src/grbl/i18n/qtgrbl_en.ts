@@ -30,7 +30,7 @@
 <context>
     <name>GCodeCompensator</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblgcodecompensator.cpp" line="+56"/>
+        <location filename="../QtGrbl/ProbeControl/grblgcodecompensator.cpp" line="+57"/>
         <source>Nested comment</source>
         <translation type="unfinished"></translation>
     </message>
@@ -65,15 +65,16 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
-        <location line="+459"/>
+        <location line="+14"/>
+        <location line="+486"/>
         <location line="+37"/>
-        <location line="+13"/>
+        <location line="+9"/>
+        <location line="+18"/>
         <source>Output budget exceeded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-493"/>
+        <location line="-534"/>
         <source>Line %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -83,7 +84,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+28"/>
         <source>Fractional M code</source>
         <translation type="unfinished"></translation>
     </message>
@@ -93,7 +94,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Unsupported M code while compensation is enabled</source>
         <translation type="unfinished"></translation>
     </message>
@@ -148,13 +149,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+335"/>
+        <location line="+6"/>
+        <location line="+356"/>
         <source>Output line/budget limit exceeded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-331"/>
+        <location line="-352"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation type="unfinished"></translation>
     </message>
@@ -194,7 +195,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+13"/>
         <source>Impossible R arc</source>
         <translation type="unfinished"></translation>
     </message>
@@ -214,7 +215,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Arc leaves the probed area</source>
         <translation type="unfinished"></translation>
     </message>
@@ -224,7 +225,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+59"/>
         <source>Arc grid crossings exceed output budget</source>
         <translation type="unfinished"></translation>
     </message>
@@ -234,8 +235,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
-        <location line="+27"/>
+        <location line="+22"/>
+        <location line="+35"/>
         <source>Compensated coordinate out of range</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1046,7 +1047,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+10"/>
         <source>Save as…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1171,7 +1172,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+66"/>
         <source>Work zero</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1216,7 +1217,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+124"/>
+        <location line="+120"/>
         <source>Update</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1261,7 +1262,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <source>Resume</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1289,7 +1290,7 @@
 <context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+44"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+49"/>
         <source>Save probe grid</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1345,7 +1346,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+14"/>
         <source>Apply surface compensation to G-code files</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1360,12 +1361,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+31"/>
         <source>Probe grid</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+12"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1463,7 +1464,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+73"/>
+        <location line="+40"/>
+        <source>Settings can only be applied while the machine is idle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+41"/>
         <source>Operation cancelled</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1474,12 +1480,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+425"/>
+        <location line="+464"/>
         <source>Wait until the machine has stopped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-421"/>
+        <location line="-460"/>
         <source>Select a G-code file first</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1494,12 +1500,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>A complete, idle machine snapshot is required</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+25"/>
         <source>Controller rejected a command: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1529,12 +1535,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>G-code line/output size limit exceeded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+227"/>
+        <location line="+246"/>
         <source>Serial port disconnected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1544,7 +1550,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location line="+85"/>
         <source>Operation stopped</source>
         <translation type="unfinished"></translation>
     </message>
