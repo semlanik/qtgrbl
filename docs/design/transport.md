@@ -130,7 +130,9 @@ the planned motion, and `0x85` cancels only a jog. Jog controller cancellation s
 behind a line awaiting `ok`; it is outside file compensation. Outside sessions the
 engine re-queries `$G` (Front) after each accepted non-`$` line or `$H` (which
 runs the `$N` startup lines), when a job or probe session completes, and after the
-`Grbl ` welcome (queued, since the serial layer clears its queue for that line). Status polling sends realtime `?` every 200 ms
+`Grbl ` welcome (queued, since the serial layer clears its queue for that line). The
+welcome also repeats a `requestSettings()` whose `$$` was never acknowledged
+(sent while GRBL was locked, then dropped by the unlocking reset). Status polling sends realtime `?` every 200 ms
 while anyone needs it: the UI (`subscribeStatusUpdate()` while connected), a
 session's watchdog or a stop wait. Each ending drops only its own need. These tests establish host protocol behavior, not physical CNC
 stop distances or firmware recovery on a real machine.

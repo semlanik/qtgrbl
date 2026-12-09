@@ -176,6 +176,7 @@ private:
     bool m_resyncing = false; // After a snapshot query timed out.
     bool m_stopPolling = false; // A stop waits for a stopped report.
     bool m_pollingRequested = false; // subscribeStatusUpdate() (the UI).
+    bool m_settingsPending = false; // requestSettings() not yet acknowledged.
     QTimer m_stopTimeout;
     std::unique_ptr<GrblProbeController> m_probe;
 

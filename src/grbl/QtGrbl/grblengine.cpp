@@ -323,6 +323,8 @@ void GrblEngine::receiveOperationResponse(const QByteArray &response)
 void GrblEngine::commandFinished(const QByteArray &command, bool success)
 {
     emit commandAcknowledged(command, success);
+    if (command.trimmed() == "$$")
+        m_settingsPending = false;
     if (!busy()) {
         // A G-code line may change modal state (units, plane, offsets...). '$'
         // lines do not, and excluding them keeps $G and jogs from re-triggering.
@@ -650,6 +652,7 @@ void GrblEngine::attach(GrblSerial *serialEngine)
         if (!m_serialEngine->isConnected()) {
             m_resyncing = false;
             m_expectOwnBanner = false;
+            m_settingsPending = false;
             abortOperation(tr("Serial port disconnected"));
             endStop();
             m_probe->setEnabled(false);
@@ -685,8 +688,17 @@ void GrblEngine::attach(GrblSerial *serialEngine)
                 if (response.startsWith("Grbl ")) {
                     // A reset restores GRBL's default modal state. GrblSerial clears its
                     // queue for the welcome line after this signal, so query afterwards.
-                    QMetaObject::
-                        invokeMethod(this, [this] { refreshGCodeState(); }, Qt::QueuedConnection);
+                    // A reset also drops a $$ still queued (sent while GRBL was
+                    // locked, then unlocked by a reset): ask again if unanswered.
+                    QMetaObject::invokeMethod(
+                            this,
+                            [this] {
+                                refreshGCodeState();
+                                if (m_settingsPending && m_serialEngine
+                                    && m_serialEngine->isConnected())
+                                    requestSettings();
+                            },
+                            Qt::QueuedConnection);
                 }
                 if (response.startsWith(GCodeStatePrefix)) {
                     m_gcodeState->parseRawData(response);
@@ -821,6 +833,7 @@ void GrblEngine::updatePolling()
 
 void GrblEngine::requestSettings()
 {
+    m_settingsPending = true;
     emit sendCommand(QByteArray("$$"), CommandPriority::Front);
 }
 
