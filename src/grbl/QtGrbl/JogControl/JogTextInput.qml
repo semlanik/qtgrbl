@@ -41,6 +41,7 @@ Column {
         height: Theme.grid
         pointSize: 8
         color: Theme.dimInk
+        digitsBefore: 4 // Travel beyond 999 mm (e.g. -1000) still fits.
         value: root.upperLimit > root.lowerLimit ? root.upperLimit : root.lowerLimit
         isValid: root.upperLimit !== root.lowerLimit
         anchors {
@@ -66,6 +67,7 @@ Column {
         height: Theme.grid
         pointSize: 8
         color: Theme.dimInk
+        digitsBefore: 4 // Travel beyond 999 mm (e.g. -1000) still fits.
         value: root.upperLimit < root.lowerLimit ? root.upperLimit : root.lowerLimit
         isValid: root.lowerLimit !== root.upperLimit
         anchors {

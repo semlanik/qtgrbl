@@ -200,6 +200,7 @@ private slots:
     void jogControlsStayEnabled();
     void displayedLimits_data();
     void displayedLimits();
+    void displayNeverRepeatsNegative();
     void latePolicyCreation();
     void policyChanges_data();
     void policyChanges();
@@ -1019,6 +1020,41 @@ void TestStateMachine::displayedLimits()
     QVERIFY(!display.fits());
     display.setAfter(3);
     QCOMPARE(display.fits(), fits);
+}
+// While a value stops fitting, QML must never see the new digit count with
+// fits still true: the padding count goes negative (RangeError in repeat()).
+void TestStateMachine::displayNeverRepeatsNegative()
+{
+    DigitalNumberDisplayImpl display;
+    display.setBefore(3);
+    display.setValue(-5.0);
+    bool consistent = true;
+    auto check = [&] {
+        if (display.fits() && display.calculatedBefore() > display.before() + (display.negative() ? 0 : 1))
+            consistent = false;
+    };
+    connect(&display, &DigitalNumberDisplayImpl::calculatedBeforeChanged, this, check);
+    connect(&display, &DigitalNumberDisplayImpl::integerValueChanged, this, check);
+    connect(&display, &DigitalNumberDisplayImpl::negativeChanged, this, check);
+    display.setValue(12345.0);
+    display.setValue(-5.0);
+    display.setValue(-1000.0);
+    QVERIFY(consistent);
+
+    QQmlComponent component(qml.get());
+    component.setData("import QtQuick\nimport QtGrbl\nDigitalNumberDisplay { isValid: true; "
+                      "digitsBefore: 3; value: -5 }",
+                      QUrl());
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    QVERIFY(object);
+    warnings->clear();
+    for (double value : { 12345.0, -5.0, -1000.0, 7.0 })
+        object->setProperty("value", value);
+    for (const auto &args : *warnings)
+        QVERIFY2(!args.first().toString().contains("RangeError"),
+                 qPrintable(args.first().toString()));
 }
 void TestStateMachine::latePolicyCreation()
 {
