@@ -106,9 +106,16 @@ places, with feed `F`. The direction buttons send relative `$J=G21G91` moves:
 before homing, machine coordinates are only the power-up position (MPos 0). A
 button jog runs until released and covers the axis travel (settings
 130/131/132), or 10 mm while the travel is unknown. Once homed (a `$H`
-acknowledged with `$22` set, until an alarm, a `$22` change or a disconnect;
-`$X` alone does not count) it stops a margin inside GRBL's envelope
-[-travel, 0]: 1 mm, or a quarter of a travel shorter than 4 mm. It is measured from the reported
+acknowledged with `$22` set, until a position-losing alarm, the power-up lock,
+a `$22` change or a disconnect; `$X` alone does not count), or whenever soft
+limits are on (`$20=1`: GRBL then refuses, with error:15, any jog target
+outside the envelope, homed or not), it stops a margin inside GRBL's envelope
+[-travel, 0]. ALARM:2 (soft limit) and ALARM:4/5 (probe failure, e.g. Find
+Z 0 out of reach) keep the position, so they keep "homed"; any other ALARM:
+code, an Alarm state with no ALARM: line before it (the power-up lock), or
+`GrblEngine::controllerRebooted` (a startup banner no 0x18 of ours asked for,
+even while already in Alarm) clears it. `$H` and `$X` end the alarm episode.
+The margin is 1 mm, or a quarter of a travel shorter than 4 mm. It is measured from the reported
 MPos (converted from inches when `$13` is set); an axis already at that edge
 does not move. "Jog to" sends absolute `$J=G21G53` machine coordinates; the
 envelope limits it shows are negative travel and minus that margin (both 0 when the travel

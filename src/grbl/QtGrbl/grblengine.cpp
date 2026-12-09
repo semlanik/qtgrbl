@@ -717,6 +717,7 @@ void GrblEngine::attach(GrblSerial *serialEngine)
     }
 
     m_serialEngine = serialEngine;
+    connect(m_serialEngine, &GrblSerial::controllerRebooted, this, &GrblEngine::controllerRebooted);
     connect(this, qOverload<const QByteArray &, QtGrbl::CommandPriority>(&GrblEngine::sendCommand),
             m_serialEngine,
             qOverload<const QByteArray &, QtGrbl::CommandPriority>(&GrblSerial::sendCommand));
@@ -762,6 +763,8 @@ void GrblEngine::attach(GrblSerial *serialEngine)
                         m_serialEngine->resync();
                 }
                 receiveOperationResponse(response);
+                if (response.startsWith("ALARM:"))
+                    emit alarmReceived(response.mid(6).trimmed().toInt());
                 if (response.startsWith("Grbl ")) {
                     // A reset restores GRBL's default modal state. GrblSerial clears its
                     // queue for the welcome line after this signal, so query afterwards.

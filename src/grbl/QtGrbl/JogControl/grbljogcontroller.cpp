@@ -33,6 +33,7 @@
 #include <QScopeGuard>
 
 #include <algorithm>
+#include <utility>
 
 Q_STATIC_LOGGING_CATEGORY(JogTraces, "qtgbl.jog.traces")
 
@@ -74,11 +75,29 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
     Q_ASSERT(engine != nullptr);
     // A jog requested while the previous one was still cancelling goes out
     // once GRBL reports Idle; any other state (alarm, door...) drops it.
-    connect(engine->grblStatus(), &GrblStatus::grblStateChanged, this, [this] {
-        // An alarm (lost position, or a reboot locked by $22): the machine
-        // must be homed again.
-        if (m_engine->grblStatus()->grblState() == GrblStatus::GrblState::Alarm)
+    // GRBL keeps the position through a soft-limit alarm (it holds first) and
+    // a probe failure (ALARM:4/5); a hard limit, a reset during motion and a
+    // failed homing lose it, as may any other code.
+    connect(engine, &GrblEngine::alarmReceived, this, [this](int code) {
+        m_alarmReported = true;
+        if (code != 2 && code != 4 && code != 5)
             m_homed = false;
+    });
+    // A reboot starts at MPos 0, whatever state GRBL was in before.
+    connect(engine, &GrblEngine::controllerRebooted, this, [this] {
+        m_homed = false;
+        m_alarmReported = false;
+    });
+    connect(engine->grblStatus(), &GrblStatus::grblStateChanged, this, [this] {
+        // Alarm with no ALARM: line before it is the lock after a power-up
+        // with $22=1: the position starts at 0 and the machine must be homed
+        // again. Each line accounts for one Alarm entry only.
+        if (m_engine->grblStatus()->grblState() == GrblStatus::GrblState::Alarm) {
+            if (!std::exchange(m_alarmReported, false))
+                m_homed = false;
+        } else {
+            m_alarmReported = false;
+        }
         if (m_pendingJog.isEmpty())
             return;
         const auto state = m_engine->grblStatus()->grblState();
@@ -110,14 +129,19 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
             return;
         }
         case 13:
+        case 20:
         case 22: {
             const auto *setting = static_cast<const BoolSetting *>(settings->setting(code));
             const bool value = setting && setting->value;
             if (code == 22) {
                 // Changed, or cleared by a disconnect: home again.
-                if (m_homingEnabled != value)
+                if (m_homingEnabled != value) {
                     m_homed = false;
+                    m_alarmReported = false;
+                }
                 m_homingEnabled = value;
+            } else if (code == 20) {
+                m_softLimits = value;
             } else if (m_reportInches != value) {
                 m_reportInches = value;
                 emit reportInchesChanged();
@@ -163,14 +187,16 @@ bool GrblJogController::jog(JogDirections directions)
 
     const auto *status = m_engine->grblStatus();
     const auto mPos = status->mPos();
-    // How far an axis may move in direction sign: its travel, or with homing
-    // enabled the room left inside GRBL's envelope [-travel, 0] (MPos is
-    // reported in inches when $13 is set).
+    // How far an axis may move in direction sign: its travel, or the room
+    // left inside GRBL's envelope [-travel, 0] when homed, or whenever soft
+    // limits are on: GRBL then refuses any jog target outside it, homed or
+    // not (jog.c). MPos is reported in inches when $13 is set.
+    const bool envelope = m_softLimits || (m_homingEnabled && m_homed);
     const auto distance = [&](double upperLimit, double position, double sign) {
         const double travel = -upperLimit;
         if (!(travel > 0))
             return UnknownTravelStep;
-        if (!m_homingEnabled || !m_homed || !status->mPosKnown())
+        if (!envelope || !status->mPosKnown())
             return travel;
         const double mm = m_reportInches ? position * 25.4 : position;
         const double margin = envelopeMargin(travel);
@@ -268,8 +294,12 @@ void GrblJogController::send(const QByteArray &command)
 
 void GrblJogController::acknowledged(const QByteArray &command, bool success)
 {
+    // GRBL acknowledges $H when the cycle has ended. $H and $X end an alarm,
+    // even one whose Alarm report was never polled.
     if (success && grblHomingLine(command))
-        m_homed = true; // GRBL acknowledges $H when the cycle has ended.
+        m_homed = true;
+    if (success && (grblHomingLine(command) || grblUnlockLine(command)))
+        m_alarmReported = false;
     if (m_unackedJog.isEmpty() || command.trimmed() != m_unackedJog)
         return;
     m_unackedJog.clear();

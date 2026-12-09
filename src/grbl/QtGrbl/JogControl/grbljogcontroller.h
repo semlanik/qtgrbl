@@ -136,9 +136,16 @@ private:
     QElapsedTimer m_unackedSince;
     bool m_cancelOnAck = false;
     bool m_homingEnabled = false; // $22: homing is available.
-    // A $H succeeded since the last alarm or disconnect: machine coordinates
-    // mean the envelope [-travel, 0]. $22 alone does not ($X unlocks too).
+    // $20: GRBL refuses (error:15) a jog whose target leaves [-travel, 0],
+    // homed or not.
+    bool m_softLimits = false;
+    // A $H succeeded since the last position-losing alarm, power-up lock or
+    // disconnect: machine coordinates mean the envelope [-travel, 0]. $22
+    // alone does not ($X unlocks too).
     bool m_homed = false;
+    // The current Alarm state was announced by an ALARM: line (its code says
+    // whether the position survived); without one it is a power-up lock.
+    bool m_alarmReported = false;
     bool m_reportInches = false; // $13: status positions are in inches.
 };
 

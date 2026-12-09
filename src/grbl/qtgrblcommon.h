@@ -61,6 +61,11 @@ inline bool grblHomingLine(QByteArray line)
     line.replace(' ', "").replace('\t', "");
     return line.toUpper().startsWith("$H");
 }
+inline bool grblUnlockLine(QByteArray line)
+{
+    line.replace(' ', "").replace('\t', "").replace('\r', "").replace('\n', "");
+    return line.toUpper() == "$X";
+}
 
 // Splits text into lines as GRBL does: '\r' and '\n' both end a line
 // (protocol.c). CRLF counts once, so line numbers match an editor's.

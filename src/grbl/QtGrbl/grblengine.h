@@ -131,6 +131,10 @@ signals:
     void grblStateChanged();
     // Every acknowledged line (ok or error), session or not.
     void commandAcknowledged(const QByteArray &command, bool success);
+    // Every ALARM:<code> line GRBL sends.
+    void alarmReceived(int code);
+    // GRBL started up without a reset of ours: its position is lost.
+    void controllerRebooted();
 
 private:
     enum class Operation { None, StartProbe, StartZero, StartFile, Probe, Stream, Finish };

@@ -122,6 +122,9 @@ signals:
     void errorCodeChanged();
 
     void alarmCodeChanged();
+    // A startup banner no reset of ours asked for: GRBL rebooted (power,
+    // board reset, or the port opening), so its machine position is lost.
+    void controllerRebooted();
 
 private:
     GrblSerial();
@@ -141,6 +144,7 @@ private:
     int m_selectedPort = -1;
     int m_errorCode = 0;
     int m_alarmCode = 0;
+    bool m_resetSent = false; // A 0x18 written whose banner has not arrived.
     QPointer<QObject> m_owner;
 };
 

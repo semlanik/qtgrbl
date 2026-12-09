@@ -209,6 +209,11 @@ private slots:
     void modalStateRefreshAfterCommand();
     void modalStateRefreshAfterReset();
     void jogDoesNotRefreshModalState();
+    void jogKeepsHomingThroughProbeAlarm_data();
+    void jogKeepsHomingThroughProbeAlarm();
+    void jogStaysInsideSoftLimitsUnhomed();
+    void jogForgetsHomingAfterReboot_data();
+    void jogForgetsHomingAfterReboot();
     void errorDuringAlarmKeepsAlarm();
     void alarmSurvivesResetBanner();
     void findZeroSetsWorkZero();
@@ -219,6 +224,8 @@ private slots:
 
 private:
     void jogLeft();
+    QByteArray jogOnce(GrblJogController::JogDirection direction);
+    void configureJog(bool softLimits);
     std::unique_ptr<SimulatedGrbl> m_fake;
     std::unique_ptr<GrblEngine> m_engine;
     GrblSerial *m_serial = nullptr;
@@ -719,4 +726,137 @@ void TestProbingIntegration::findZeroRefusedWhileScanning()
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 2, 5000);
     QCOMPARE(m_fake->zeroProbes, 0);
     QCOMPARE(m_fake->probes, 12);
+}
+
+QByteArray TestProbingIntegration::jogOnce(GrblJogController::JogDirection direction)
+{
+    m_fake->commands.clear();
+    if (!m_engine->jog()->jog(GrblJogController::JogDirections(direction)))
+        return { };
+    // GRBL answered ok and was released at once: Idle again for the next one.
+    if (!QTest::qWaitFor([&] { return !m_fake->commands.isEmpty(); }, 2000))
+        return { };
+    m_engine->jog()->cancel();
+    QTest::qWait(20);
+    return m_fake->commands.first();
+}
+void TestProbingIntegration::configureJog(bool softLimits)
+{
+    for (const QByteArray line :
+         { QByteArray("$130=200.000"), QByteArray("$131=200.000"), QByteArray("$132=50.000"),
+           QByteArray("$22=1"), QByteArray(softLimits ? "$20=1" : "$20=0") }) {
+        QVERIFY(m_engine->settings()->parseItemData(line));
+    }
+}
+void TestProbingIntegration::jogKeepsHomingThroughProbeAlarm_data()
+{
+    QTest::addColumn<QByteArray>("alarm");
+    QTest::addColumn<double>("travelAfter");
+    // A failed probe (and a soft limit) stops under control: still homed,
+    // the jog stays 1 mm inside the envelope. Lost-position alarms, and the
+    // power-up lock (Alarm with no ALARM: line), need $H again: with soft
+    // limits off, a full-travel jog as before homing.
+    QTest::newRow("probe-no-contact") << QByteArray("ALARM:5") << 32.0;
+    QTest::newRow("probe-touching") << QByteArray("ALARM:4") << 32.0;
+    QTest::newRow("soft-limit") << QByteArray("ALARM:2") << 32.0;
+    QTest::newRow("hard-limit") << QByteArray("ALARM:1") << 50.0;
+    QTest::newRow("abort-in-motion") << QByteArray("ALARM:3") << 50.0;
+    QTest::newRow("homing-fail") << QByteArray("ALARM:9") << 50.0;
+    QTest::newRow("power-up-lock") << QByteArray() << 50.0;
+}
+// Find Z 0 that touches nothing raises ALARM:5. GRBL keeps the position, so
+// after $X the jog buttons must keep working without homing again.
+void TestProbingIntegration::jogKeepsHomingThroughProbeAlarm()
+{
+    QFETCH(QByteArray, alarm);
+    QFETCH(double, travelAfter);
+    using D = GrblJogController::JogDirection;
+    configureJog(false);
+    m_serial->sendCommand(QByteArray("$H"));
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$H"), 2000);
+    QTest::qWait(50); // Its ok.
+    auto *status = m_engine->grblStatus();
+    status->parseRawData("<Idle|MPos:-90.670,-78.918,-17.000|FS:0,0>\r\n");
+    auto line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -32), line.constData());
+
+    if (!alarm.isEmpty()) {
+        m_fake->reply(alarm + "\r\n");
+        QTRY_VERIFY_WITH_TIMEOUT(m_serial->alarmCode() != 0, 2000);
+    }
+    status->parseRawData("<Alarm|MPos:-90.670,-78.918,-17.000|FS:0,0>\r\n");
+    // As in the field: the popup's reset (GRBL stays locked), then $X.
+    m_serial->clearAlarm();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount, alarm.isEmpty() ? 0 : 1, 2000);
+    m_engine->resetAlarm();
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$X"), 2000);
+    QTest::qWait(100); // The banner's $G refresh goes out before the jog.
+    status->parseRawData("<Idle|MPos:-90.670,-78.918,-17.000|FS:0,0>\r\n");
+    line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -travelAfter), line.constData());
+}
+// $20=1: GRBL refuses (error:15) any jog target outside [-travel, 0], homed
+// or not, so the buttons stay inside it even before $H.
+void TestProbingIntegration::jogStaysInsideSoftLimitsUnhomed()
+{
+    using D = GrblJogController::JogDirection;
+    configureJog(true);
+    auto *status = m_engine->grblStatus();
+    status->parseRawData("<Idle|MPos:-90.670,-78.918,-16.999|FS:0,0>\r\n");
+    auto line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -32.001), line.constData());
+    line = jogOnce(D::Front);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Y'), -120.082), line.constData());
+    line = jogOnce(D::Up);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), 15.999), line.constData());
+    // Soft limits off and not homed: the full travel, as before.
+    configureJog(false);
+    line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -50), line.constData());
+}
+void TestProbingIntegration::jogForgetsHomingAfterReboot_data()
+{
+    QTest::addColumn<bool>("rebootInAlarm");
+    // GRBL reboots (power, board reset) while already locked by ALARM:5: no
+    // state change, but a banner no reset of ours asked for.
+    QTest::newRow("reboot-while-in-alarm") << true;
+    // ALARM:5 unlocked before any Alarm report was polled, then a power-up
+    // lock with no banner seen: the ALARM:5 must not excuse that lock.
+    QTest::newRow("unlocked-before-poll") << false;
+}
+void TestProbingIntegration::jogForgetsHomingAfterReboot()
+{
+    QFETCH(bool, rebootInAlarm);
+    using D = GrblJogController::JogDirection;
+    configureJog(false);
+    m_serial->sendCommand(QByteArray("$H"));
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$H"), 2000);
+    QTest::qWait(50);
+    auto *status = m_engine->grblStatus();
+    status->parseRawData("<Idle|MPos:0,0,-17.000|FS:0,0>\r\n");
+    auto line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -32), line.constData());
+
+    m_fake->reply("ALARM:5\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(), 5, 2000);
+    if (rebootInAlarm) {
+        status->parseRawData("<Alarm|MPos:0,0,-17.000|FS:0,0>\r\n");
+        m_fake->reply("\r\nGrbl 1.1h ['$' for help]\r\n[MSG:'$H'|'$X' to unlock]\r\n");
+        QTest::qWait(100);
+        status->parseRawData("<Alarm|MPos:0,0,0|FS:0,0>\r\n");
+    }
+    m_serial->clearAlarm(); // Our own reset: its banner is not a reboot.
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount, 1, 2000);
+    m_engine->resetAlarm();
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$X"), 2000);
+    QTest::qWait(100);
+    if (!rebootInAlarm) {
+        status->parseRawData("<Alarm|MPos:0,0,0|FS:0,0>\r\n"); // Power-up lock.
+        status->parseRawData("<Idle|MPos:0,0,0|FS:0,0>\r\n"); // $X'd.
+    }
+    status->parseRawData("<Idle|MPos:0,0,0|FS:0,0>\r\n");
+    // Not homed: the full travel ($20=0), not 49 mm inside an envelope
+    // measured from a power-up MPos 0.
+    line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -50), line.constData());
 }

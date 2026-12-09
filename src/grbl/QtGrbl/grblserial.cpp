@@ -31,6 +31,7 @@
 #include <QSerialPort>
 #include <QSerialPortInfo>
 #include <qloggingcategory.h>
+#include <utility>
 
 Q_STATIC_LOGGING_CATEGORY(SerialDumps, "qtgrbl.serial.dump")
 #define grblSerialDump(...) qCDebug(SerialDumps, __VA_ARGS__)
@@ -119,6 +120,8 @@ bool GrblSerial::connectPortName(const QString &name)
                 continue;
             }
             if (grblData.startsWith("Grbl ")) {
+                if (!std::exchange(m_resetSent, false))
+                    emit controllerRebooted();
                 discardPendingCommands();
                 // A reset that follows an alarm (e.g. ALARM:3 after an abort
                 // during motion) leaves GRBL locked: keep the alarm until it
@@ -192,6 +195,7 @@ void GrblSerial::disconnectPort()
     }
     discardPendingCommands();
     m_owner.clear();
+    m_resetSent = false;
     setStatus(Status::Unknown);
     // The conditions belonged to that connection; the popup closes with them.
     setErrorCode(0);
@@ -300,6 +304,7 @@ void GrblSerial::enqueue(QObject *owner, QByteArrayList commands, QtGrbl::Comman
                 discardPendingCommands();
                 if (m_status != Status::Alarm)
                     setStatus(Status::Unknown);
+                m_resetSent = true;
                 write(command);
                 return;
             }

@@ -58,6 +58,9 @@ Writing `0x18` (any reset) drops the queue and the active line and, unless in
 Alarm, holds the queue (Unknown) until the banner: GRBL empties its line buffer
 at once, so a line written behind the reset would run after it, and a stale
 `ok` would pair with the wrong line.
+A banner with no `0x18` written since the last one is a reboot (power, board
+reset, the port opening): `GrblSerial::controllerRebooted`, relayed by the
+engine, tells the jog controller the machine position is lost.
 Disconnect clears ownership and buffers. `NoError` notifications are ignored.
 
 ## Owned probing and file sessions
