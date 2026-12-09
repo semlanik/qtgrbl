@@ -569,6 +569,12 @@ void GrblEngine::watchResponse(const QByteArray &line)
         return;
     const auto state = line.mid(1, line.size() - 2).split('|').first();
     const bool held = state.startsWith("Hold") || state.startsWith("Door");
+    // GRBL holds the ok while its planner is full or for a syncing line
+    // (M3/M5/G4/M0...), for as long as the machine moves. The line deadline
+    // is for a lost ok, which leaves GRBL Idle: restart it while it moves.
+    if (!held && m_operation != Operation::Probe
+        && (state == "Run" || state == "Jog" || state == "Home"))
+        startLineTimeout();
     if (held == m_held)
         return;
     m_held = held;

@@ -106,7 +106,10 @@ watchdog. Each streamed line must be acknowledged within 300 s, plus the length
 of a `G4` dwell (P in seconds). `Hold` or `Door` reports pause that deadline and
 the probe controller's per-command deadline, because the machine is waiting
 for the user (M0, feed hold, safety door); they restart in full when the hold
-ends. Hold and Resume themselves no longer touch the deadlines.
+ends. Hold and Resume themselves no longer touch the deadlines. A `Run`, `Jog` or
+`Home` report restarts the line deadline: GRBL holds the `ok` while its planner
+is full or for a syncing line as long as the machine moves, so the deadline only
+expires while GRBL is Idle and still owes an `ok` (a lost acknowledgement).
 
 `clearCommandQueue()` notifies the engine and sends `0x85` at realtime priority.
 Engine stop aborts active sessions. With none (a console move, Return to 0)
