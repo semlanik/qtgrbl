@@ -28,22 +28,23 @@ import QtQuick.Controls
 import BlueprintTheme
 
 // The last connection or operation error, framed like the other panels. It
-// stays until the next operation replaces or clears it; hidden while empty.
+// stays until the next operation replaces or clears it. Always shown: without
+// an error, dashes fill the note and the text.
 BlueprintPanel {
     id: root
     property string connectionError
     readonly property string message: connectionError.length ? connectionError : GrblEngine.error
+    readonly property string placeholder: "-----"
     objectName: "errorPanel"
     title: qsTr("Last error")
-    note: connectionError.length ? qsTr("CONNECTION") : qsTr("OPERATION")
-    visible: message.length > 0
-    height: visible ? implicitHeight : 0
+    note: connectionError.length ? qsTr("CONNECTION")
+                                 : message.length ? qsTr("OPERATION") : placeholder
 
     Label {
         objectName: "operationMessage"
         width: parent.width
         wrapMode: Text.WordWrap
-        color: Theme.redPencil
-        text: root.message
+        color: root.message.length ? Theme.redPencil : Theme.dimInk
+        text: root.message.length ? root.message : root.placeholder
     }
 }

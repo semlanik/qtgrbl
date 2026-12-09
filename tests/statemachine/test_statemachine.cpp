@@ -772,6 +772,7 @@ void TestStateMachine::bottomMargin()
 }
 // The last error sits in a titled panel at the bottom of the right toolbar,
 // one empty cell above the window's bottom edge, below the scrolling content.
+// It always shows; without an error both its note and its text are dashes.
 void TestStateMachine::errorPanelDocksAtRightPanelBottom()
 {
     machine->setProperty("running", false);
@@ -800,8 +801,12 @@ void TestStateMachine::errorPanelDocksAtRightPanelBottom()
     QVERIFY(content);
     QVERIFY(rightPanel->isAncestorOf(panel));
     QTRY_COMPARE(rightPanel->height(), 800.0); // The resize has reached the layout.
-    QTRY_VERIFY(!panel->isVisible()); // No message, no panel.
-    const qreal fullContent = content->height();
+    auto *message = window->findChild<QQuickItem *>("operationMessage");
+    QVERIFY(message);
+    const QString placeholder("-----");
+    QTRY_VERIFY(panel->isVisible());
+    QCOMPARE(panel->property("note").toString(), placeholder);
+    QCOMPARE(message->property("text").toString(), placeholder);
     stateMachine->setProperty("connectionError",
                               "Controller interrupted the operation: ALARM:5");
     QTRY_VERIFY(panel->isVisible());
@@ -813,14 +818,17 @@ void TestStateMachine::errorPanelDocksAtRightPanelBottom()
     // The scrolling content ends two cells above it, as between sections.
     const qreal contentBottom = content->mapToScene(QPointF(0, content->height())).y();
     QCOMPARE(r.top() - contentBottom, 32.0);
-    QVERIFY(content->height() < fullContent);
+    QCOMPARE(panel->property("note").toString(), QString("CONNECTION"));
+    QCOMPARE(message->property("text").toString(),
+             QString("Controller interrupted the operation: ALARM:5"));
     // Not in the preview any more.
     auto *preview = window->findChild<QQuickItem *>("preview");
     QVERIFY(preview);
     QVERIFY(!preview->isAncestorOf(panel));
     stateMachine->setProperty("connectionError", "");
-    QTRY_VERIFY(!panel->isVisible());
-    QTRY_COMPARE(content->height(), fullContent);
+    QTRY_COMPARE(message->property("text").toString(), placeholder);
+    QVERIFY(panel->isVisible());
+    QCOMPARE(panel->property("note").toString(), placeholder);
 }
 void TestStateMachine::framelessWindowControls()
 {

@@ -78,8 +78,8 @@ so the preview takes the space and the tab stays on the window edge).
 A `SideToolbar` `footer` is fixed to the panel's bottom, one cell above the
 window edge, and the scrolling content ends two cells above it while it is
 visible. The right panel's footer is `LastErrorView`: `connectionError`, else
-`GrblEngine.error`, in a boxed "Last error" panel noting its source; hidden
-while empty. Job progress and Cancel stay at the top of the preview.
+`GrblEngine.error`, in a boxed "Last error" panel noting its source; always
+shown, with dashes in the note and text while there is no error. Job progress and Cancel stay at the top of the preview.
 The main window is frameless (`Qt.FramelessWindowHint`): `WindowControls` draws
 minimize, maximize/restore and close at the top right, the top grid row
 (`windowMoveArea`) moves the window and double-click maximizes, and edge
