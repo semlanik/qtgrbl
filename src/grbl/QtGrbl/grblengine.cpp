@@ -259,7 +259,10 @@ void GrblEngine::applySettings()
     const auto settings = m_settings->serialize(QtGrbl::GrblSettingsModel::SerializeMode::Changed);
     for (auto it = settings.cbegin(); it != settings.cend(); ++it)
         emit sendCommand(*it, CommandPriority::Back);
-    emit sendCommand("$$", CommandPriority::Back);
+    // Read back what GRBL stored. An error discards the queue, this $$ too:
+    // commandFinished() asks again then.
+    m_settingsPending = true;
+    emit sendCommand(QByteArray("$$"), CommandPriority::Back);
     qDebug() << "Apply settings: " << settings;
 }
 
@@ -376,6 +379,13 @@ void GrblEngine::commandFinished(const QByteArray &command, bool success)
     // reset banner asks again.
     if (success && command.trimmed() == "$$")
         m_settingsPending = false;
+    // A refused setting write discarded the queued rest of an Apply, its $$
+    // included: the settings stored before it would stay shown as changed.
+    static const QRegularExpression SettingWrite(QStringLiteral("^\\$\\d+="));
+    if (!success && m_settingsPending
+        && SettingWrite.match(QString::fromLatin1(command.trimmed())).hasMatch()) {
+        requestSettings();
+    }
     if (!busy()) {
         // A G-code line may change modal state (units, plane, offsets...). '$'
         // lines do not, and excluding them keeps $G and jogs from re-triggering.

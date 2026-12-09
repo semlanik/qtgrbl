@@ -74,7 +74,8 @@ travel (0) and the default feed.
 `Saved` emits only the controller's values. Values are stored without their
 line ending. A row's `data` is the setting with any edited value in place, so a
 redrawn delegate keeps its name and unit. `GrblEngine::applySettings()` queues
-changed lines, then `$$` to reread; it refuses (and the dialog's Apply is
+changed lines, then `$$` to reread (asked again if a line is refused, since the
+error discards the queue); it refuses (and the dialog's Apply is
 disabled) unless GRBL is Idle or Alarm and no operation or stop is running. `saveSettings()` writes `serialize(All)`, CRLF-joined,
 to the URL's local file.
 Jog limits/feed react to `settingUpdated`; see [UI state](ui-state.md).
