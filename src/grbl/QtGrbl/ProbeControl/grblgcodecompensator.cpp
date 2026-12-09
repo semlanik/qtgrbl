@@ -424,22 +424,15 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     const double h = std::sqrt(std::max(0.0,
                                                         (radius - chord * 0.5)
                                                             * (radius + chord * 0.5)));
-                    bool selected = false;
-                    for (double sign : { 1.0, -1.0 }) {
-                        centerU = position[u] + du * 0.5 - sign * dv * h / chord;
-                        centerV = position[v] + dv * 0.5 + sign * du * h / chord;
-                        startAngle = std::atan2(position[v] - centerV, position[u] - centerU);
-                        sweep = sweepAngle(position[u] - centerU, position[v] - centerV,
-                                           target[u] - centerU, target[v] - centerV, clockwise);
-                        if ((val('R') >= 0 && std::abs(sweep) <= Pi + 1e-12)
-                            || (val('R') < 0 && std::abs(sweep) >= Pi - 1e-12)) {
-                            selected = true;
-                            break;
-                        }
-                    }
-                    if (!selected)
-                        return lineFail(QCoreApplication::translate("GCodeCompensator",
-                                                                    "Ambiguous R arc"));
+                    // GRBL picks the side from the direction and the sign of R
+                    // (gcode.c), not from the sweep: a tiny arc whose sweep
+                    // wraps to a full turn keeps the center GRBL chose.
+                    const double sign = (clockwise != (val('R') < 0)) ? -1.0 : 1.0;
+                    centerU = position[u] + du * 0.5 - sign * dv * h / chord;
+                    centerV = position[v] + dv * 0.5 + sign * du * h / chord;
+                    startAngle = std::atan2(position[v] - centerV, position[u] - centerU);
+                    sweep = sweepAngle(position[u] - centerU, position[v] - centerV,
+                                       target[u] - centerU, target[v] - centerV, clockwise);
                 } else {
                     if (!has(cu) && !has(cv))
                         return lineFail(QCoreApplication::translate("GCodeCompensator",

@@ -66,7 +66,7 @@
     </message>
     <message>
         <location line="+14"/>
-        <location line="+486"/>
+        <location line="+479"/>
         <location line="+37"/>
         <location line="+9"/>
         <location line="+18"/>
@@ -74,7 +74,7 @@
         <translation>Превышен лимит вывода</translation>
     </message>
     <message>
-        <location line="-534"/>
+        <location line="-527"/>
         <source>Line %1: %2</source>
         <translation>Строка %1: %2</translation>
     </message>
@@ -150,12 +150,12 @@
     </message>
     <message>
         <location line="+6"/>
-        <location line="+356"/>
+        <location line="+349"/>
         <source>Output line/budget limit exceeded</source>
         <translation>Превышен лимит длины строки или объёма вывода</translation>
     </message>
     <message>
-        <location line="-352"/>
+        <location line="-345"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation>Для дуги нужна конечная ось в выбранной плоскости</translation>
     </message>
@@ -200,12 +200,7 @@
         <translation>Невозможная дуга R</translation>
     </message>
     <message>
-        <location line="+19"/>
-        <source>Ambiguous R arc</source>
-        <translation>Неоднозначная дуга R</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+16"/>
         <source>Arc has no center</source>
         <translation>У дуги нет центра</translation>
     </message>
