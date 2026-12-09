@@ -13,18 +13,43 @@
     <name>ConsoleOutput</name>
     <message>
         <location filename="../QtGrbl/ConsoleOutput.qml" line="+40"/>
+        <source>Save work log</source>
+        <translation>Сохранить журнал</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Save</source>
+        <translation>Сохранить</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Log files (*.log *.txt)</source>
+        <translation>Файлы журнала (*.log *.txt)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>All files (*)</source>
+        <translation>Все файлы (*)</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Clear</source>
         <translation>Очистить</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Save to file…</source>
         <translation>Сохранить в файл…</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Follow logs</source>
         <translation>Следить</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Could not save the log</source>
+        <translation>Не удалось сохранить журнал</translation>
     </message>
 </context>
 <context>
@@ -1545,12 +1570,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+489"/>
+        <location line="+492"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="-485"/>
+        <location line="-488"/>
         <source>Select a G-code file first</source>
         <translation>Сначала выберите файл G-кода</translation>
     </message>
@@ -1605,7 +1630,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="+259"/>
+        <location line="+260"/>
         <source>Serial port disconnected</source>
         <translation>Последовательный порт отключён</translation>
     </message>
@@ -1615,7 +1640,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Очередь команд очищена</translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+87"/>
         <source>Operation stopped</source>
         <translation>Операция остановлена</translation>
     </message>

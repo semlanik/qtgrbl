@@ -13,18 +13,43 @@
     <name>ConsoleOutput</name>
     <message>
         <location filename="../QtGrbl/ConsoleOutput.qml" line="+40"/>
+        <source>Save work log</source>
+        <translation>Protokoll speichern</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Save</source>
+        <translation>Speichern</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Log files (*.log *.txt)</source>
+        <translation>Protokolldateien (*.log *.txt)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>All files (*)</source>
+        <translation>Alle Dateien (*)</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Clear</source>
         <translation>Leeren</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Save to file…</source>
         <translation>In Datei speichern…</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Follow logs</source>
         <translation>Folgen</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Could not save the log</source>
+        <translation>Protokoll konnte nicht gespeichert werden</translation>
     </message>
 </context>
 <context>
@@ -1545,12 +1570,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+489"/>
+        <location line="+492"/>
         <source>Wait until the machine has stopped</source>
         <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
-        <location line="-485"/>
+        <location line="-488"/>
         <source>Select a G-code file first</source>
         <translation>Zuerst eine G-Code-Datei wählen</translation>
     </message>
@@ -1605,7 +1630,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="+259"/>
+        <location line="+260"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
@@ -1615,7 +1640,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+87"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>

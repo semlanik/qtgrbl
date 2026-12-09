@@ -56,6 +56,7 @@ Root `include(CTest)` registers these tests:
 | `compensation` | Absolute/relative and metric/inch motion; feed modes; linear subdivision; arc planes, R/IJK/full circles/helices; steep surfaces; locale and small-move precision; atomic preflight rejection |
 | `probeview` | Rectangular mesh/line indices; normalized heat heights; flat and large-offset precision; map/controller lifetime; QML creation; pointer grabs during diagonal/direction-changing drags inside a scrolling parent; optional GPU rendering and interaction |
 | `statemachine` | Actual lifecycle QML with fake I/O; disconnect/reconnect/cancel; all initial/live machine states; report validity; Hold polling; initialization deadlines; immediate and late-created policies; deferred queries for busy controllers; Main toolbar/console policies; jog panel continuity; zero/nonfinite/overflow display limits |
+| `console` | Work-log serialization: line format and order, hidden `?` and status reports, escaped control bytes; saving to local files, overwrite, refusing remote/unwritable targets while keeping an existing file |
 | `probing_integration` (Linux) | Local PTY GRBL simulator driving real serial and engine code; query/ack ownership; motion barriers; contact report ordering; abort/reset/disconnect; G21 jogs and realtime jog cancel; `$G` refresh after commands and resets; automatic persistence and compensated jobs; rectangular preview buffers |
 
 Tests use temporary files and a local pseudo-terminal, never CNC hardware.
