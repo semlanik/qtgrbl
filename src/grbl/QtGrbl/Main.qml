@@ -195,7 +195,7 @@ Window {
                 }
             }
         }
-        footer: LastErrorView {
+        footer: OperationView {
             connectionError: stateMachine.connectionError
         }
     }
@@ -206,18 +206,6 @@ Window {
         property int minWidth: 200
         WorkEnvelopeView {
             anchors { fill: parent; margins: Theme.grid }
-        }
-        // Job progress and Cancel, one cell below the envelope view's title
-        // row (its frame's first cell plus a two-cell title).
-        Column {
-            objectName: "operationPanel"
-            anchors {
-                top: parent.top; topMargin: 4 * Theme.grid
-                left: parent.left; leftMargin: 2 * Theme.grid
-                right: parent.right; rightMargin: 2 * Theme.grid
-            }
-            ProgressBar { width: parent.width; visible: GrblEngine.busy; value: GrblEngine.jobProgress }
-            Button { text: qsTr("Cancel operation"); visible: GrblEngine.busy; onClicked: GrblEngine.cancelOperation() }
         }
         anchors {
             left: leftToolbar.right

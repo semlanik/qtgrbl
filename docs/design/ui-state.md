@@ -77,9 +77,11 @@ shows no envelope. Each `SideToolbar` collapses with its
 so the preview takes the space and the tab stays on the window edge).
 A `SideToolbar` `footer` is fixed to the panel's bottom, one cell above the
 window edge, and the scrolling content ends two cells above it while it is
-visible. The right panel's footer is `LastErrorView`: `connectionError`, else
-`GrblEngine.error`, in a boxed "Last error" panel noting its source; always
-shown, with dashes in the note and text while there is no error. Job progress and Cancel stay at the top of the preview.
+visible. The right panel's footer is `OperationView`, a boxed "Operation" panel:
+`connectionError`, else `GrblEngine.error`, then the progress bar (scan or job)
+and Cancel. Its note says RUNNING, CONNECTION or ERROR. It is always shown at
+one height: dashes stand in for the note and text, the bar is empty and Cancel
+is disabled while nothing runs.
 The main window is frameless (`Qt.FramelessWindowHint`): `WindowControls` draws
 minimize, maximize/restore and close at the top right, the top grid row
 (`windowMoveArea`) moves the window and double-click maximizes, and edge

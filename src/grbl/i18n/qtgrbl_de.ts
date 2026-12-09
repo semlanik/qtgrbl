@@ -1107,24 +1107,6 @@
     </message>
 </context>
 <context>
-    <name>LastErrorView</name>
-    <message>
-        <location filename="../QtGrbl/LastErrorView.qml" line="+37"/>
-        <source>Last error</source>
-        <translation>Letzter Fehler</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>CONNECTION</source>
-        <translation>VERBINDUNG</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>OPERATION</source>
-        <translation>VORGANG</translation>
-    </message>
-</context>
-<context>
     <name>MachineSnapshot</name>
     <message>
         <location filename="../QtGrbl/ProbeControl/grblmachinesnapshot.cpp" line="+43"/>
@@ -1225,12 +1207,7 @@
         <translation>Protokoll</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <source>Cancel operation</source>
-        <translation>Vorgang abbrechen</translation>
-    </message>
-    <message>
-        <location line="+39"/>
+        <location line="+55"/>
         <source>Command line</source>
         <translation>Befehlszeile</translation>
     </message>
@@ -1303,6 +1280,34 @@
         <location line="+9"/>
         <source>Build probe mesh</source>
         <translation>Höhenkarte erstellen</translation>
+    </message>
+</context>
+<context>
+    <name>OperationView</name>
+    <message>
+        <location filename="../QtGrbl/OperationView.qml" line="+40"/>
+        <source>Operation</source>
+        <translation>Vorgang</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>CONNECTION</source>
+        <translation>VERBINDUNG</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>RUNNING</source>
+        <translation>LÄUFT</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>ERROR</source>
+        <translation>FEHLER</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Cancel operation</source>
+        <translation>Vorgang abbrechen</translation>
     </message>
 </context>
 <context>
@@ -1872,7 +1877,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>SideToolbar</name>
     <message>
-        <location filename="../QtGrbl/SideToolbar.qml" line="+99"/>
+        <location filename="../QtGrbl/SideToolbar.qml" line="+98"/>
         <source>Show panel</source>
         <translation>Bereich einblenden</translation>
     </message>

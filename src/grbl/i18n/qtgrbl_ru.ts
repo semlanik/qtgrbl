@@ -1107,24 +1107,6 @@
     </message>
 </context>
 <context>
-    <name>LastErrorView</name>
-    <message>
-        <location filename="../QtGrbl/LastErrorView.qml" line="+37"/>
-        <source>Last error</source>
-        <translation>Последняя ошибка</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>CONNECTION</source>
-        <translation>ПОДКЛЮЧЕНИЕ</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>OPERATION</source>
-        <translation>ОПЕРАЦИЯ</translation>
-    </message>
-</context>
-<context>
     <name>MachineSnapshot</name>
     <message>
         <location filename="../QtGrbl/ProbeControl/grblmachinesnapshot.cpp" line="+43"/>
@@ -1225,12 +1207,7 @@
         <translation>Журнал</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <source>Cancel operation</source>
-        <translation>Отменить операцию</translation>
-    </message>
-    <message>
-        <location line="+39"/>
+        <location line="+55"/>
         <source>Command line</source>
         <translation>Командная строка</translation>
     </message>
@@ -1303,6 +1280,34 @@
         <location line="+9"/>
         <source>Build probe mesh</source>
         <translation>Построить карту высот</translation>
+    </message>
+</context>
+<context>
+    <name>OperationView</name>
+    <message>
+        <location filename="../QtGrbl/OperationView.qml" line="+40"/>
+        <source>Operation</source>
+        <translation>Операция</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>CONNECTION</source>
+        <translation>ПОДКЛЮЧЕНИЕ</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>RUNNING</source>
+        <translation>ВЫПОЛНЯЕТСЯ</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>ERROR</source>
+        <translation>ОШИБКА</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Cancel operation</source>
+        <translation>Отменить операцию</translation>
     </message>
 </context>
 <context>
@@ -1872,7 +1877,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>SideToolbar</name>
     <message>
-        <location filename="../QtGrbl/SideToolbar.qml" line="+99"/>
+        <location filename="../QtGrbl/SideToolbar.qml" line="+98"/>
         <source>Show panel</source>
         <translation>Показать панель</translation>
     </message>

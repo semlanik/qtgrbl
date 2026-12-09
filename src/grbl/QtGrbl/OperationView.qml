@@ -27,24 +27,44 @@ import QtQuick.Controls
 
 import BlueprintTheme
 
-// The last connection or operation error, framed like the other panels. It
-// stays until the next operation replaces or clears it. Always shown: without
-// an error, dashes fill the note and the text.
+// The running operation and the last connection or operation error, framed
+// like the other panels. The error stays until the next operation replaces or
+// clears it. Always shown at one height: without an error or an operation,
+// dashes fill the note and the text, the bar is empty and Cancel disabled.
 BlueprintPanel {
     id: root
     property string connectionError
     readonly property string message: connectionError.length ? connectionError : GrblEngine.error
     readonly property string placeholder: "-----"
-    objectName: "errorPanel"
-    title: qsTr("Last error")
+    objectName: "operationPanel"
+    title: qsTr("Operation")
     note: connectionError.length ? qsTr("CONNECTION")
-                                 : message.length ? qsTr("OPERATION") : placeholder
+                                 : GrblEngine.busy ? qsTr("RUNNING")
+                                 : message.length ? qsTr("ERROR") : placeholder
 
-    Label {
-        objectName: "operationMessage"
+    Column {
         width: parent.width
-        wrapMode: Text.WordWrap
-        color: root.message.length ? Theme.redPencil : Theme.dimInk
-        text: root.message.length ? root.message : root.placeholder
+        spacing: Theme.grid / 2
+        Label {
+            objectName: "operationMessage"
+            width: parent.width
+            wrapMode: Text.WordWrap
+            color: root.message.length ? Theme.redPencil : Theme.dimInk
+            text: root.message.length ? root.message : root.placeholder
+        }
+        ProgressBar {
+            objectName: "operationProgress"
+            width: parent.width
+            // A scan reports its own progress; a job its acknowledged lines.
+            value: !GrblEngine.busy ? 0
+                 : GrblEngine.probe.busy ? GrblEngine.probe.progress : GrblEngine.jobProgress
+        }
+        Button {
+            objectName: "cancelOperationButton"
+            width: parent.width
+            text: qsTr("Cancel operation")
+            enabled: GrblEngine.busy
+            onClicked: GrblEngine.cancelOperation()
+        }
     }
 }

@@ -196,7 +196,7 @@ private slots:
     void languageSelection();
     void framelessWindowControls();
     void bottomMargin();
-    void errorPanelDocksAtRightPanelBottom();
+    void operationPanelDocksAtRightPanelBottom();
     void sidePanelsCollapse_data();
     void sidePanelsCollapse();
     void jogControlsStayEnabled();
@@ -770,10 +770,11 @@ void TestStateMachine::bottomMargin()
         }
     }
 }
-// The last error sits in a titled panel at the bottom of the right toolbar,
-// one empty cell above the window's bottom edge, below the scrolling content.
-// It always shows; without an error both its note and its text are dashes.
-void TestStateMachine::errorPanelDocksAtRightPanelBottom()
+// The operation panel (last error, job progress, Cancel) sits at the bottom of
+// the right toolbar, one empty cell above the window's bottom edge, below the
+// scrolling content. It always shows; without an error or a running operation
+// its note and its text are dashes, and Cancel is disabled.
+void TestStateMachine::operationPanelDocksAtRightPanelBottom()
 {
     machine->setProperty("running", false);
     QTest::qWait(1);
@@ -793,7 +794,7 @@ void TestStateMachine::errorPanelDocksAtRightPanelBottom()
         if (o->metaObject()->indexOfProperty("connectionError") >= 0)
             stateMachine = o;
     QVERIFY(stateMachine);
-    auto *panel = window->findChild<QQuickItem *>("errorPanel");
+    auto *panel = window->findChild<QQuickItem *>("operationPanel");
     auto *rightPanel = window->findChild<QQuickItem *>("rightPanel");
     auto *content = window->findChild<QQuickItem *>("rightPanelContent");
     QVERIFY(panel);
@@ -807,10 +808,23 @@ void TestStateMachine::errorPanelDocksAtRightPanelBottom()
     QTRY_VERIFY(panel->isVisible());
     QCOMPARE(panel->property("note").toString(), placeholder);
     QCOMPARE(message->property("text").toString(), placeholder);
+    auto *progress = window->findChild<QQuickItem *>("operationProgress");
+    auto *cancel = window->findChild<QQuickItem *>("cancelOperationButton");
+    QVERIFY(progress);
+    QVERIFY(cancel);
+    QVERIFY(panel->isAncestorOf(progress));
+    QVERIFY(panel->isAncestorOf(cancel));
+    // Both stay in place, so the panel keeps its height; nothing to cancel.
+    QVERIFY(progress->isVisible());
+    QVERIFY(cancel->isVisible());
+    QVERIFY(!cancel->isEnabled());
+    QCOMPARE(progress->property("value").toDouble(), 0.0);
+    const qreal idleHeight = panel->height();
     stateMachine->setProperty("connectionError",
                               "Controller interrupted the operation: ALARM:5");
     QTRY_VERIFY(panel->isVisible());
-    QCOMPARE(panel->property("title").toString(), QString("Last error"));
+    QCOMPARE(panel->property("title").toString(), QString("Operation"));
+    QCOMPARE(panel->height(), idleHeight);
     const QRectF r = panel->mapRectToScene(QRectF(0, 0, panel->width(), panel->height()));
     // On the grid, ending one empty cell above the bottom edge.
     QCOMPARE(window->height() - r.bottom(), 16.0);
@@ -825,6 +839,9 @@ void TestStateMachine::errorPanelDocksAtRightPanelBottom()
     auto *preview = window->findChild<QQuickItem *>("preview");
     QVERIFY(preview);
     QVERIFY(!preview->isAncestorOf(panel));
+    for (auto *item : preview->findChildren<QQuickItem *>())
+        QVERIFY2(!item->inherits("QQuickProgressBar") && !item->inherits("QQuickButton"),
+                 "the preview holds operation controls");
     stateMachine->setProperty("connectionError", "");
     QTRY_COMPARE(message->property("text").toString(), placeholder);
     QVERIFY(panel->isVisible());
