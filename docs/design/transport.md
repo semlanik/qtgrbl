@@ -45,6 +45,10 @@ single `GrblMessagePopup`, whose content follows the condition raised last. A GR
 commands and returns transport to Idle, except after an alarm: GRBL comes back
 locked (e.g. ALARM:3 after a reset during motion), so Alarm and its code
 stay until `clearAlarm()`. `clearAlarm()` acts whenever an alarm code is set. Serial-port errors close the port.
+Writing `0x18` (any reset) drops the queue and the active line and, unless in
+Alarm, holds the queue (Unknown) until the banner: GRBL empties its line buffer
+at once, so a line written behind the reset would run after it, and a stale
+`ok` would pair with the wrong line.
 Disconnect clears ownership and buffers. `NoError` notifications are ignored.
 
 ## Owned probing and file sessions

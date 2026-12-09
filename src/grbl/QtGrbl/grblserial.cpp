@@ -274,6 +274,17 @@ void GrblSerial::enqueue(QObject *owner, QByteArrayList commands, QtGrbl::Comman
             if (command.isEmpty())
                 continue;
             grblSerialDump("[O] realtime: %s", qPrintable(command.toHex()));
+            if (command.contains('\x18')) {
+                // GRBL empties its line buffer as soon as it resets: a line
+                // written after 0x18 runs after the reset (G92 cleared, or
+                // error:9 while locked), and an ok already sent pairs with the
+                // wrong line. Drop everything, send nothing until the banner.
+                discardPendingCommands();
+                if (m_status != Status::Alarm)
+                    setStatus(Status::Unknown);
+                write(command);
+                return;
+            }
             write(command);
             continue;
         }
