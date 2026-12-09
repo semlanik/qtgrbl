@@ -101,7 +101,6 @@ Window {
     SideToolbar {
         id: leftToolbar
         objectName: "leftPanel"
-        maxWidth: root.width - rightToolbar.width - toolBar.minWidth
         position: "left"
         content: ObjectModel {
             GCodeStateView {}
@@ -150,7 +149,6 @@ Window {
     SideToolbar {
         id: rightToolbar
         objectName: "rightPanel"
-        maxWidth: root.width - leftToolbar.width - toolBar.width
         position: "right"
         content: ObjectModel {
             // Theme and language side by side, one cell apart.

@@ -1101,7 +1101,7 @@
 <context>
     <name>JogTextInput</name>
     <message>
-        <location filename="../QtGrbl/JogControl/JogTextInput.qml" line="+63"/>
+        <location filename="../QtGrbl/JogControl/JogTextInput.qml" line="+64"/>
         <source>Value out of bounds</source>
         <translation>Значение вне допустимых пределов</translation>
     </message>
@@ -1172,7 +1172,7 @@
         <translation>QtGrbl</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+65"/>
         <source>Work zero</source>
         <translation>Ноль заготовки</translation>
     </message>
@@ -1192,7 +1192,7 @@
         <translation>Перемещение</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+22"/>
         <source>Theme</source>
         <translation>Тема</translation>
     </message>
@@ -1465,7 +1465,17 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Дождитесь завершения текущей операции перед выбором файла</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+8"/>
+        <source>File not found: %1</source>
+        <translation>Файл не найден: %1</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Unable to open file %1: %2</source>
+        <translation>Не удалось открыть файл %1: %2</translation>
+    </message>
+    <message>
+        <location line="+27"/>
         <source>Settings can only be applied while the machine is idle</source>
         <translation>Настройки можно применить, только когда станок простаивает</translation>
     </message>
@@ -1697,7 +1707,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Истекло время команды щупа</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+46"/>
         <source>Map dimensions must be finite and positive</source>
         <translation>Размеры карты должны быть конечными и положительными</translation>
     </message>
@@ -1767,7 +1777,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Неверная измеренная высота</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+54"/>
         <source>A completed map and local file are required</source>
         <translation>Нужны готовая карта и локальный файл</translation>
     </message>
@@ -1795,7 +1805,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblStatus</name>
     <message>
-        <location filename="../QtGrbl/grblstatus.cpp" line="+255"/>
+        <location filename="../QtGrbl/grblstatus.cpp" line="+258"/>
         <source>Idle</source>
         <translation>Ожидание</translation>
     </message>
@@ -1844,7 +1854,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>SideToolbar</name>
     <message>
-        <location filename="../QtGrbl/SideToolbar.qml" line="+84"/>
+        <location filename="../QtGrbl/SideToolbar.qml" line="+82"/>
         <source>Show panel</source>
         <translation>Показать панель</translation>
     </message>
@@ -1906,7 +1916,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>WorkEnvelopeView</name>
     <message>
-        <location filename="../QtGrbl/WorkEnvelopeView.qml" line="+58"/>
+        <location filename="../QtGrbl/WorkEnvelopeView.qml" line="+62"/>
         <source>work envelope — plan view</source>
         <translation>рабочая зона — вид сверху</translation>
     </message>
@@ -1931,7 +1941,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>машинный ноль (home)</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+36"/>
         <source>QtGrbl CNC Controller</source>
         <translation>QtGrbl — управление ЧПУ</translation>
     </message>

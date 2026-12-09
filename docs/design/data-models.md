@@ -64,7 +64,8 @@ GRBL reports (0 decimals for `$30`/`$31`, else 3). An edit equal to the
 controller's value is no edit, and a readback equal to the edit clears it
 (emitting `hasChangesChanged`). A malformed readback (`$100=abc`, a bool above
 1, an integer outside 0–255) is ignored without changing anything. The QML fields also have
-validators with a lower bound of 0, and 0–255 for integers and masks. On disconnect
+validators with a lower bound of 0, and 0–255 for integers and masks, all in
+the C locale like the parser. On disconnect
 `clear()` drops the received values and the staged edits and emits
 `settingUpdated` for every code, so the jog controller falls back to unknown
 travel (0) and the default feed.

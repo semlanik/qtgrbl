@@ -34,8 +34,6 @@ import BlueprintTheme
 // takes no width and the tab stays on the window edge to bring it back.
 Item {
     id: root
-    property int maxWidth
-    property int minWidth: 200
     property alias content: _toolList.model
     property string position: "left" //might be left or right, better to use enum here
     property bool collapsed: false

@@ -1101,7 +1101,7 @@
 <context>
     <name>JogTextInput</name>
     <message>
-        <location filename="../QtGrbl/JogControl/JogTextInput.qml" line="+63"/>
+        <location filename="../QtGrbl/JogControl/JogTextInput.qml" line="+64"/>
         <source>Value out of bounds</source>
         <translation>Wert außerhalb der Grenzen</translation>
     </message>
@@ -1172,7 +1172,7 @@
         <translation>QtGrbl</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+65"/>
         <source>Work zero</source>
         <translation>Werkstücknullpunkt</translation>
     </message>
@@ -1192,7 +1192,7 @@
         <translation>Tippbetrieb</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+22"/>
         <source>Theme</source>
         <translation>Design</translation>
     </message>
@@ -1465,7 +1465,17 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Vor der Dateiauswahl den laufenden Vorgang abwarten</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+8"/>
+        <source>File not found: %1</source>
+        <translation>Datei nicht gefunden: %1</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Unable to open file %1: %2</source>
+        <translation>Datei %1 kann nicht geöffnet werden: %2</translation>
+    </message>
+    <message>
+        <location line="+27"/>
         <source>Settings can only be applied while the machine is idle</source>
         <translation>Einstellungen können nur übernommen werden, wenn die Maschine im Leerlauf ist</translation>
     </message>
@@ -1697,7 +1707,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zeitüberschreitung beim Tastbefehl</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+46"/>
         <source>Map dimensions must be finite and positive</source>
         <translation>Kartenabmessungen müssen endlich und positiv sein</translation>
     </message>
@@ -1767,7 +1777,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ungültige Tasthöhe</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+54"/>
         <source>A completed map and local file are required</source>
         <translation>Eine vollständige Karte und eine lokale Datei sind erforderlich</translation>
     </message>
@@ -1795,7 +1805,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblStatus</name>
     <message>
-        <location filename="../QtGrbl/grblstatus.cpp" line="+255"/>
+        <location filename="../QtGrbl/grblstatus.cpp" line="+258"/>
         <source>Idle</source>
         <translation>Bereit</translation>
     </message>
@@ -1844,7 +1854,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>SideToolbar</name>
     <message>
-        <location filename="../QtGrbl/SideToolbar.qml" line="+84"/>
+        <location filename="../QtGrbl/SideToolbar.qml" line="+82"/>
         <source>Show panel</source>
         <translation>Bereich einblenden</translation>
     </message>
@@ -1906,7 +1916,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>WorkEnvelopeView</name>
     <message>
-        <location filename="../QtGrbl/WorkEnvelopeView.qml" line="+58"/>
+        <location filename="../QtGrbl/WorkEnvelopeView.qml" line="+62"/>
         <source>work envelope — plan view</source>
         <translation>Arbeitsraum — Draufsicht</translation>
     </message>
@@ -1931,7 +1941,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Maschinennullpunkt (Home)</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+36"/>
         <source>QtGrbl CNC Controller</source>
         <translation>QtGrbl CNC-Steuerung</translation>
     </message>

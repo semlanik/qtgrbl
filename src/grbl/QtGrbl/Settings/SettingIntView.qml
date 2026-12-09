@@ -25,5 +25,6 @@
 import QtQuick
 
 SettingUnitView {
-    validator: IntValidator { bottom: 0; top: 255 } // GRBL stores a byte.
+    // GRBL stores a byte; C locale, like the parser ("1.000" is not 1000).
+    validator: IntValidator { bottom: 0; top: 255; locale: "C" }
 }

@@ -181,6 +181,7 @@ void GrblEngine::setFilePath(const QString &fileUrl)
     m_file.setFileName("");
     if (!QFile::exists(filePath)) {
         qCritical() << "File doesn't exists" << filePath;
+        setError(tr("File not found: %1").arg(filePath));
         emit filePathChanged();
         return;
     }
@@ -188,10 +189,12 @@ void GrblEngine::setFilePath(const QString &fileUrl)
     m_file.setFileName(filePath);
     if (!m_file.open(QFile::ReadOnly)) {
         qCritical() << "Unable to open file" << filePath;
+        setError(tr("Unable to open file %1: %2").arg(filePath, m_file.errorString()));
         m_file.setFileName("");
         emit filePathChanged();
         return;
     }
+    setError({ });
     emit filePathChanged();
 }
 

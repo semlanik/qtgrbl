@@ -67,7 +67,9 @@ commands. `sendOwnedCommand()` accepts that owner's command; normal queued calls
 are rejected until release. Realtime status/hold/reset remain available.
 
 The engine sequences fresh snapshot queries and routes acknowledgements to its
-probe controller or file sender. Files rewind and preflight before streaming;
+probe controller or file sender. A file that cannot be opened
+is reported through `error` when selected (a good one clears it). Files rewind
+and preflight before streaming;
 compensation failure cannot send a partial transformed job. Streaming sends one
 line per acknowledgement, then a `G4 P0`: GRBL acknowledges a line once it is
 planned, before the cycle starts, so a status reply queued meanwhile still says
