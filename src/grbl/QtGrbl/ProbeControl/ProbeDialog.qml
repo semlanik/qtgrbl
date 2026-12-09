@@ -28,6 +28,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import QtGrbl
+import PolicyStateMachine
 import BlueprintTheme
 
 Popup {
@@ -141,16 +142,25 @@ Popup {
             text: GrblEngine.error.length ? GrblEngine.error : root.probe.error
         }
         RowLayout {
-            Button {
-                text: qsTr("Probe grid")
-                objectName: "probeGridButton"
-                enabled: GrblSerial.isConnected && !GrblEngine.busy && root.fieldsValid
-                onClicked: {
-                    if (!root.fieldsValid)
-                        return
-                    if (root.probe.configure(Number(originX.text), Number(originY.text), Number(mapWidth.text), Number(mapHeight.text),
-                                             Number(columns.text), Number(rows.text), Number(clearance.text), Number(depth.text), Number(feed.text)))
-                        GrblEngine.startProbing()
+            // Like Start: only once connected and idle, never during the
+            // handshake. StatePolicy sets enabled, so it sits on a wrapper.
+            Item {
+                StatePolicy.allowed: "idle"
+                implicitWidth: probeGrid.implicitWidth
+                implicitHeight: probeGrid.implicitHeight
+                Button {
+                    id: probeGrid
+                    anchors.fill: parent
+                    text: qsTr("Probe grid")
+                    objectName: "probeGridButton"
+                    enabled: GrblSerial.isConnected && !GrblEngine.busy && root.fieldsValid
+                    onClicked: {
+                        if (!root.fieldsValid)
+                            return
+                        if (root.probe.configure(Number(originX.text), Number(originY.text), Number(mapWidth.text), Number(mapHeight.text),
+                                                 Number(columns.text), Number(rows.text), Number(clearance.text), Number(depth.text), Number(feed.text)))
+                            GrblEngine.startProbing()
+                    }
                 }
             }
             Button { text: qsTr("Cancel"); enabled: GrblEngine.busy; onClicked: GrblEngine.cancelOperation() }

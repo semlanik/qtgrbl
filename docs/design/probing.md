@@ -8,7 +8,8 @@ test suites described in [build and checks](build-and-checks.md).
 `GrblEngine.probe` owns configuration, scan progress and completed maps. The
 probe dialog configures an XY rectangle, columns/rows, absolute work-coordinate
 clearance/depth and probe feed. All UI/configuration distances are millimetres.
-Probe grid stays disabled while any field is empty or incomplete (`Number("")`
+Probe grid is available only in the `idle` UI state, like Start (not during
+the connection handshake), and stays disabled while any field is empty or incomplete (`Number("")`
 would be 0); the maximum segment field shows the controller's value again when
 it rejects an entry.
 Choose clearance above the whole surface and depth below contact. Start with a

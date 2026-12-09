@@ -143,6 +143,7 @@ private:
     void startWatch();
     void watchResponse(const QByteArray &line);
     void startLineTimeout();
+    void updatePolling();
     void endWatch();
     void beginStop();
     void receiveStopResponse(const QByteArray &response);
@@ -166,14 +167,15 @@ private:
     int m_lineTimeout = 300000;
     bool m_held = false;
     bool m_homing = false;
-    bool m_watchStartedPolling = false;
+    bool m_watchPolling = false; // A session's watchdog needs status reports.
     // An aborted session that may be moving is held first and reset only once
     // GRBL reports it stopped; the transport stays owned until then.
     bool m_stopping = false;
     bool m_expectOwnBanner = false; // The stop's Ctrl-X: its banner keeps compensation.
     bool m_stopSawJog = false; // Only a cancelled jog ends a stop in Idle.
     bool m_resyncing = false; // After a snapshot query timed out.
-    bool m_stopStartedPolling = false;
+    bool m_stopPolling = false; // A stop waits for a stopped report.
+    bool m_pollingRequested = false; // subscribeStatusUpdate() (the UI).
     QTimer m_stopTimeout;
     std::unique_ptr<GrblProbeController> m_probe;
 

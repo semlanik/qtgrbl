@@ -490,8 +490,8 @@ void GrblEngine::beginStop()
     m_stopping = true;
     m_stopSawJog = m_grblStatus->grblState() == GrblStatus::GrblState::Jog;
     m_serialEngine->sendCommand(QByteArray("!"), CommandPriority::Realtime);
-    m_stopStartedPolling = !m_statusTimer.isActive();
-    subscribeStatusUpdate();
+    m_stopPolling = true;
+    updatePolling();
     m_stopTimeout.start(StopTimeout);
     m_serialEngine->sendCommand(QByteArray("?"), CommandPriority::Realtime);
 }
@@ -539,9 +539,8 @@ void GrblEngine::endStop()
     m_stopping = false;
     m_stopSawJog = false;
     m_stopTimeout.stop();
-    if (m_stopStartedPolling)
-        unsubscribeStatusUpdate();
-    m_stopStartedPolling = false;
+    m_stopPolling = false;
+    updatePolling();
     if (m_serialEngine)
         m_serialEngine->release(this);
 }
@@ -552,8 +551,8 @@ void GrblEngine::endStop()
 // user (M0, feed hold, safety door) and acknowledges nothing meanwhile.
 void GrblEngine::startWatch()
 {
-    m_watchStartedPolling = !m_statusTimer.isActive();
-    subscribeStatusUpdate();
+    m_watchPolling = true;
+    updatePolling();
     m_held = false;
     m_homing = false;
     m_silenceTimeout.start(m_silenceLimit);
@@ -597,9 +596,8 @@ void GrblEngine::endWatch()
     m_silenceTimeout.stop();
     m_held = false;
     m_homing = false;
-    if (m_watchStartedPolling)
-        unsubscribeStatusUpdate();
-    m_watchStartedPolling = false;
+    m_watchPolling = false;
+    updatePolling();
 }
 
 void GrblEngine::home()
@@ -787,12 +785,27 @@ void GrblEngine::refreshGCodeState()
 
 void GrblEngine::subscribeStatusUpdate()
 {
-    m_statusTimer.start();
+    m_pollingRequested = true;
+    updatePolling();
 }
 
 void GrblEngine::unsubscribeStatusUpdate()
 {
-    m_statusTimer.stop();
+    m_pollingRequested = false;
+    updatePolling();
+}
+
+// Polling runs while anyone needs it: the UI (connected), a session's
+// watchdog or a stop waiting for its hold. One ending must not stop it for
+// the others.
+void GrblEngine::updatePolling()
+{
+    if (m_pollingRequested || m_watchPolling || m_stopPolling) {
+        if (!m_statusTimer.isActive())
+            m_statusTimer.start();
+    } else {
+        m_statusTimer.stop();
+    }
 }
 
 void GrblEngine::requestSettings()
