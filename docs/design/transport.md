@@ -48,7 +48,9 @@ reports its own line overflow, `error:11`. It drops the queue like any error,
 and clearing it resumes sending. An `error:` during an alarm (GRBL's
 error:9 lockout) keeps status Alarm: `clearError()` then only dismisses the code,
 and the alarm's soft reset (`clearAlarm()`) clears both. The UI shows both in the
-single `GrblMessagePopup`, whose content follows the condition raised last. A GRBL startup banner drops stale
+single `GrblMessagePopup`, whose content follows the condition raised last. A
+disconnect clears both codes (closing the popup); clearing them with no port
+open only dismisses them. A GRBL startup banner drops stale
 commands and returns transport to Idle, except after an alarm: GRBL comes back
 locked (e.g. ALARM:3 after a reset during motion), so Alarm and its code
 stay until `clearAlarm()`. `clearAlarm()` acts whenever an alarm code is set. Serial-port errors close the port.

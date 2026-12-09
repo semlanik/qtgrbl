@@ -193,6 +193,9 @@ void GrblSerial::disconnectPort()
     discardPendingCommands();
     m_owner.clear();
     setStatus(Status::Unknown);
+    // The conditions belonged to that connection; the popup closes with them.
+    setErrorCode(0);
+    setAlarmCode(0);
 }
 
 bool GrblSerial::isConnected() const
@@ -388,6 +391,10 @@ void GrblSerial::resync()
 
 void GrblSerial::clearError()
 {
+    if (!isConnected()) {
+        setErrorCode(0);
+        return;
+    }
     if (m_status == Status::Error) {
         qWarning() << "Manual error unlock triggered";
         setStatus(Status::Idle);
@@ -402,6 +409,11 @@ void GrblSerial::clearError()
 
 void GrblSerial::clearAlarm()
 {
+    if (!isConnected()) { // A late click on a popup: nothing to unlock.
+        setErrorCode(0);
+        setAlarmCode(0);
+        return;
+    }
     // An alarm code still set is an alarm still shown: always let it be cleared.
     if (m_status == Status::Alarm || m_alarmCode != 0) {
         qWarning() << "Manual alarm unlock triggered";
