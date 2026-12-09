@@ -54,14 +54,6 @@ inline int grblEffectiveLength(const QByteArray &cleaned)
     return count;
 }
 
-// Returns the line as GRBL's line buffer would keep it, minus everything that
-// would also act on the controller. GRBL picks '?', '!', '~', 0x18 and every
-// byte >= 0x80 out of the serial stream wherever they appear, comments
-// included: "(Careful!)" holds the feed and the UTF-8 of "ф" (0xD1 0x84) is
-// the safety door. So drop comments the way GRBL does ("(" to ")" or to the
-// end of an unclosed comment, ";" to the end of the line), then drop those
-// bytes and other control characters. The result is trimmed, and empty for a
-// line that holds only a comment. Cleaning a clean line changes nothing.
 // A homing line ($H, $HX...). GRBL drops spaces and uppercases, so "$h" and
 // "$ H" home too.
 inline bool grblHomingLine(QByteArray line)
@@ -69,6 +61,7 @@ inline bool grblHomingLine(QByteArray line)
     line.replace(' ', "").replace('\t', "");
     return line.toUpper().startsWith("$H");
 }
+
 // Splits text into lines as GRBL does: '\r' and '\n' both end a line
 // (protocol.c). CRLF counts once, so line numbers match an editor's.
 inline QList<QByteArray> grblLines(QByteArray text)
@@ -78,6 +71,14 @@ inline QList<QByteArray> grblLines(QByteArray text)
     return text.split('\n');
 }
 
+// Returns the line as GRBL's line buffer would keep it, minus everything that
+// would also act on the controller. GRBL picks '?', '!', '~', 0x18 and every
+// byte >= 0x80 out of the serial stream wherever they appear, comments
+// included: "(Careful!)" holds the feed and the UTF-8 of "ф" (0xD1 0x84) is
+// the safety door. So drop comments the way GRBL does ("(" to ")" or to the
+// end of an unclosed comment, ";" to the end of the line), then drop those
+// bytes and other control characters. The result is trimmed, and empty for a
+// line that holds only a comment. Cleaning a clean line changes nothing.
 inline QByteArray grblLine(const QByteArray &line)
 {
     QByteArray result;

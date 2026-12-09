@@ -52,10 +52,6 @@ constexpr int StopTimeout = 10000;
 // Closing the app waits this long for a hold to complete, so it can reset
 // the held job out of GRBL's planner before the port closes.
 constexpr int ShutdownStopTimeout = 3000;
-// GRBL answers status requests while it runs, holds, dwells or waits for planner
-// space (protocol_execute_realtime() in its loops), so a running session hears
-// from it every StatusUpdateInterval. Silence this long means it has gone away.
-constexpr int SilenceTimeout = 30000;
 // Each streamed line must be acknowledged within this time while the machine
 // runs; a hold pauses it and a G4 dwell adds its own length.
 constexpr int LineTimeout = 300000;
@@ -460,8 +456,9 @@ void GrblEngine::prepareOperation()
         }
     } else {
         for (const auto &raw : grblLines(program)) {
-            // As GrblSerial will send it: no comments, no realtime bytes. Lines
-            // holding only a comment receive no acknowledgement, so skip them.
+            // As GrblSerial will send it: no comments, no realtime bytes. A line
+            // holding only a comment is left empty; GRBL would only answer it
+            // "ok", so skip it.
             const auto line = grblLine(raw);
             if (line.isEmpty() || line == "%")
                 continue;

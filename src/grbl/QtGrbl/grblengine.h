@@ -163,6 +163,10 @@ private:
     // Running sessions: a silence watchdog fed by every reply, and the current
     // line's acknowledgement deadline, paused while GRBL reports Hold or Door.
     QTimer m_silenceTimeout;
+    // GRBL answers status requests while it runs, holds, dwells or waits for
+    // planner space (protocol_execute_realtime() in its loops), so a running
+    // session hears from it every StatusUpdateInterval. Silence this long
+    // means it has gone away.
     int m_silenceLimit = 30000;
     int m_lineTimeout = 300000;
     bool m_held = false;

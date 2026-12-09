@@ -503,8 +503,9 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                         }
                     }
                 }
-                // GRBL blends the radius from start to end: bound the arc by
-                // the larger radius and the change between them.
+                // The path written blends the radius from start to end (GRBL
+                // itself rotates the start radius and jumps to the target):
+                // bound it by the larger radius and the change between them.
                 const double outer = std::max(radius, endRadius);
                 const double dr = std::abs(endRadius - radius);
                 const double ratio = opt.chordTolerance * 0.5 / outer;
