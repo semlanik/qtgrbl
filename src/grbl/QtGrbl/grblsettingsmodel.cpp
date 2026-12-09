@@ -382,7 +382,8 @@ QList<QByteArray> GrblSettingsModel::serialize(SerializeMode mode) const
 bool GrblSettingsModel::parseItemData(const QByteArray &data)
 {
     qDebug() << "parseItemData" << data;
-    static const QRegularExpression settingRegex("\\$(\\d{1,3})=([^\\s]+)\\s*");
+    // The whole line: "$100=80.000", nothing before or after.
+    static const QRegularExpression settingRegex("^\\$(\\d{1,3})=(\\S+)\\s*$");
     bool result = false;
     int row = -1;
     int code = 0;
@@ -411,7 +412,7 @@ bool GrblSettingsModel::parseItemData(const QByteArray &data)
                  it != MaskSettings.end())
             row = MaskSettingsStartIndex + std::distance(MaskSettings.begin(), it);
         if (!isInRange(row))
-            return result;
+            return false; // Not a GRBL 1.1 setting: the caller reports it.
         const auto text = match.captured(2);
         QVariant value;
         if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
@@ -445,14 +446,16 @@ bool GrblSettingsModel::parseItemData(const QByteArray &data)
     if (isInRange(row)) {
         // Without the line ending, so serialized lines join cleanly.
         m_data->grblValues[row] = data.trimmed();
+        // Clear a confirmed edit first: views and listeners refreshing on
+        // these signals must already see GRBL's value, not the edit.
+        if (clearUserValue)
+            m_data->userValues[row].clear();
         emit dataChanged(index(row), index(row),
                          { SettingModelRoles::Data, SettingModelRoles::Valid,
                            SettingModelRoles::Changed });
         emit settingUpdated(code);
-        if (clearUserValue) {
-            m_data->userValues[row].clear();
+        if (clearUserValue)
             emit hasChangesChanged();
-        }
     }
 
     return result;
