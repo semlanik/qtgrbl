@@ -1107,6 +1107,24 @@
     </message>
 </context>
 <context>
+    <name>LastErrorView</name>
+    <message>
+        <location filename="../QtGrbl/LastErrorView.qml" line="+37"/>
+        <source>Last error</source>
+        <translation>Последняя ошибка</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>CONNECTION</source>
+        <translation>ПОДКЛЮЧЕНИЕ</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>OPERATION</source>
+        <translation>ОПЕРАЦИЯ</translation>
+    </message>
+</context>
+<context>
     <name>MachineSnapshot</name>
     <message>
         <location filename="../QtGrbl/ProbeControl/grblmachinesnapshot.cpp" line="+43"/>
@@ -1172,7 +1190,7 @@
         <translation>QtGrbl</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+75"/>
         <source>Work zero</source>
         <translation>Ноль заготовки</translation>
     </message>
@@ -1207,7 +1225,7 @@
         <translation>Журнал</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+28"/>
         <source>Cancel operation</source>
         <translation>Отменить операцию</translation>
     </message>
@@ -1491,12 +1509,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+464"/>
+        <location line="+466"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="-460"/>
+        <location line="-462"/>
         <source>Select a G-code file first</source>
         <translation>Сначала выберите файл G-кода</translation>
     </message>
@@ -1551,7 +1569,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="+246"/>
+        <location line="+248"/>
         <source>Serial port disconnected</source>
         <translation>Последовательный порт отключён</translation>
     </message>
@@ -1854,7 +1872,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>SideToolbar</name>
     <message>
-        <location filename="../QtGrbl/SideToolbar.qml" line="+82"/>
+        <location filename="../QtGrbl/SideToolbar.qml" line="+99"/>
         <source>Show panel</source>
         <translation>Показать панель</translation>
     </message>

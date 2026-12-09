@@ -196,6 +196,7 @@ private slots:
     void languageSelection();
     void framelessWindowControls();
     void bottomMargin();
+    void errorPanelDocksAtRightPanelBottom();
     void sidePanelsCollapse_data();
     void sidePanelsCollapse();
     void jogControlsStayEnabled();
@@ -768,6 +769,58 @@ void TestStateMachine::bottomMargin()
                                     .arg(height - bottom)));
         }
     }
+}
+// The last error sits in a titled panel at the bottom of the right toolbar,
+// one empty cell above the window's bottom edge, below the scrolling content.
+void TestStateMachine::errorPanelDocksAtRightPanelBottom()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    window->showNormal();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    window->resize(1280, 800);
+    QTRY_COMPARE(window->height(), 800);
+    QObject *stateMachine = nullptr;
+    for (auto *o : window->findChildren<QObject *>())
+        if (o->metaObject()->indexOfProperty("connectionError") >= 0)
+            stateMachine = o;
+    QVERIFY(stateMachine);
+    auto *panel = window->findChild<QQuickItem *>("errorPanel");
+    auto *rightPanel = window->findChild<QQuickItem *>("rightPanel");
+    auto *content = window->findChild<QQuickItem *>("rightPanelContent");
+    QVERIFY(panel);
+    QVERIFY(rightPanel);
+    QVERIFY(content);
+    QVERIFY(rightPanel->isAncestorOf(panel));
+    QTRY_COMPARE(rightPanel->height(), 800.0); // The resize has reached the layout.
+    QTRY_VERIFY(!panel->isVisible()); // No message, no panel.
+    const qreal fullContent = content->height();
+    stateMachine->setProperty("connectionError",
+                              "Controller interrupted the operation: ALARM:5");
+    QTRY_VERIFY(panel->isVisible());
+    QCOMPARE(panel->property("title").toString(), QString("Last error"));
+    const QRectF r = panel->mapRectToScene(QRectF(0, 0, panel->width(), panel->height()));
+    // On the grid, ending one empty cell above the bottom edge.
+    QCOMPARE(window->height() - r.bottom(), 16.0);
+    QCOMPARE(int(r.top()) % 16, 0);
+    // The scrolling content ends two cells above it, as between sections.
+    const qreal contentBottom = content->mapToScene(QPointF(0, content->height())).y();
+    QCOMPARE(r.top() - contentBottom, 32.0);
+    QVERIFY(content->height() < fullContent);
+    // Not in the preview any more.
+    auto *preview = window->findChild<QQuickItem *>("preview");
+    QVERIFY(preview);
+    QVERIFY(!preview->isAncestorOf(panel));
+    stateMachine->setProperty("connectionError", "");
+    QTRY_VERIFY(!panel->isVisible());
+    QTRY_COMPARE(content->height(), fullContent);
 }
 void TestStateMachine::framelessWindowControls()
 {

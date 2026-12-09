@@ -21,7 +21,7 @@ the first entry to idle/alarm/jog/check. Otherwise, or without a valid report by
 `statusDelay`, `readSettings` sends `$$`; `readGCodeState` sends `$G` and waits for
 modal-state validity. The existing 3 s controller startup and 1 s settings waits remain;
 a 10 s deadline bounds the complete handshake. Timeout closes the port and
-returns to disconnected, retaining `connectionError` for Main's error label.
+returns to disconnected, retaining `connectionError` for the last-error panel.
 Starting a new connection clears that error. Cancellation also works before
 an open result; disconnecting handles an already-closed port without waiting
 for a signal that will never arrive.
@@ -75,6 +75,11 @@ preview area shows `WorkEnvelopeView`: the tool at MPos (times 25.4 when
 shows no envelope. Each `SideToolbar` collapses with its
 `BookmarkTab` (on the panel's inner edge; `collapsed` gives the panel zero width,
 so the preview takes the space and the tab stays on the window edge).
+A `SideToolbar` `footer` is fixed to the panel's bottom, one cell above the
+window edge, and the scrolling content ends two cells above it while it is
+visible. The right panel's footer is `LastErrorView`: `connectionError`, else
+`GrblEngine.error`, in a boxed "Last error" panel noting its source; hidden
+while empty. Job progress and Cancel stay at the top of the preview.
 The main window is frameless (`Qt.FramelessWindowHint`): `WindowControls` draws
 minimize, maximize/restore and close at the top right, the top grid row
 (`windowMoveArea`) moves the window and double-click maximizes, and edge

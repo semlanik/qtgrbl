@@ -1107,6 +1107,24 @@
     </message>
 </context>
 <context>
+    <name>LastErrorView</name>
+    <message>
+        <location filename="../QtGrbl/LastErrorView.qml" line="+37"/>
+        <source>Last error</source>
+        <translation>Letzter Fehler</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>CONNECTION</source>
+        <translation>VERBINDUNG</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>OPERATION</source>
+        <translation>VORGANG</translation>
+    </message>
+</context>
+<context>
     <name>MachineSnapshot</name>
     <message>
         <location filename="../QtGrbl/ProbeControl/grblmachinesnapshot.cpp" line="+43"/>
@@ -1172,7 +1190,7 @@
         <translation>QtGrbl</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+75"/>
         <source>Work zero</source>
         <translation>Werkstücknullpunkt</translation>
     </message>
@@ -1207,7 +1225,7 @@
         <translation>Protokoll</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+28"/>
         <source>Cancel operation</source>
         <translation>Vorgang abbrechen</translation>
     </message>
@@ -1491,12 +1509,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+464"/>
+        <location line="+466"/>
         <source>Wait until the machine has stopped</source>
         <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
-        <location line="-460"/>
+        <location line="-462"/>
         <source>Select a G-code file first</source>
         <translation>Zuerst eine G-Code-Datei wählen</translation>
     </message>
@@ -1551,7 +1569,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="+246"/>
+        <location line="+248"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
@@ -1854,7 +1872,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>SideToolbar</name>
     <message>
-        <location filename="../QtGrbl/SideToolbar.qml" line="+82"/>
+        <location filename="../QtGrbl/SideToolbar.qml" line="+99"/>
         <source>Show panel</source>
         <translation>Bereich einblenden</translation>
     </message>

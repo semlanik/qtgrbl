@@ -35,9 +35,13 @@ import BlueprintTheme
 Item {
     id: root
     property alias content: _toolList.model
+    // Optional panel fixed to the bottom, under the scrolling content.
+    property alias footer: _footer.sourceComponent
     property string position: "left" //might be left or right, better to use enum here
     property bool collapsed: false
     readonly property bool onLeft: position !== "right"
+    readonly property bool footerShown: _footer.item !== null && _footer.item.visible
+                                         && _footer.item.height > 0
     readonly property int panelWidth: 26 * Theme.grid
     x: !onLeft && parent ? Theme.snap(parent.width - width) : 0
     y: 0
@@ -47,13 +51,15 @@ Item {
     width: collapsed ? 0 : panelWidth
 
     // Content from the first row below the main toolbar down to one empty
-    // cell above the window's bottom edge; it scrolls if it is taller.
+    // cell above the window's bottom edge, or two cells above a visible
+    // footer; it scrolls if it is taller.
     Flickable {
         objectName: root.objectName + "Content"
         visible: !root.collapsed
         y: 3 * Theme.grid
         width: root.panelWidth
-        height: Math.max(0, Theme.snap(root.height) - Theme.grid - y)
+        height: Math.max(0, (footerShown ? _footer.y - 2 * Theme.grid
+                                         : Theme.snap(root.height) - Theme.grid) - y)
         contentWidth: width
         contentHeight: column.height
         boundsBehavior: Flickable.StopAtBounds
@@ -69,6 +75,16 @@ Item {
                 id: _toolList
             }
         }
+    }
+
+    Loader {
+        id: _footer
+        objectName: root.objectName + "Footer"
+        visible: !root.collapsed
+        x: Theme.grid
+        width: root.panelWidth - 2 * Theme.grid
+        // Ends one empty cell above the window's bottom edge.
+        y: Theme.snap(root.height) - Theme.grid - height
     }
 
     BookmarkTab {

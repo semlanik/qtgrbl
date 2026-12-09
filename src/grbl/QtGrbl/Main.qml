@@ -195,6 +195,9 @@ Window {
                 }
             }
         }
+        footer: LastErrorView {
+            connectionError: stateMachine.connectionError
+        }
     }
 
     Item {
@@ -204,27 +207,14 @@ Window {
         WorkEnvelopeView {
             anchors { fill: parent; margins: Theme.grid }
         }
-        // Operation messages, progress and Cancel: one cell below the envelope
-        // view's title row (its frame's first cell plus a two-cell title).
+        // Job progress and Cancel, one cell below the envelope view's title
+        // row (its frame's first cell plus a two-cell title).
         Column {
             objectName: "operationPanel"
             anchors {
                 top: parent.top; topMargin: 4 * Theme.grid
                 left: parent.left; leftMargin: 2 * Theme.grid
                 right: parent.right; rightMargin: 2 * Theme.grid
-            }
-            Label {
-                objectName: "operationMessage"
-                width: parent.width
-                // Padding to the grid, not a height binding: a wrapped Text's
-                // height feeds back into its own implicitHeight (binding loop).
-                visible: text.length > 0
-                bottomPadding: Theme.snapUp(contentHeight) - contentHeight
-                wrapMode: Text.WordWrap
-                color: Theme.redPencil
-                // Paper behind the text: the envelope's lines must not cross it.
-                background: Rectangle { color: Theme.paper }
-                text: stateMachine.connectionError.length ? stateMachine.connectionError : GrblEngine.error
             }
             ProgressBar { width: parent.width; visible: GrblEngine.busy; value: GrblEngine.jobProgress }
             Button { text: qsTr("Cancel operation"); visible: GrblEngine.busy; onClicked: GrblEngine.cancelOperation() }
