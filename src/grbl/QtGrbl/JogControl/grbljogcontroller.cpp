@@ -53,7 +53,11 @@ constexpr double UnknownTravelStep = 10.0;
 // Jog feed until $25 (homing seek rate) is known.
 constexpr double DefaultFeedRate = 250.0;
 // Homed: stop this far inside GRBL's envelope [-travel, 0], off the switches.
-constexpr double EnvelopeMargin = 1.0;
+// A short axis keeps half its travel between the two margins.
+double envelopeMargin(double travel)
+{
+    return std::min(1.0, travel / 4);
+}
 constexpr QLatin1StringView xGCode(" X%1");
 constexpr QLatin1StringView yGCode(" Y%1");
 constexpr QLatin1StringView zGCode(" Z%1");
@@ -133,7 +137,7 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
             if (!setting || !(setting->value > 0)) {
                 (this->*setter)(0.0, 0.0);
             } else {
-                (this->*setter)(setting->value * -1.0, -std::min(1.0, setting->value / 2));
+                (this->*setter)(setting->value * -1.0, -envelopeMargin(setting->value));
             }
         }
     });
@@ -169,7 +173,8 @@ bool GrblJogController::jog(JogDirections directions)
         if (!m_homingEnabled || !m_homed || !status->mPosKnown())
             return travel;
         const double mm = m_reportInches ? position * 25.4 : position;
-        const double room = sign > 0 ? -EnvelopeMargin - mm : mm + travel - EnvelopeMargin;
+        const double margin = envelopeMargin(travel);
+        const double room = sign > 0 ? -margin - mm : mm + travel - margin;
         return std::min(travel, room);
     };
     QByteArray gcode(relativeJogGCode);

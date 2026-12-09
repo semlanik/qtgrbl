@@ -100,11 +100,11 @@ before homing, machine coordinates are only the power-up position (MPos 0). A
 button jog runs until released and covers the axis travel (settings
 130/131/132), or 10 mm while the travel is unknown. Once homed (a `$H`
 acknowledged with `$22` set, until an alarm, a `$22` change or a disconnect;
-`$X` alone does not count) it stops 1 mm inside GRBL's envelope [-travel, 0], measured from the reported
+`$X` alone does not count) it stops a margin inside GRBL's envelope
+[-travel, 0]: 1 mm, or a quarter of a travel shorter than 4 mm. It is measured from the reported
 MPos (converted from inches when `$13` is set); an axis already at that edge
 does not move. "Jog to" sends absolute `$J=G21G53` machine coordinates; the
-envelope limits it shows are negative travel and -1, or minus half a travel
-shorter than 2 mm (both 0 when the travel
+envelope limits it shows are negative travel and minus that margin (both 0 when the travel
 is 0 or unknown). Setting 25 supplies feed
 directly (fallback 250, also for `$25=0`: GRBL rejects F0). "Jog to" is
 refused, and its button disabled, until `jog.limitsKnown` (all of `$130`–`$132`
