@@ -5,7 +5,9 @@ test suites described in [build and checks](build-and-checks.md).
 
 ## Workflow and coordinate frame
 
-`GrblEngine.probe` owns configuration, scan progress and completed maps. The
+`GrblEngine.probe` owns configuration, scan progress and completed maps. Progress
+returns to 0 whenever the map is dropped (a grid change, a new scan) or a scan
+is cancelled; a loaded map shows 100 %. The
 probe dialog configures an XY rectangle, columns/rows, absolute work-coordinate
 clearance/depth and probe feed. All UI/configuration distances are millimetres.
 Probe grid is available only in the `idle` UI state, like Start (not during

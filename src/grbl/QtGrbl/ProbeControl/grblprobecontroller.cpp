@@ -60,6 +60,14 @@ void GrblProbeController::invalidate()
     setEnabled(false);
     m_map.clear();
     emit mapChanged();
+    resetProgress(); // Its samples belonged to the map just dropped.
+}
+void GrblProbeController::resetProgress()
+{
+    if (m_samples == 0)
+        return;
+    m_samples = 0;
+    emit progressChanged();
 }
 void GrblProbeController::clear()
 {
@@ -349,6 +357,7 @@ void GrblProbeController::abort(const QString &reason)
     m_held = m_deadlinePaused = false;
     m_pending.clear();
     m_scan.clear();
+    resetProgress(); // A cancelled scan leaves no usable map.
     m_busy = false;
     setEnabled(false);
     setError(reason);

@@ -112,6 +112,7 @@ private:
     void retract();
     QPointF scanPosition() const;
     void invalidate();
+    void resetProgress();
     HeightMap m_map, m_scan;
     QRectF m_rect{ 0, 0, 10, 10 };
     GridSize m_size{ 3, 3 };
