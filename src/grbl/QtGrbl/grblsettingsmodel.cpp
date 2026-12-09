@@ -358,11 +358,11 @@ bool GrblSettingsModel::parseItemData(const QByteArray &data)
     static const QRegularExpression settingRegex("\\$(\\d{1,3})=([^\\s]+)\\s*");
     bool result = false;
     int row = -1;
-    uint8_t code = 0;
+    int code = 0;
     bool clearUserValue = false;
     if (const auto match = settingRegex.match(QString::fromUtf8(data)); match.hasMatch()) {
         qDebug() << "Has match";
-        code = uint8_t(match.captured(1).toInt(&result));
+        code = match.captured(1).toInt(&result);
         if (!result)
             return result;
 
