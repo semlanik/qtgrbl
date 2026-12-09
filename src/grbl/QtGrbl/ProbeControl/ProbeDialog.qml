@@ -28,16 +28,31 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import QtGrbl
+import PolicyStateMachine
 import BlueprintTheme
 
 Popup {
     id: root
     property var probe: GrblEngine.probe
+    // Number("") is 0: an emptied clearance or origin must not become 0, and
+    // Number() of anything it cannot read is NaN.
+    readonly property bool fieldsValid: [originX, originY, mapWidth, mapHeight, columns, rows,
+                                         clearance, depth, feed].every(
+                                            f => f.acceptableInput && f.text.trim().length > 0
+                                                 && Number.isFinite(Number(f.text)))
     closePolicy: GrblEngine.busy ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    // The fields are read with Number(): plain C numbers only. Double- and
+    // IntValidator accept group separators in every locale, even "C"
+    // ("1,000" is NaN to Number(), and "1.000" is 1).
     component NumberField: TextField {
         selectByMouse: true
         Layout.preferredWidth: 105
-        validator: DoubleValidator { locale: "en_US"; notation: DoubleValidator.StandardNotation }
+        validator: RegularExpressionValidator { regularExpression: /[-+]?(\d+\.?\d*|\.\d+)/ }
+    }
+    component CountField: TextField {
+        Layout.preferredWidth: 105
+        // 2 to 1000 points per axis.
+        validator: RegularExpressionValidator { regularExpression: /[2-9]|[1-9]\d{1,2}|1000/ }
     }
     FileDialog {
         id: saveMap
@@ -86,18 +101,24 @@ Popup {
                     NumberField { id: mapWidth; text: String(root.probe.dimentions.width) }
                     NumberField { id: mapHeight; text: String(root.probe.dimentions.height) }
                     Label { text: qsTr("Columns / rows") }
-                    TextField { id: columns; text: String(root.probe.gridSize.columns); Layout.preferredWidth: 105; validator: IntValidator { bottom: 2; top: 1000 } }
-                    TextField { id: rows; text: String(root.probe.gridSize.rows); Layout.preferredWidth: 105; validator: IntValidator { bottom: 2; top: 1000 } }
+                    CountField { id: columns; text: String(root.probe.gridSize.columns) }
+                    CountField { id: rows; text: String(root.probe.gridSize.rows) }
                     Label { text: qsTr("Clearance Z / depth Z") }
-                    NumberField { id: clearance; text: String(root.probe.safeZ) }
-                    NumberField { id: depth; text: String(root.probe.probeDepth) }
+                    NumberField { id: clearance; objectName: "probeClearance"; text: String(root.probe.safeZ) }
+                    NumberField { id: depth; objectName: "probeDepth"; text: String(root.probe.probeDepth) }
                     Label { text: qsTr("Probe feed (mm/min)") }
                     NumberField { id: feed; text: String(root.probe.feedRate) }
                     Item { }
                     Label { text: qsTr("Maximum segment (mm)") }
                     NumberField {
+                        objectName: "probeSegment"
                         text: String(root.probe.maximumSegmentLength)
-                        onEditingFinished: root.probe.maximumSegmentLength = Number(text)
+                        // The controller ignores a value out of range; show what it kept.
+                        onEditingFinished: {
+                            root.probe.maximumSegmentLength = Number(text)
+                            text = Qt.binding(() => String(root.probe.maximumSegmentLength))
+                        }
+                        onActiveFocusChanged: if (!activeFocus) text = Qt.binding(() => String(root.probe.maximumSegmentLength))
                     }
                     Item { }
                     CheckBox {
@@ -131,13 +152,25 @@ Popup {
             text: GrblEngine.error.length ? GrblEngine.error : root.probe.error
         }
         RowLayout {
-            Button {
-                text: qsTr("Probe grid")
-                enabled: GrblSerial.isConnected && !GrblEngine.busy
-                onClicked: {
-                    if (root.probe.configure(Number(originX.text), Number(originY.text), Number(mapWidth.text), Number(mapHeight.text),
-                                             Number(columns.text), Number(rows.text), Number(clearance.text), Number(depth.text), Number(feed.text)))
-                        GrblEngine.startProbing()
+            // Like Start: only once connected and idle, never during the
+            // handshake. StatePolicy sets enabled, so it sits on a wrapper.
+            Item {
+                StatePolicy.allowed: "idle"
+                implicitWidth: probeGrid.implicitWidth
+                implicitHeight: probeGrid.implicitHeight
+                Button {
+                    id: probeGrid
+                    anchors.fill: parent
+                    text: qsTr("Probe grid")
+                    objectName: "probeGridButton"
+                    enabled: GrblSerial.isConnected && !GrblEngine.busy && root.fieldsValid
+                    onClicked: {
+                        if (!root.fieldsValid)
+                            return
+                        if (root.probe.configure(Number(originX.text), Number(originY.text), Number(mapWidth.text), Number(mapHeight.text),
+                                                 Number(columns.text), Number(rows.text), Number(clearance.text), Number(depth.text), Number(feed.text)))
+                            GrblEngine.startProbing()
+                    }
                 }
             }
             Button { text: qsTr("Cancel"); enabled: GrblEngine.busy; onClicked: GrblEngine.cancelOperation() }

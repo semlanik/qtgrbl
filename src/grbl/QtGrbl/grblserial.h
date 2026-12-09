@@ -70,15 +70,24 @@ public:
     Q_INVOKABLE void connectPort();
     Q_INVOKABLE void connectPort(int portIndex);
     Q_INVOKABLE void disconnectPort();
+    // Waits up to msecs for written bytes to leave, then disconnects.
+    void flushAndDisconnect(int msecs);
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void clearAlarm();
+    // Ask GRBL for the reply the active command still awaits (see .cpp).
+    void resync();
 
     void clearCommandQueue();
     bool connectPortName(const QString &name);
     bool acquire(QObject *owner);
+    // Ownership whatever the state, for a stop: only realtime bytes from
+    // others pass until release(). False if another owner holds it.
+    bool claim(QObject *owner);
     void release(QObject *owner);
     void sendOwnedCommand(QObject *owner, const QByteArray &command);
     void discardPendingCommands(bool keepActive = false);
+    // Drops unsent queued lines that start with prefix; returns how many.
+    int withdrawQueued(const QByteArray &prefix);
     bool hasPendingCommands() const { return !m_queue.isEmpty() || !m_activeCommand.isEmpty(); }
 
     void sendCommand(const QString &command,

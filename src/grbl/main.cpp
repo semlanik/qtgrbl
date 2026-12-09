@@ -47,6 +47,9 @@ int main(int argc, char *argv[])
     //    QSurfaceFormat::setDefaultFormat(QQuick3D::idealSurfaceFormat());
     // Make connections between components
     QtGrbl::GrblEngine::instance()->attach(QtGrbl::GrblSerial::instance());
+    // Static destructors run after the event loop, too late to send anything.
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, QtGrbl::GrblEngine::instance(),
+                     &QtGrbl::GrblEngine::shutdown);
     QObject::connect(QtGrbl::GrblConsole::instance(),
                      qOverload<const QString &,
                                QtGrbl::CommandPriority>(&QtGrbl::GrblConsole::sendCommand),

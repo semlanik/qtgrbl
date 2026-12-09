@@ -8,6 +8,7 @@ qt_add_qml_module(QtGrbl
         JogControl/ButtonJog.qml
         JogControl/JogTextInput.qml
         GCodeStateView.qml
+        OperationView.qml
         ConsoleOutput.qml
         Main.qml
         GrblStatusView.qml

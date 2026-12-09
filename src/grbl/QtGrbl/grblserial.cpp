@@ -70,13 +70,14 @@ void GrblSerial::connectPort(int portIndex)
         return;
     }
 
-    auto ports = QSerialPortInfo::availablePorts();
-    if (portIndex >= ports.size() || portIndex < 0) {
+    // The index is into the list the user picked from. Enumerating again here
+    // could shift the index onto another port when one is plugged in or out.
+    if (portIndex >= m_portList.size() || portIndex < 0) {
         qCritical() << "invalid port index" << portIndex;
         emit isConnectedChanged();
         return;
     }
-    connectPortName(ports[portIndex].portName());
+    connectPortName(m_portList[portIndex]);
 }
 
 bool GrblSerial::connectPortName(const QString &name)
@@ -159,7 +160,9 @@ bool GrblSerial::connectPortName(const QString &name)
                 setErrorCode(errorCode);
                 const auto command = m_activeCommand;
                 discardPendingCommands();
-                sendCommand(QString("!"), QtGrbl::CommandPriority::Realtime);
+                // No feed hold here: a rejected line while idle would leave
+                // GRBL in Hold. A running job or scan is stopped by its owner
+                // (GrblEngine holds, then resets once stopped).
                 emit commandFinished(command, false);
                 continue;
             }
@@ -167,6 +170,15 @@ bool GrblSerial::connectPortName(const QString &name)
     });
     QObject::connect(m_port.get(), &QSerialPort::errorOccurred, this, &GrblSerial::onError);
     return true;
+}
+
+void GrblSerial::flushAndDisconnect(int msecs)
+{
+    if (m_port && m_port->isOpen()) {
+        m_port->flush();
+        m_port->waitForBytesWritten(msecs);
+    }
+    disconnectPort();
 }
 
 void GrblSerial::disconnectPort()
@@ -181,6 +193,9 @@ void GrblSerial::disconnectPort()
     discardPendingCommands();
     m_owner.clear();
     setStatus(Status::Unknown);
+    // The conditions belonged to that connection; the popup closes with them.
+    setErrorCode(0);
+    setAlarmCode(0);
 }
 
 bool GrblSerial::isConnected() const
@@ -200,13 +215,22 @@ void GrblSerial::onError(QSerialPort::SerialPortError error)
 
 void GrblSerial::sendCommand(const QString &command, QtGrbl::CommandPriority prio)
 {
-    QByteArray buffer = command.trimmed().toLatin1();
+    // UTF-8, not Latin-1: Latin-1 turns any other letter into '?', a status
+    // request. Bytes >= 0x80 are dropped with the comment holding them.
+    QByteArray buffer = command.trimmed().toUtf8();
     sendCommand(buffer, prio);
 }
 
 bool GrblSerial::acquire(QObject *owner)
 {
     if (!owner || m_owner || !isConnected() || m_status != Status::Idle || hasPendingCommands())
+        return false;
+    m_owner = owner;
+    return true;
+}
+bool GrblSerial::claim(QObject *owner)
+{
+    if (!owner || (m_owner && m_owner != owner))
         return false;
     m_owner = owner;
     return true;
@@ -229,6 +253,12 @@ void GrblSerial::discardPendingCommands(bool keepActive)
         m_activeCommand.clear();
 }
 
+int GrblSerial::withdrawQueued(const QByteArray &prefix)
+{
+    return int(m_queue.removeIf(
+            [&prefix](const QByteArray &command) { return command.startsWith(prefix); }));
+}
+
 void GrblSerial::sendCommand(QByteArrayList commands, QtGrbl::CommandPriority prio)
 {
     enqueue(nullptr, std::move(commands), prio);
@@ -237,7 +267,7 @@ void GrblSerial::sendCommand(QByteArrayList commands, QtGrbl::CommandPriority pr
 void GrblSerial::enqueue(QObject *owner, QByteArrayList commands, QtGrbl::CommandPriority prio)
 {
     if (m_owner && m_owner != owner && prio != CommandPriority::Realtime) {
-        qWarning() << "Command rejected: a probing/file session owns the transport";
+        qWarning() << "Command rejected: a probing/file session or a stop owns the transport";
         return;
     }
     if (!m_port || !m_port->isOpen()) {
@@ -245,27 +275,46 @@ void GrblSerial::enqueue(QObject *owner, QByteArrayList commands, QtGrbl::Comman
         return;
     }
 
+    // GRBL ends a line at '\r' or '\n': a pasted multi-line console entry is
+    // several lines, each awaiting its own ok.
+    if (prio != QtGrbl::CommandPriority::Realtime) {
+        QByteArrayList lines;
+        for (const auto &command : std::as_const(commands))
+            lines += grblLines(command);
+        commands = std::move(lines);
+    }
     if (prio == QtGrbl::CommandPriority::Front) {
         std::reverse(std::begin(commands), std::end(commands));
     }
 
     for (auto command : commands) {
-        command = command.trimmed();
-        if (command.isEmpty())
-            continue;
-        if (command.startsWith(';')
-            || (command.startsWith('(') && command.endsWith(')') && command.count('(') == 1
-                && command.count(')') == 1)) { // Commands commented out
-            qDebug() << "Skip command: " << command;
-            continue;
-        }
-
-        command = command.trimmed();
-        grblSerialDump("[O] command: %s Prio: %d", qPrintable(command), prio);
         if (prio == QtGrbl::CommandPriority::Realtime) {
+            if (command.isEmpty())
+                continue;
+            grblSerialDump("[O] realtime: %s", qPrintable(command.toHex()));
+            if (command.contains('\x18')) {
+                // GRBL empties its line buffer as soon as it resets: a line
+                // written after 0x18 runs after the reset (G92 cleared, or
+                // error:9 while locked), and an ok already sent pairs with the
+                // wrong line. Drop everything, send nothing until the banner.
+                discardPendingCommands();
+                if (m_status != Status::Alarm)
+                    setStatus(Status::Unknown);
+                write(command);
+                return;
+            }
             write(command);
             continue;
         }
+        // Comments and realtime bytes must not reach GRBL inside a line.
+        const auto original = command.trimmed();
+        command = grblLine(original);
+        if (command.isEmpty()) {
+            if (!original.isEmpty())
+                qDebug() << "Skip command: " << original;
+            continue;
+        }
+        grblSerialDump("[O] command: %s Prio: %d", qPrintable(command), prio);
 
         command.append('\n'); /* TODO: add setting to switch carriage
                                * return symbol
@@ -290,11 +339,16 @@ void GrblSerial::processQueue()
     case Status::Idle:
         if (m_queue.size() > 0) {
             auto buffer = m_queue.takeFirst();
-            if (buffer.size() > GrblMaxCommandLineSize) {
+            if (buffer.size() > GrblMaxCommandLineSize
+                || grblEffectiveLength(buffer) > GrblLineBufferChars) {
                 qCritical() << "Invalid command size: " << buffer.size() << "Maximum command size"
                             << "is" << GrblMaxCommandLineSize << "bytes";
-                m_queue.clear();
-                setStatus(Status::Error);
+                // Report it as GRBL reports its own line overflow (error:11),
+                // so the error popup shows and clearing it resumes sending.
+                discardPendingCommands();
+                if (m_status != Status::Alarm)
+                    setStatus(Status::Error);
+                setErrorCode(11);
                 emit commandFinished(buffer, false);
                 return;
             }
@@ -331,8 +385,23 @@ bool GrblSerial::write(const QByteArray &buffer)
     return true;
 }
 
+void GrblSerial::resync()
+{
+    // GRBL answers an empty line with "ok", and a newline also ends a line
+    // whose own newline was lost. Either way the awaited reply arrives.
+    // Only for a query: a newline after a user's line could add a second ok.
+    const auto active = m_activeCommand.trimmed();
+    if (m_status == Status::Busy
+        && (active == "$$" || active == "$G" || active == "$#"))
+        write("\n");
+}
+
 void GrblSerial::clearError()
 {
+    if (!isConnected()) {
+        setErrorCode(0);
+        return;
+    }
     if (m_status == Status::Error) {
         qWarning() << "Manual error unlock triggered";
         setStatus(Status::Idle);
@@ -347,6 +416,11 @@ void GrblSerial::clearError()
 
 void GrblSerial::clearAlarm()
 {
+    if (!isConnected()) { // A late click on a popup: nothing to unlock.
+        setErrorCode(0);
+        setAlarmCode(0);
+        return;
+    }
     // An alarm code still set is an alarm still shown: always let it be cleared.
     if (m_status == Status::Alarm || m_alarmCode != 0) {
         qWarning() << "Manual alarm unlock triggered";

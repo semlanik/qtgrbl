@@ -111,7 +111,7 @@ Item {
 
             var minusIndent = privateRoot.negative ? 0 : 1
             var spacing =
-                    " ".repeat((minusIndent + root.digitsBefore - privateRoot.calculatedBefore) * privateRoot.spacingSize)
+                    " ".repeat(Math.max(0, minusIndent + root.digitsBefore - privateRoot.calculatedBefore) * privateRoot.spacingSize)
             return spacing + (minusIndent ? "" : "-") + privateRoot.integerValue + "."
         }
     }
@@ -131,7 +131,7 @@ Item {
                 return "-".repeat(root.digitsAfter)
 
             var spacing =
-                    "0".repeat(root.digitsAfter - privateRoot.calculatedAfter)
+                    "0".repeat(Math.max(0, root.digitsAfter - privateRoot.calculatedAfter))
             return spacing + privateRoot.decimalValue
         }
     }

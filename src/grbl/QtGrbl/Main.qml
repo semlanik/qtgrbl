@@ -44,6 +44,40 @@ Window {
     width: 1280
     height: 800
     title: qsTr("QtGrbl")
+
+    // Typing goes to the console after a button click, but another text
+    // field (jog target, dialog) keeps its focus, and so does an open modal
+    // popup. Decide once the focus change has settled.
+    onActiveFocusItemChanged: Qt.callLater(root.reclaimConsoleFocus)
+    function reclaimConsoleFocus() {
+        if (consoleInput.activeFocus || !consoleInput.enabled)
+            return
+        const focused = root.activeFocusItem
+        if (focused !== null && focused.cursorPosition !== undefined)
+            return
+        // A button that loses focus while pressed cancels the press: no
+        // clicked, and a held jog stops. Take focus back once released.
+        if (focused !== null && focused.pressed === true) {
+            pressedControl.target = focused
+            return
+        }
+        // An open dialog keeps the keyboard: Escape closes it, and Enter
+        // must not send a console line behind it (or behind an alarm).
+        if (messagePopup.opened || settings.opened || probeControl.opened)
+            return
+        consoleInput.forceActiveFocus()
+    }
+    Connections {
+        id: pressedControl
+        target: null
+        ignoreUnknownSignals: true
+        function onPressedChanged() {
+            if (target.pressed)
+                return
+            target = null
+            Qt.callLater(root.reclaimConsoleFocus)
+        }
+    }
     color: Theme.paper
     // No system frame: the window controls, the move area and the resize
     // edges are drawn by the app (WindowControls, windowMoveArea, edge handles).
@@ -83,7 +117,6 @@ Window {
     SideToolbar {
         id: leftToolbar
         objectName: "leftPanel"
-        maxWidth: root.width - rightToolbar.width - toolBar.minWidth
         position: "left"
         content: ObjectModel {
             GCodeStateView {}
@@ -132,8 +165,10 @@ Window {
     SideToolbar {
         id: rightToolbar
         objectName: "rightPanel"
-        maxWidth: root.width - leftToolbar.width - toolBar.width
         position: "right"
+        // Progress, the last error and Cancel stay reachable.
+        keepFooter: GrblEngine.busy || GrblEngine.error.length > 0
+                    || stateMachine.connectionError.length > 0
         content: ObjectModel {
             // Theme and language side by side, one cell apart.
             Item {
@@ -169,6 +204,9 @@ Window {
                 }
             }
         }
+        footer: OperationView {
+            connectionError: stateMachine.connectionError
+        }
     }
 
     Item {
@@ -177,18 +215,6 @@ Window {
         property int minWidth: 200
         WorkEnvelopeView {
             anchors { fill: parent; margins: Theme.grid }
-        }
-        Column {
-            anchors { top: parent.top; left: parent.left; right: parent.right; margins: 2 * Theme.grid }
-            Label {
-                width: parent.width
-                height: text.length ? Theme.snapUp(implicitHeight) : 0
-                wrapMode: Text.WordWrap
-                color: Theme.redPencil
-                text: stateMachine.connectionError.length ? stateMachine.connectionError : GrblEngine.error
-            }
-            ProgressBar { width: parent.width; visible: GrblEngine.busy; value: GrblEngine.jobProgress }
-            Button { text: qsTr("Cancel operation"); visible: GrblEngine.busy; onClicked: GrblEngine.cancelOperation() }
         }
         anchors {
             left: leftToolbar.right
@@ -214,6 +240,8 @@ Window {
         // Same height rule as the probe dialog.
         contentHeight: Theme.snap(Math.min(560, parent.height - 4 * Theme.grid))
         contentWidth: 37 * Theme.grid
+        focus: true
+        onClosed: Qt.callLater(root.reclaimConsoleFocus)
     }
 
     ProbeDialog {
@@ -222,6 +250,8 @@ Window {
         y: Theme.snap((parent.height - height) / 2)
         contentHeight: Theme.snap(Math.min(560, parent.height - 4 * Theme.grid))
         contentWidth: Theme.snap(Math.min(912, parent.width - 4 * Theme.grid))
+        focus: true
+        onClosed: Qt.callLater(root.reclaimConsoleFocus)
     }
 
     BlueprintSection {
@@ -239,10 +269,10 @@ Window {
             objectName: "consoleInput"
             // Check mode ($C) is entered and left from the console.
             StatePolicy.allowed: "idle|alarm|check"
-            onActiveFocusChanged: {
-                forceActiveFocus()
-            }
-
+            // Disabled while jogging or running, the console cannot take focus
+            // when a button is released: take it once enabled again, or the
+            // button keeps it and Space presses it (a jog) again.
+            onEnabledChanged: if (enabled) Qt.callLater(root.reclaimConsoleFocus)
             width: parent.width
             height: Theme.controlHeight
 
@@ -409,7 +439,9 @@ Window {
             ToolButton {
                 objectName: "holdButton"
                 text: qsTr("Hold")
-                StatePolicy.forbidden: "hold|alarm|disconnected"
+                // Hold acts while GRBL runs, jogs or idles (blocking streaming);
+                // kept for an unparsed report, as a safety control.
+                StatePolicy.allowed: "idle|running|jog|unknown"
                 onClicked: {
                     GrblEngine.hold();
                 }
@@ -456,6 +488,7 @@ Window {
 
     GrblMessagePopup {
         id: messagePopup
+        onClosed: Qt.callLater(root.reclaimConsoleFocus)
     }
 
     GrblStateMachine {

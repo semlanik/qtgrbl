@@ -28,6 +28,7 @@ SettingUnitView {
     validator: DoubleValidator {
         notation: DoubleValidator.StandardNotation
         decimals: 3
+        bottom: 0
         locale: "C"
     }
 }

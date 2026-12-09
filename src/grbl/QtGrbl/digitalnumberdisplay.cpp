@@ -115,13 +115,16 @@ void DigitalNumberDisplayImpl::setNegative(bool newNegative)
 
 void DigitalNumberDisplayImpl::recalculate()
 {
+    // QML pads with (before - calculatedBefore) characters while fits is
+    // true: never let it see new counts with a stale fits. Turning false is
+    // announced before the counts change, turning true after.
     auto invalid = [this] {
+        setFits(false);
+        setNegative(false);
         setIntegerValue(0);
         setDecimalValue(0);
         setCalculatedBefore(-1);
         setCalculatedAfter(-1);
-        setFits(false);
-        setNegative(false);
     };
     // Both components are stored as int. Bound precision before formatting,
     // and let checked decimal parsing reject values outside that storage range.
@@ -146,12 +149,22 @@ void DigitalNumberDisplayImpl::recalculate()
     int decimalDigits = 1;
     for (int remaining = decimal; remaining >= 10; remaining /= 10)
         ++decimalDigits;
+    const bool fits = int(point) <= m_before && decimalDigits <= m_after;
+    const bool negative = *m_value < 0 && (integer != 0 || decimal != 0);
+    if (!fits)
+        setFits(false);
+    // A minus sign takes the padding's first cell: drop it while it may still
+    // be short, add it once the counts are set.
+    if (!negative)
+        setNegative(false);
     setIntegerValue(integer);
     setDecimalValue(decimal);
     setCalculatedBefore(int(point));
     setCalculatedAfter(decimalDigits);
-    setFits(m_calculatedBefore <= m_before && m_calculatedAfter <= m_after);
-    setNegative(*m_value < 0 && (integer != 0 || decimal != 0));
+    if (negative)
+        setNegative(true);
+    if (fits)
+        setFits(true);
 
     qCDebug(DigitDisplay) << *this;
 }

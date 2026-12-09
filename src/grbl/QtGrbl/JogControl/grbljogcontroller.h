@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QtQmlIntegration>
 
@@ -50,6 +51,10 @@ class GrblJogController : public QObject
     Q_PROPERTY(qreal zUpperLimit READ zUpperLimit NOTIFY zUpperLimitChanged)
     Q_PROPERTY(qreal zLowerLimit READ zLowerLimit NOTIFY zLowerLimitChanged)
 
+    // Every axis travel ($130-$132) is known and positive.
+    Q_PROPERTY(bool limitsKnown READ limitsKnown NOTIFY limitsKnownChanged FINAL)
+    // $13: GRBL reports positions in inches (the limits stay in mm).
+    Q_PROPERTY(bool reportInches READ reportInches NOTIFY reportInchesChanged FINAL)
     Q_PROPERTY(qreal feedRate READ feedRate WRITE setFeedRate NOTIFY feedRateChanged FINAL)
 
 public:
@@ -87,6 +92,12 @@ public:
     void setZLimits(qreal upper, qreal lower);
 
     qreal feedRate() const;
+    bool reportInches() const { return m_reportInches; }
+    bool limitsKnown() const
+    {
+        return m_xUpperLimit != m_xLowerLimit && m_yUpperLimit != m_yLowerLimit
+            && m_zUpperLimit != m_zLowerLimit;
+    }
     void setFeedRate(qreal newFeedRate);
 
 signals:
@@ -100,10 +111,15 @@ signals:
     void zLowerLimitChanged();
 
     void feedRateChanged();
+    void reportInchesChanged();
+    void limitsKnownChanged();
 
 private:
     bool jogImpl(qreal x, qreal y, qreal z);
     bool jogImpl(const QByteArray &command);
+    void sendCancel();
+    void send(const QByteArray &command);
+    void acknowledged(const QByteArray &command, bool success);
 
     qreal m_xUpperLimit = 0.0;
     qreal m_xLowerLimit = 0.0;
@@ -111,8 +127,19 @@ private:
     qreal m_yLowerLimit = 0.0;
     qreal m_zUpperLimit = 0.0;
     qreal m_zLowerLimit = 0.0;
-    qreal m_feedRate = 250.0;
+    qreal m_feedRate = 250.0; // DefaultFeedRate in the .cpp
     GrblEngine *m_engine = nullptr;
+    QByteArray m_pendingJog; // Waits for the previous jog's cancel to complete.
+    // The last $J= sent, until GRBL acknowledges it; GRBL enters Jog only when
+    // it parses the line, and drops a 0x85 that arrives before then.
+    QByteArray m_unackedJog;
+    QElapsedTimer m_unackedSince;
+    bool m_cancelOnAck = false;
+    bool m_homingEnabled = false; // $22: homing is available.
+    // A $H succeeded since the last alarm or disconnect: machine coordinates
+    // mean the envelope [-travel, 0]. $22 alone does not ($X unlocks too).
+    bool m_homed = false;
+    bool m_reportInches = false; // $13: status positions are in inches.
 };
 
 } // namespace QtGrbl

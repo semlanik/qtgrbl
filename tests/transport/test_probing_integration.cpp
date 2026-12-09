@@ -84,6 +84,7 @@ public:
     bool pauseProbe = false, failProbe = false, respond = true, pauseBarrier = false;
     int barriers = 0;
     int resetCount = 0, probes = 0, jogCancels = 0;
+    bool held = false;
 
 private:
     void readInput()
@@ -94,24 +95,28 @@ private:
             for (ssize_t i = 0; i < count; ++i) {
                 char c = bytes[i];
                 if (c == '?') {
-                    if (respond)
-                        reply("<Idle|MPos:" + TestSupport::number(position[0] + 10) + ","
+                    if (respond) {
+                        reply("<" + QByteArray(held ? "Hold:0" : "Idle") + "|MPos:" + TestSupport::number(position[0] + 10) + ","
                               + TestSupport::number(position[1] - 20) + ","
                               + TestSupport::number(position[2] + 30)
                               + "|WCO:10,-20,30|FS:0,0>\r\n");
+                    }
                 } else if (c == '\x18') {
                     ++resetCount;
+                    held = false;
                     pending.clear();
                     reply("Grbl 1.1h ['$' for help]\r\n");
-                } else if (c == '\x85')
+                } else if (c == '\x85') {
                     ++jogCancels;
-                else if (c == '!' || c == '~') {
+                } else if (c == '!' || c == '~') {
+                    held = c == '!'; // A feed hold reports Hold:0 until resumed or reset.
                 } else if (c == '\n') {
                     const auto command = pending.trimmed();
                     pending.clear();
                     execute(command);
-                } else if (c != '\r')
+                } else if (c != '\r') {
                     pending += c;
+                }
             }
     }
     void execute(const QByteArray &line)
@@ -119,13 +124,13 @@ private:
         commands.append(line);
         if (!respond)
             return;
-        if (line == "$$")
+        if (line == "$$") {
             reply("$13=0\r\nok\r\n");
-        else if (line == "$G")
+        } else if (line == "$G") {
             reply("[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F120 S0]\r\nok\r\n");
-        else if (line == "$#")
+        } else if (line == "$#") {
             reply("[G54:10,-20,30]\r\n[G92:0,0,0]\r\n[TLO:0]\r\n[PRB:0,0,0:0]\r\nok\r\n");
-        else if (line == "G4 P0") {
+        } else if (line == "G4 P0") {
             ++barriers;
             if (!pauseBarrier)
                 reply("ok\r\n");
@@ -142,9 +147,10 @@ private:
             if (!pauseProbe)
                 reply("ok\r\n");
         } else {
-            if (line.startsWith("G0 ") || line.startsWith("G1 "))
+            if (line.startsWith("G0 ") || line.startsWith("G1 ")) {
                 for (int axis = 0; axis < 3; ++axis)
                     position[axis] = TestSupport::word(line, "XYZ"[axis], position[axis]);
+            }
             reply("ok\r\n");
         }
     }
@@ -282,7 +288,7 @@ void TestProbingIntegration::abortFailureAndDisconnect()
     const auto probes = m_fake->probes;
     QTest::qWait(30);
     QCOMPARE(m_fake->probes, probes);
-    // ALARM:5 and the abort's reset leave the alarm until the user dismisses it.
+    // ALARM:5 stops and locks GRBL; the alarm stays until the user dismisses it.
     QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(), 5, 1000);
     QCOMPARE(m_serial->status(), GrblSerial::Status::Alarm);
     m_serial->clearAlarm();
@@ -496,7 +502,7 @@ void TestProbingIntegration::jogUsesMetricUnits()
     m_fake->commands.clear();
     jogLeft();
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 1, 2000);
-    QVERIFY2(m_fake->commands[0].startsWith("$J=G21G53"), m_fake->commands[0].constData());
+    QVERIFY2(m_fake->commands[0].startsWith("$J=G21G91"), m_fake->commands[0].constData());
 }
 void TestProbingIntegration::jogCancelIsRealtime()
 {

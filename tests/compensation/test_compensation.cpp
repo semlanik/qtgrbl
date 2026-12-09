@@ -41,6 +41,8 @@ private slots:
     void arcs();
     void inverseTime();
     void arcSurfaceErrorAndRounding();
+    void blendedArcGrazingGridLine();
+    void tinyNearClosedArcNoDuplicateMove();
     void reject_data();
     void reject();
 };
@@ -265,6 +267,77 @@ void TestCompensation::arcSurfaceErrorAndRounding()
     QCOMPARE(Numeric::format(-0.0000005), QByteArray("0.000000"));
     QCOMPARE(Numeric::format(-0.00000049), QByteArray("0.000000"));
     QVERIFY(Numeric::format(std::numeric_limits<double>::quiet_NaN()).isEmpty());
+}
+void TestCompensation::blendedArcGrazingGridLine()
+{
+    // Blended IJK arc centered at (0, 50) with radius 49.999 -> 50.002 over
+    // [-0.05, +0.05] rad. It crosses the grid column at x = 50 twice around
+    // angle = 0 (peaking at x = 50.0005), while both outer-circle intersections
+    // still have x < 50.
+    GCodeCompensator::Options options;
+    options.referenceZ = 0;
+    options.maximumSegmentLength = 100;
+    options.chordTolerance = 0.02;
+    QByteArrayList output;
+    QString error;
+    const double boundary = 50.0;
+    HeightMap ridge;
+    ridge.setRect({ 0, 0, 100, 100 });
+    ridge.setSize({ 3, 2 });
+    // Flat left cell (x <= 50), steep slope on the right cell (x > 50).
+    for (int row = 0; row < 2; ++row) {
+        ridge.setVertexHeight(0, row, 0);
+        ridge.setVertexHeight(1, row, 0);
+        ridge.setVertexHeight(2, row, 2000);
+    }
+    const auto start = Numeric::Position{ 49.936514, 47.501092, 5 };
+    QVERIFY2(GCodeCompensator::transform(
+                 "G21G90\nG3X49.939511Y52.499058I-49.936514J2.498908F100\n", ridge,
+                 TestSupport::snapshot(start), options, output, error),
+             qPrintable(error));
+    double x = start[0];
+    int crossings = 0;
+    bool sampledRightCell = false;
+    for (const auto &line : moves(output)) {
+        const double next = TestSupport::word(line, 'X');
+        const double z = TestSupport::word(line, 'Z');
+        if ((x < boundary - 1e-6 && next > boundary + 1e-6)
+            || (x > boundary + 1e-6 && next < boundary - 1e-6)) {
+            QFAIL(qPrintable(QString("segment %1 -> %2 spans x = %3 | %4")
+                                 .arg(x, 0, 'f', 6)
+                                 .arg(next, 0, 'f', 6)
+                                 .arg(boundary)
+                                 .arg(output.join(" | "))));
+        }
+        if (std::abs(next - boundary) <= 1e-6)
+            ++crossings;
+        if (next > boundary + 1e-4 && z > 5.01)
+            sampledRightCell = true;
+        x = next;
+    }
+    QCOMPARE(crossings, 2);
+    QVERIFY2(sampledRightCell, qPrintable(output.join(" | ")));
+}
+void TestCompensation::tinyNearClosedArcNoDuplicateMove()
+{
+    // Start (0.0000504, 0, 0) and end (0.0000496, 0, 0) both round to
+    // (0.000050, 0.000000, 0.000000). The midpoint (-0.0000500, 0, 0) is > 1e-4
+    // from start but < 1e-4 from end, so popping it leaves distinct empty: the
+    // compensator must not then emit a zero-length move identical to start.
+    QByteArrayList output;
+    QString error;
+    const auto start = Numeric::Position{ 0.0000504, 0, 0 };
+    QVERIFY2(run("G3X0.0000496Y0I-0.0000504J0F10", output, error,
+                 TestSupport::map({ -1, -1, 2, 2 }, { 3, 3 }, true), TestSupport::snapshot(start)),
+             qPrintable(error));
+    QByteArray previous = "X0.000050 Y0.000000 Z0.000000";
+    for (const auto &line : moves(output)) {
+        const int xPos = line.indexOf("X");
+        const int fPos = line.indexOf(" F");
+        const QByteArray coords = line.mid(xPos, fPos - xPos);
+        QVERIFY2(coords != previous, qPrintable(output.join(" | ")));
+        previous = coords;
+    }
 }
 void TestCompensation::reject_data()
 {

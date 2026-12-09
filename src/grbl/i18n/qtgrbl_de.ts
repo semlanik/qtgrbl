@@ -30,7 +30,7 @@
 <context>
     <name>GCodeCompensator</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblgcodecompensator.cpp" line="+56"/>
+        <location filename="../QtGrbl/ProbeControl/grblgcodecompensator.cpp" line="+57"/>
         <source>Nested comment</source>
         <translation>Verschachtelter Kommentar</translation>
     </message>
@@ -55,7 +55,7 @@
         <translation>Ungültige Zahl oder Zahl außerhalb des Bereichs</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+51"/>
         <source>Invalid map, machine snapshot or compensation limits</source>
         <translation>Ungültige Karte, ungültiger Maschinenzustand oder ungültige Kompensationsgrenzen</translation>
     </message>
@@ -65,15 +65,16 @@
         <translation>Die aktuelle XY-Position liegt außerhalb des abgetasteten Bereichs; vor dem Start hineinfahren</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <location line="+462"/>
+        <location line="+14"/>
+        <location line="+479"/>
         <location line="+37"/>
-        <location line="+13"/>
+        <location line="+9"/>
+        <location line="+18"/>
         <source>Output budget exceeded</source>
         <translation>Ausgabelimit überschritten</translation>
     </message>
     <message>
-        <location line="-496"/>
+        <location line="-527"/>
         <source>Line %1: %2</source>
         <translation>Zeile %1: %2</translation>
     </message>
@@ -83,7 +84,7 @@
         <translation>Befehle nach dem Programmende werden nicht unterstützt</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+28"/>
         <source>Fractional M code</source>
         <translation>Gebrochener M-Code</translation>
     </message>
@@ -93,7 +94,7 @@
         <translation>Widersprüchliche M-Codes</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Unsupported M code while compensation is enabled</source>
         <translation>M-Code wird bei aktiver Kompensation nicht unterstützt</translation>
     </message>
@@ -148,13 +149,13 @@
         <translation>P wird nur für die Verweilzeit G4 unterstützt</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+338"/>
+        <location line="+6"/>
+        <location line="+349"/>
         <source>Output line/budget limit exceeded</source>
         <translation>Zeilen- oder Ausgabelimit überschritten</translation>
     </message>
     <message>
-        <location line="-334"/>
+        <location line="-345"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation>Ein Bogen benötigt eine Zielachse in der gewählten Ebene</translation>
     </message>
@@ -194,17 +195,12 @@
         <translation>Ungültige Bogenmittelpunktwörter</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+13"/>
         <source>Impossible R arc</source>
         <translation>Unmöglicher R-Bogen</translation>
     </message>
     <message>
-        <location line="+20"/>
-        <source>Ambiguous R arc</source>
-        <translation>Mehrdeutiger R-Bogen</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+16"/>
         <source>Arc has no center</source>
         <translation>Der Bogen hat keinen Mittelpunkt</translation>
     </message>
@@ -214,7 +210,7 @@
         <translation>Bogenradien stimmen nicht überein</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+22"/>
         <source>Arc leaves the probed area</source>
         <translation>Der Bogen verlässt den abgetasteten Bereich</translation>
     </message>
@@ -224,7 +220,7 @@
         <translation>Der Bogen überschreitet das Unterteilungslimit</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+59"/>
         <source>Arc grid crossings exceed output budget</source>
         <translation>Gitterschnitte des Bogens überschreiten das Ausgabelimit</translation>
     </message>
@@ -234,8 +230,8 @@
         <translation>Bogen außerhalb der Karte oder Unterteilungslimit überschritten</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <location line="+27"/>
+        <location line="+22"/>
+        <location line="+35"/>
         <source>Compensated coordinate out of range</source>
         <translation>Kompensierte Koordinate außerhalb des Bereichs</translation>
     </message>
@@ -378,6 +374,16 @@
         <location line="+2"/>
         <source>Could not find limit switch within search distance. Defined as `1.5 * max_travel` on search and `5 * pulloff` on locate phases.</source>
         <translation>Endschalter innerhalb der Suchstrecke nicht gefunden: `1.5 * max_travel` beim Suchen und `5 * pulloff` beim Feinsuchen.</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Unknown alarm</source>
+        <translation>Unbekannter Alarm</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Alarm %1 is not described by GRBL 1.1. See the controller firmware documentation.</source>
+        <translation>Alarm %1 ist in GRBL 1.1 nicht beschrieben. Siehe Dokumentation der Controller-Firmware.</translation>
     </message>
 </context>
 <context>
@@ -746,6 +752,16 @@
         <source>Tool number greater than max supported value.</source>
         <translation>Werkzeugnummer größer als der maximal unterstützte Wert.</translation>
     </message>
+    <message>
+        <location line="+14"/>
+        <source>Unknown error</source>
+        <translation>Unbekannter Fehler</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Error %1 is not described by GRBL 1.1. See the controller firmware documentation.</source>
+        <translation>Fehler %1 ist in GRBL 1.1 nicht beschrieben. Siehe Dokumentation der Controller-Firmware.</translation>
+    </message>
 </context>
 <context>
     <name>GrblMessagePopup</name>
@@ -773,7 +789,7 @@
 <context>
     <name>GrblSettingsModel</name>
     <message>
-        <location filename="../QtGrbl/grblsettingsmodel.cpp" line="+35"/>
+        <location filename="../QtGrbl/grblsettingsmodel.cpp" line="+37"/>
         <source>Step pulse time</source>
         <translation>Schrittimpulsdauer</translation>
     </message>
@@ -1026,7 +1042,7 @@
         <translation>Übernehmen</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+10"/>
         <source>Save as…</source>
         <translation>Speichern unter…</translation>
     </message>
@@ -1080,7 +1096,7 @@
 <context>
     <name>JogTextInput</name>
     <message>
-        <location filename="../QtGrbl/JogControl/JogTextInput.qml" line="+63"/>
+        <location filename="../QtGrbl/JogControl/JogTextInput.qml" line="+64"/>
         <source>Value out of bounds</source>
         <translation>Wert außerhalb der Grenzen</translation>
     </message>
@@ -1093,7 +1109,12 @@
         <translation>Ungültige Berichtseinheit $13</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+7"/>
+        <source>Invalid steps per millimetre</source>
+        <translation>Ungültige Schritte pro Millimeter</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Malformed modal report</source>
         <translation>Fehlerhafter Modalbericht</translation>
     </message>
@@ -1146,7 +1167,7 @@
         <translation>QtGrbl</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+75"/>
         <source>Work zero</source>
         <translation>Werkstücknullpunkt</translation>
     </message>
@@ -1166,7 +1187,7 @@
         <translation>Tippbetrieb</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+22"/>
         <source>Theme</source>
         <translation>Design</translation>
     </message>
@@ -1181,17 +1202,12 @@
         <translation>Protokoll</translation>
     </message>
     <message>
-        <location line="+25"/>
-        <source>Cancel operation</source>
-        <translation>Vorgang abbrechen</translation>
-    </message>
-    <message>
-        <location line="+39"/>
+        <location line="+55"/>
         <source>Command line</source>
         <translation>Befehlszeile</translation>
     </message>
     <message>
-        <location line="+124"/>
+        <location line="+120"/>
         <source>Update</source>
         <translation>Aktualisieren</translation>
     </message>
@@ -1236,7 +1252,7 @@
         <translation>Halt</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <source>Resume</source>
         <translation>Fortsetzen</translation>
     </message>
@@ -1262,9 +1278,37 @@
     </message>
 </context>
 <context>
+    <name>OperationView</name>
+    <message>
+        <location filename="../QtGrbl/OperationView.qml" line="+40"/>
+        <source>Operation</source>
+        <translation>Vorgang</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>CONNECTION</source>
+        <translation>VERBINDUNG</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>RUNNING</source>
+        <translation>LÄUFT</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>ERROR</source>
+        <translation>FEHLER</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Cancel operation</source>
+        <translation>Vorgang abbrechen</translation>
+    </message>
+</context>
+<context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+44"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+49"/>
         <source>Save probe grid</source>
         <translation>Tastraster speichern</translation>
     </message>
@@ -1320,7 +1364,7 @@
         <translation>Max. Segment (mm)</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+14"/>
         <source>Apply surface compensation to G-code files</source>
         <translation>Oberflächenkompensation auf G-Code anwenden</translation>
     </message>
@@ -1335,12 +1379,12 @@
         <translation>Kein vollständiges Raster</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+31"/>
         <source>Probe grid</source>
         <translation>Raster abtasten</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+12"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
@@ -1413,12 +1457,13 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+69"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+98"/>
+        <location line="+12"/>
         <source>Controller response timed out</source>
         <translation>Zeitüberschreitung bei der Controller-Antwort</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+19"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Die Karte ist im Speicher, aber das automatische Speichern ist fehlgeschlagen: %1</translation>
     </message>
@@ -1429,11 +1474,31 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+14"/>
+        <source>Application closing</source>
+        <translation>Anwendung wird beendet</translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>Wait for the current operation before selecting a file</source>
         <translation>Vor der Dateiauswahl den laufenden Vorgang abwarten</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+8"/>
+        <source>File not found: %1</source>
+        <translation>Datei nicht gefunden: %1</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Unable to open file %1: %2</source>
+        <translation>Datei %1 kann nicht geöffnet werden: %2</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Settings can only be applied while the machine is idle</source>
+        <translation>Einstellungen können nur übernommen werden, wenn die Maschine im Leerlauf ist</translation>
+    </message>
+    <message>
+        <location line="+41"/>
         <source>Operation cancelled</source>
         <translation>Vorgang abgebrochen</translation>
     </message>
@@ -1444,6 +1509,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+4"/>
+        <location line="+466"/>
+        <source>Wait until the machine has stopped</source>
+        <translation>Warten, bis die Maschine steht</translation>
+    </message>
+    <message>
+        <location line="-462"/>
         <source>Select a G-code file first</source>
         <translation>Zuerst eine G-Code-Datei wählen</translation>
     </message>
@@ -1453,17 +1524,17 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zuerst mit einem bereiten Controller mit leerer Befehlswarteschlange verbinden</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>Controller interrupted the operation: %1</source>
         <translation>Der Controller hat den Vorgang unterbrochen: %1</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>A complete, idle machine snapshot is required</source>
         <translation>Ein vollständiger Maschinenzustand im Zustand Bereit ist erforderlich</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+25"/>
         <source>Controller rejected a command: %1</source>
         <translation>Der Controller hat einen Befehl abgelehnt: %1</translation>
     </message>
@@ -1478,7 +1549,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Unerwartete Bestätigung beim Senden des Programms</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>G-code file is too large or cannot be rewound</source>
         <translation>Die G-Code-Datei ist zu groß oder kann nicht zurückgespult werden</translation>
     </message>
@@ -1493,27 +1564,27 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Die gespeicherte Karte gehört zu einer anderen Nullpunktverschiebung; erneut abtasten oder das passende Koordinatensystem wählen</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+23"/>
         <source>G-code line/output size limit exceeded</source>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+248"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Command queue cleared</source>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+85"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+36"/>
         <source>Controller reset</source>
         <translation>Controller zurückgesetzt</translation>
     </message>
@@ -1654,7 +1725,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zeitüberschreitung beim Tastbefehl</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+46"/>
         <source>Map dimensions must be finite and positive</source>
         <translation>Kartenabmessungen müssen endlich und positiv sein</translation>
     </message>
@@ -1679,12 +1750,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ungültiges Tastraster</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Probe travel time exceeds 24 hours</source>
         <translation>Die Antastdauer überschreitet 24 Stunden</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+26"/>
         <source>Controller interrupted probing: %1</source>
         <translation>Der Controller hat das Antasten unterbrochen: %1</translation>
     </message>
@@ -1699,7 +1770,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Fehlerhafte Tastkoordinaten</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation>Das Tastergebnis liegt außerhalb der erwarteten Position oder des Wegs</translation>
     </message>
@@ -1724,7 +1795,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ungültige Tasthöhe</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+54"/>
         <source>A completed map and local file are required</source>
         <translation>Eine vollständige Karte und eine lokale Datei sind erforderlich</translation>
     </message>
@@ -1752,7 +1823,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblStatus</name>
     <message>
-        <location filename="../QtGrbl/grblstatus.cpp" line="+255"/>
+        <location filename="../QtGrbl/grblstatus.cpp" line="+258"/>
         <source>Idle</source>
         <translation>Bereit</translation>
     </message>
@@ -1801,7 +1872,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>SideToolbar</name>
     <message>
-        <location filename="../QtGrbl/SideToolbar.qml" line="+84"/>
+        <location filename="../QtGrbl/SideToolbar.qml" line="+98"/>
         <source>Show panel</source>
         <translation>Bereich einblenden</translation>
     </message>
@@ -1832,7 +1903,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>ThemeSelector</name>
     <message>
-        <location filename="../QtGrbl/ThemeSelector.qml" line="+49"/>
+        <location filename="../QtGrbl/ThemeSelector.qml" line="+55"/>
         <source>%1 theme</source>
         <translation>Design „%1“</translation>
     </message>
@@ -1863,7 +1934,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>WorkEnvelopeView</name>
     <message>
-        <location filename="../QtGrbl/WorkEnvelopeView.qml" line="+58"/>
+        <location filename="../QtGrbl/WorkEnvelopeView.qml" line="+62"/>
         <source>work envelope — plan view</source>
         <translation>Arbeitsraum — Draufsicht</translation>
     </message>
@@ -1888,7 +1959,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Maschinennullpunkt (Home)</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+36"/>
         <source>QtGrbl CNC Controller</source>
         <translation>QtGrbl CNC-Steuerung</translation>
     </message>

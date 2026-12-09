@@ -10,4 +10,8 @@ add_subdirectory(probeview)
 add_subdirectory(statemachine)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_subdirectory(transport)
+    # Local regression tests for the code review; not in the repository.
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/review/CMakeLists.txt)
+        add_subdirectory(review)
+    endif()
 endif()

@@ -87,6 +87,8 @@ Popup {
                     roleValue: GrblSettingsModel.Int
                     SettingIntView {
                         width: settingList.width
+                        // As GrblSettingsModel::setData() checks it.
+                        minimum: model.data.code === 0 ? 3 : 0
                         name: model.data.name
                         value: model.data.value
                         unit: model.data.unit
@@ -141,7 +143,10 @@ Popup {
         RowLayout {
             Button {
                 text: qsTr("Apply")
-                enabled: GrblEngine.settings.hasChanges
+                // Settings are written only while idle or locked (alarm).
+                enabled: GrblEngine.settings.hasChanges && !GrblEngine.busy
+                         && (GrblEngine.grblStatus.grblState === GrblStatus.Idle
+                             || GrblEngine.grblStatus.grblState === GrblStatus.Alarm)
                 onClicked: {
                     GrblEngine.applySettings()
                 }

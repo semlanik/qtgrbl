@@ -21,7 +21,7 @@ the first entry to idle/alarm/jog/check. Otherwise, or without a valid report by
 `statusDelay`, `readSettings` sends `$$`; `readGCodeState` sends `$G` and waits for
 modal-state validity. The existing 3 s controller startup and 1 s settings waits remain;
 a 10 s deadline bounds the complete handshake. Timeout closes the port and
-returns to disconnected, retaining `connectionError` for Main's error label.
+returns to disconnected, retaining `connectionError` for the last-error panel.
 Starting a new connection clears that error. Cancellation also works before
 an open result; disconnecting handles an already-closed port without waiting
 for a signal that will never arrive.
@@ -64,11 +64,30 @@ collection as context; destroying a policy disconnects its callbacks. Expired po
 controls, console, file/settings/probe dialogs and the lifecycle state machine.
 For new controls, bind the C++ action and applicable policy together. Reset
 (soft reset) is enabled in every connected state: it is the only exit from Sleep and
-the abort for homing. Resume covers hold and door (Door:0 awaits cycle start); the
-console covers idle, alarm and check so `$C` can be left again. The central
-preview area shows `WorkEnvelopeView`. Each `SideToolbar` collapses with its
+the abort for homing. Hold covers idle, running, jog and unknown (not the
+handshake, homing, door, sleep or check, where it does nothing). Resume covers hold and door (Door:0 awaits cycle start); the
+console covers idle, alarm and check so `$C` can be left again. Focus returns
+to the console when it moves to a control that edits no text, unless the
+alarm/error popup, the settings dialog or the probe dialog is open (they take
+focus, so Escape closes them, and give it back when closed); other text fields
+keep it. A pressed control keeps focus until
+released: losing it mid-press cancels a button's click and a held jog. The
+console also takes focus back when it is enabled again (after a jog or a job),
+so a released button never keeps it. The central
+preview area shows `WorkEnvelopeView`: the tool at MPos (times 25.4 when
+`jog.reportInches`, `$13`), clipped to the view; a zero or unknown travel
+shows no envelope. Each `SideToolbar` collapses with its
 `BookmarkTab` (on the panel's inner edge; `collapsed` gives the panel zero width,
 so the preview takes the space and the tab stays on the window edge).
+A `SideToolbar` `footer` is fixed to the panel's bottom, one cell above the
+window edge, and the scrolling content ends two cells above it while it is
+visible. The right panel's footer is `OperationView`, a boxed "Operation" panel:
+`connectionError`, else `GrblEngine.error`, then the progress bar (scan or job)
+and Cancel. Its note says RUNNING, CONNECTION or ERROR. It is always shown at
+one height: dashes stand in for the note and text, the bar is empty and Cancel
+is disabled while nothing runs. With `keepFooter` (the right panel sets it
+while an operation runs or an error is shown) a collapsed panel keeps its
+footer, laid over the preview where the panel was.
 The main window is frameless (`Qt.FramelessWindowHint`): `WindowControls` draws
 minimize, maximize/restore and close at the top right, the top grid row
 (`windowMoveArea`) moves the window and double-click maximizes, and edge
@@ -77,14 +96,36 @@ boxed views carry a `BlueprintSection` heading.
 
 ## Jogging
 
-`JogControl/grbljogcontroller.{h,cpp}` generates `$J=G21G53` absolute machine-coordinate
-targets, formatted to three decimal places, with feed `F`. Settings 130/131/132
-set axis endpoints to negative travel and -1; setting 25 supplies feed directly
-(fallback 250). Direction flags reject opposing directions on one axis. Code
-notes still mention inversion-mask work.
+`JogControl/grbljogcontroller.{h,cpp}` generates jogs formatted to three decimal
+places, with feed `F`. The direction buttons send relative `$J=G21G91` moves:
+before homing, machine coordinates are only the power-up position (MPos 0). A
+button jog runs until released and covers the axis travel (settings
+130/131/132), or 10 mm while the travel is unknown. Once homed (a `$H`
+acknowledged with `$22` set, until an alarm, a `$22` change or a disconnect;
+`$X` alone does not count) it stops a margin inside GRBL's envelope
+[-travel, 0]: 1 mm, or a quarter of a travel shorter than 4 mm. It is measured from the reported
+MPos (converted from inches when `$13` is set); an axis already at that edge
+does not move. "Jog to" sends absolute `$J=G21G53` machine coordinates; the
+envelope limits it shows are negative travel and minus that margin (both 0 when the travel
+is 0 or unknown). Setting 25 supplies feed
+directly (fallback 250, also for `$25=0`: GRBL rejects F0). "Jog to" is
+refused, and its button disabled, until `jog.limitsKnown` (all of `$130`–`$132`
+positive). Direction flags reject opposing directions on one axis. The
+buttons follow the work-envelope view: Left/Right are −X/+X, Back/Front (the
+up/down arrows) are +Y/−Y, Up/Down are +Z/−Z. There is no per-axis inversion
+setting yet.
 
 The jog panel permits both idle and jog, keeping pressed-button handling
 available while the machine jogs. `jogImpl()` permits Idle or Jog machine states.
 Targets are millimetres, so the jog selects G21; GRBL restores modal units after.
-The controller uses its owning engine. If already jogging, it calls `cancel()`
-before enqueuing the next command; `cancel()` sends realtime `0x85`.
+The controller uses its owning engine. If already jogging, it sends realtime
+`0x85` and keeps the new jog until GRBL reports Idle: GRBL flushes its planner
+when the cancel completes (`plan_reset()`), which would drop a jog accepted
+before then. Any other state drops the waiting jog, and `cancel()` (button
+release) withdraws it, drops any `$J=` still in the transport queue (behind a
+line awaiting its `ok`, e.g. a G4 dwell that reports Idle), and sends `0x85`.
+GRBL enters Jog only when it parses the `$J=` line and drops a `0x85` that
+arrives earlier, so a release before the jog's `ok` sends `0x85` again on that
+`ok` (the engine's `commandAcknowledged`). A press in that short window waits
+and goes out after the repeated cancel (GRBL parses no line until a cancel has
+ended); a release withdraws it.

@@ -34,12 +34,17 @@ import BlueprintTheme
 // takes no width and the tab stays on the window edge to bring it back.
 Item {
     id: root
-    property int maxWidth
-    property int minWidth: 200
     property alias content: _toolList.model
+    // Optional panel fixed to the bottom, under the scrolling content.
+    property alias footer: _footer.sourceComponent
     property string position: "left" //might be left or right, better to use enum here
     property bool collapsed: false
+    // Keeps the footer shown, inside the window, while the panel is collapsed
+    // (an operation in progress, an error to read).
+    property bool keepFooter: false
     readonly property bool onLeft: position !== "right"
+    readonly property bool footerShown: _footer.item !== null && _footer.item.visible
+                                         && _footer.item.height > 0
     readonly property int panelWidth: 26 * Theme.grid
     x: !onLeft && parent ? Theme.snap(parent.width - width) : 0
     y: 0
@@ -49,13 +54,15 @@ Item {
     width: collapsed ? 0 : panelWidth
 
     // Content from the first row below the main toolbar down to one empty
-    // cell above the window's bottom edge; it scrolls if it is taller.
+    // cell above the window's bottom edge, or two cells above a visible
+    // footer; it scrolls if it is taller.
     Flickable {
         objectName: root.objectName + "Content"
         visible: !root.collapsed
         y: 3 * Theme.grid
         width: root.panelWidth
-        height: Math.max(0, Theme.snap(root.height) - Theme.grid - y)
+        height: Math.max(0, (footerShown ? _footer.y - 2 * Theme.grid
+                                         : Theme.snap(root.height) - Theme.grid) - y)
         contentWidth: width
         contentHeight: column.height
         boundsBehavior: Flickable.StopAtBounds
@@ -71,6 +78,18 @@ Item {
                 id: _toolList
             }
         }
+    }
+
+    Loader {
+        id: _footer
+        objectName: root.objectName + "Footer"
+        visible: !root.collapsed || root.keepFooter
+        // Collapsed on the right, the panel is a zero-width edge: lay the
+        // footer over the drawing where the panel was.
+        x: root.collapsed && !root.onLeft ? Theme.grid - root.panelWidth : Theme.grid
+        width: root.panelWidth - 2 * Theme.grid
+        // Ends one empty cell above the window's bottom edge.
+        y: Theme.snap(root.height) - Theme.grid - height
     }
 
     BookmarkTab {

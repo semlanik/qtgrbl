@@ -61,6 +61,8 @@ Item {
             verticalCenter: parent.verticalCenter
         }
 
+        // GRBL stores masks in one byte.
+        validator: IntValidator { bottom: 0; top: 255; locale: "C" }
         enabled: root.enabled
         onTextEdited: root.valueEdited(valueField.text)
     }

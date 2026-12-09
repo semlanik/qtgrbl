@@ -26,6 +26,7 @@
 #include "digitalnumberdisplay.h"
 #include "grblengine.h"
 #include "grbllanguage.h"
+#include "grblsettingsmodel.h"
 #include "grblstatus.h"
 #include "statepolicy.h"
 #include <QEvent>
@@ -34,6 +35,7 @@
 #include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
@@ -189,16 +191,24 @@ private slots:
     void queryableControllerReadsDuringConnect();
     void mainWindowPolicies_data();
     void mainWindowPolicies();
+    void consoleDoesNotStealFocus();
+    void buttonPressSurvivesConsoleFocus();
+    void consoleRegainsFocusAfterJog();
+    void consoleStaysBehindDialogs();
+    void stepPulseFieldRefusesBelowThree();
+    void cancelReachableWithRightPanelCollapsed();
     void messagePopupIsShared();
     void themeSelection();
     void languageSelection();
     void framelessWindowControls();
     void bottomMargin();
+    void operationPanelDocksAtRightPanelBottom();
     void sidePanelsCollapse_data();
     void sidePanelsCollapse();
     void jogControlsStayEnabled();
     void displayedLimits_data();
     void displayedLimits();
+    void displayNeverRepeatsNegative();
     void latePolicyCreation();
     void policyChanges_data();
     void policyChanges();
@@ -595,6 +605,21 @@ void TestStateMachine::mainWindowPolicies_data()
                                   << true;
     QTest::newRow("console-running")
         << QString("consoleInput") << QStringList{ "connected", "running" } << false;
+    // Hold acts while GRBL runs, jogs or idles (it then blocks streaming);
+    // it does nothing during the handshake, homing, door, sleep or check. An
+    // unparsed report keeps it, as a safety control.
+    for (const auto *st : { "idle", "running", "jog", "unknown" })
+        QTest::newRow(qPrintable(QString("hold-") + st))
+            << QString("holdButton") << QStringList{ "connected", st } << true;
+    for (const auto *st : { "hold", "alarm", "door", "sleep", "check", "home" })
+        QTest::newRow(qPrintable(QString("hold-") + st))
+            << QString("holdButton") << QStringList{ "connected", st } << false;
+    for (const auto *phase : { "openPort", "readSettings", "readGCodeState" })
+        QTest::newRow(qPrintable(QString("hold-connecting-") + phase))
+            << QString("holdButton") << QStringList{ "connecting", phase } << false;
+    QTest::newRow("hold-disconnecting")
+        << QString("holdButton") << QStringList{ "disconnecting" } << false;
+    QTest::newRow("hold-disconnected") << QString("holdButton") << QStringList{ } << false;
     QTest::newRow("reset-alarm-alarm")
         << QString("resetAlarmButton") << QStringList{ "connected", "alarm" } << true;
     QTest::newRow("reset-alarm-idle")
@@ -629,6 +654,308 @@ void TestStateMachine::mainWindowPolicies()
     // binding loops); this test checks policies only.
     warnings->clear();
 }
+// The console reclaims focus so typing reaches it after a button click, but
+// it must leave focus with another text field (jog targets, dialogs).
+void TestStateMachine::consoleDoesNotStealFocus()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    const QStringList states{ "connected", "idle" };
+    StatePolicyCollection::instance()->exitState("disconnected");
+    for (const auto &s : states)
+        StatePolicyCollection::instance()->enterState(s);
+    const auto leave = qScopeGuard([&] {
+        for (const auto &s : states)
+            StatePolicyCollection::instance()->exitState(s);
+    });
+    window->showNormal();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    auto *console = window->findChild<QQuickItem *>("consoleInput");
+    QVERIFY(console);
+    console->forceActiveFocus();
+    QTRY_VERIFY(console->hasActiveFocus());
+    QQuickItem *field = nullptr;
+    QQuickItem *button = nullptr;
+    for (auto *item : window->findChildren<QQuickItem *>()) {
+        if (!field && item->inherits("QQuickTextField") && item != console && item->isVisible()
+            && item->isEnabled())
+            field = item;
+        if (!button && item->inherits("QQuickAbstractButton") && item->isVisible()
+            && item->isEnabled())
+            button = item;
+    }
+    QVERIFY(field);
+    QVERIFY(button);
+    field->forceActiveFocus();
+    QTest::qWait(50);
+    QVERIFY2(field->hasActiveFocus(), "the console took focus from a text field");
+    QVERIFY(!console->hasActiveFocus());
+    // A control that edits no text gives focus back to the console.
+    button->forceActiveFocus();
+    QTRY_VERIFY(console->hasActiveFocus());
+}
+// The console takes focus back after a button click, not during it: a button
+// that loses focus while pressed cancels the press, and never emits clicked.
+void TestStateMachine::buttonPressSurvivesConsoleFocus()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    const QStringList states{ "connected", "alarm" };
+    StatePolicyCollection::instance()->exitState("disconnected");
+    for (const auto &s : states)
+        StatePolicyCollection::instance()->enterState(s);
+    const auto leave = qScopeGuard([&] {
+        for (const auto &s : states)
+            StatePolicyCollection::instance()->exitState(s);
+    });
+    window->showNormal();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    auto *console = window->findChild<QQuickItem *>("consoleInput");
+    auto *button = window->findChild<QQuickItem *>("homeButton");
+    QVERIFY(console);
+    QVERIFY(button);
+    QVERIFY(button->isEnabled());
+    console->forceActiveFocus();
+    QTRY_VERIFY(console->hasActiveFocus());
+    QSignalSpy clicked(button, SIGNAL(clicked()));
+    const QPoint centre =
+            button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+    for (int i = 1; i <= 2; ++i) {
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, centre);
+        QTest::qWait(50); // A real click: the event loop runs while the button is down.
+        QVERIFY2(button->property("pressed").toBool(), "the press was cancelled");
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, centre);
+        QCOMPARE(clicked.count(), i);
+        QTRY_VERIFY(console->hasActiveFocus());
+    }
+}
+// The console is disabled while jogging. A jog button released then still
+// has focus: once Idle enables the console, it must take focus back, or the
+// next Space typed for the console presses the jog button again.
+void TestStateMachine::consoleRegainsFocusAfterJog()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    auto *policies = StatePolicyCollection::instance();
+    policies->exitState("disconnected");
+    policies->enterState("connected");
+    policies->enterState("idle");
+    QString current = "idle";
+    const auto leave = qScopeGuard([&] {
+        policies->exitState(current);
+        policies->exitState("connected");
+    });
+    window->showNormal();
+    window->resize(1280, 800);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QTRY_COMPARE(window->height(), 800);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    auto *console = window->findChild<QQuickItem *>("consoleInput");
+    QVERIFY(console);
+    QQuickItem *jogButton = nullptr;
+    for (auto *item : window->findChildren<QQuickItem *>())
+        if (item->inherits("QQuickAbstractButton") && item->isVisible() && item->isEnabled()
+            && QQmlProperty(item, "icon.source").read().toString().contains("jog-up"))
+            jogButton = item;
+    QVERIFY(jogButton);
+    console->forceActiveFocus();
+    QTRY_VERIFY(console->hasActiveFocus());
+    const QPoint centre =
+            jogButton->mapToScene(QPointF(jogButton->width() / 2, jogButton->height() / 2))
+                    .toPoint();
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, centre);
+    QTest::qWait(50);
+    QVERIFY(jogButton->property("pressed").toBool());
+    // GRBL reports Jog: the console is disabled.
+    policies->exitState("idle");
+    policies->enterState("jog");
+    current = "jog";
+    QTest::qWait(50);
+    QVERIFY(!console->isEnabled());
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, centre);
+    QTest::qWait(50); // Still Jog while it decelerates.
+    policies->exitState("jog");
+    policies->enterState("idle");
+    current = "idle";
+    QTRY_VERIFY(console->isEnabled());
+    QTRY_VERIFY2(console->hasActiveFocus(),
+                 qPrintable(QString("focus stays on %1").arg(
+                         window->activeFocusItem() ? window->activeFocusItem()->metaObject()->className()
+                                                   : "nothing")));
+}
+// An open dialog keeps the keyboard: a modal popup (alarm/error) must not
+// hand Enter to the console behind it, and a non-modal dialog must keep focus
+// so Escape closes it.
+void TestStateMachine::consoleStaysBehindDialogs()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    const QStringList states{ "connected", "idle" };
+    StatePolicyCollection::instance()->exitState("disconnected");
+    for (const auto &s : states)
+        StatePolicyCollection::instance()->enterState(s);
+    const auto leave = qScopeGuard([&] {
+        for (const auto &s : states)
+            StatePolicyCollection::instance()->exitState(s);
+    });
+    window->showNormal();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    auto *console = window->findChild<QQuickItem *>("consoleInput");
+    auto *popup = window->findChild<QObject *>("messagePopup");
+    auto *settings = window->findChild<QObject *>("settingsDialog");
+    QVERIFY(console && popup && settings);
+    console->forceActiveFocus();
+    QTRY_VERIFY(console->hasActiveFocus());
+
+    QVERIFY(QMetaObject::invokeMethod(popup, "show", Q_ARG(QVariant, QString("error"))));
+    QTRY_VERIFY(popup->property("opened").toBool());
+    QTest::qWait(100);
+    const bool consoleBehindModal = console->hasActiveFocus();
+    QVERIFY(QMetaObject::invokeMethod(popup, "show", Q_ARG(QVariant, QString())));
+    QTRY_VERIFY(!popup->property("visible").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(settings, "open"));
+    QTRY_VERIFY(settings->property("opened").toBool());
+    QTest::qWait(100);
+    const bool consoleBehindSettings = console->hasActiveFocus();
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTest::qWait(100);
+    const bool escapeClosed = !settings->property("visible").toBool();
+    if (!escapeClosed)
+        QMetaObject::invokeMethod(settings, "close");
+    QVERIFY2(!consoleBehindModal && !consoleBehindSettings && escapeClosed,
+             qPrintable(QString("console focused behind the modal popup: %1, behind settings: "
+                                "%2; Escape closed settings: %3")
+                                .arg(consoleBehindModal)
+                                .arg(consoleBehindSettings)
+                                .arg(escapeClosed)));
+    // Closed, the dialog gives the keyboard back to the console.
+    QTRY_VERIFY(console->hasActiveFocus());
+}
+// GRBL refuses $0 (step pulse) below 3 µs and the model drops such an edit:
+// the field must show it as unacceptable, not take it silently.
+void TestStateMachine::stepPulseFieldRefusesBelowThree()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    window->showNormal();
+    window->resize(1280, 800);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *model = QtGrbl::GrblEngine::instance()->settings();
+    model->parseItemData("$0=10");
+    model->parseItemData("$1=25");
+    const auto forget = qScopeGuard([model] { model->clear(); });
+    auto *settings = window->findChild<QObject *>("settingsDialog");
+    QVERIFY(settings);
+    QVERIFY(QMetaObject::invokeMethod(settings, "open"));
+    QTRY_VERIFY(settings->property("opened").toBool());
+    const auto close = qScopeGuard([&] { QMetaObject::invokeMethod(settings, "close"); });
+    QObject *stepPulse = nullptr, *other = nullptr;
+    // Delegates are in the dialog's visual tree, not its QObject tree.
+    std::function<void(QQuickItem *, QList<QQuickItem *> &)> collect =
+            [&collect](QQuickItem *item, QList<QQuickItem *> &items) {
+                items.append(item);
+                for (auto *child : item->childItems())
+                    collect(child, items);
+            };
+    QTRY_VERIFY([&] {
+        QList<QQuickItem *> items;
+        collect(settings->property("contentItem").value<QQuickItem *>(), items);
+        for (auto *item : items) {
+            if (!item->property("minimum").isValid())
+                continue;
+            if (item->property("name").toString().contains("Step pulse"))
+                stepPulse = item;
+            else
+                other = item;
+        }
+        return stepPulse && other;
+    }());
+    QCOMPARE(stepPulse->property("validator").value<QObject *>()->property("bottom").toInt(), 3);
+    QCOMPARE(other->property("validator").value<QObject *>()->property("bottom").toInt(), 0);
+}
+// U30 (fifth review). Progress, the last error and Cancel live in the right
+// toolbar's operation panel: collapsing the toolbar while an error or active
+// operation exists must not hide them off-screen, or a held job has no visible
+// Cancel.
+void TestStateMachine::cancelReachableWithRightPanelCollapsed()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    window->showNormal();
+    window->resize(1280, 800);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QFile dummy(dir.filePath("clear.nc"));
+    QVERIFY(dummy.open(QFile::WriteOnly));
+    dummy.close();
+    auto *engine = QtGrbl::GrblEngine::instance();
+    const auto clearError = qScopeGuard([&] {
+        engine->setFilePath(QUrl::fromLocalFile(dummy.fileName()).toString());
+    });
+    engine->setFilePath(QUrl::fromLocalFile(dir.filePath("missing.nc")).toString());
+    QVERIFY(!engine->error().isEmpty());
+    auto *tab = window->findChild<QQuickItem *>("rightPanelTab");
+    auto *side = window->findChild<QQuickItem *>("rightPanel");
+    QVERIFY(tab && side);
+    QVERIFY(QMetaObject::invokeMethod(tab, "clicked"));
+    QTRY_VERIFY(side->property("collapsed").toBool());
+    auto *cancel = window->findChild<QQuickItem *>("cancelOperationButton");
+    auto *panel = window->findChild<QQuickItem *>("operationPanel");
+    QVERIFY2(cancel && cancel->isVisible() && panel && panel->isVisible(),
+             "the operation panel is hidden with the right toolbar");
+    const QRectF panelBox = panel->mapRectToScene(panel->boundingRect());
+    QVERIFY2(panelBox.width() > 0 && panelBox.height() > 0 && panelBox.left() >= 0
+                     && panelBox.right() <= window->width() && panelBox.top() >= 0
+                     && panelBox.bottom() <= window->height(),
+             "the operation panel is outside the window when the right toolbar is collapsed");
+}
 void TestStateMachine::bottomMargin()
 {
     machine->setProperty("running", false);
@@ -659,6 +986,83 @@ void TestStateMachine::bottomMargin()
                                     .arg(height - bottom)));
         }
     }
+}
+// The operation panel (last error, job progress, Cancel) sits at the bottom of
+// the right toolbar, one empty cell above the window's bottom edge, below the
+// scrolling content. It always shows; without an error or a running operation
+// its note and its text are dashes, and Cancel is disabled.
+void TestStateMachine::operationPanelDocksAtRightPanelBottom()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    window->showNormal();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    window->resize(1280, 800);
+    QTRY_COMPARE(window->height(), 800);
+    QObject *stateMachine = nullptr;
+    for (auto *o : window->findChildren<QObject *>())
+        if (o->metaObject()->indexOfProperty("connectionError") >= 0)
+            stateMachine = o;
+    QVERIFY(stateMachine);
+    auto *panel = window->findChild<QQuickItem *>("operationPanel");
+    auto *rightPanel = window->findChild<QQuickItem *>("rightPanel");
+    auto *content = window->findChild<QQuickItem *>("rightPanelContent");
+    QVERIFY(panel);
+    QVERIFY(rightPanel);
+    QVERIFY(content);
+    QVERIFY(rightPanel->isAncestorOf(panel));
+    QTRY_COMPARE(rightPanel->height(), 800.0); // The resize has reached the layout.
+    auto *message = window->findChild<QQuickItem *>("operationMessage");
+    QVERIFY(message);
+    const QString placeholder("-----");
+    QTRY_VERIFY(panel->isVisible());
+    QCOMPARE(panel->property("note").toString(), placeholder);
+    QCOMPARE(message->property("text").toString(), placeholder);
+    auto *progress = window->findChild<QQuickItem *>("operationProgress");
+    auto *cancel = window->findChild<QQuickItem *>("cancelOperationButton");
+    QVERIFY(progress);
+    QVERIFY(cancel);
+    QVERIFY(panel->isAncestorOf(progress));
+    QVERIFY(panel->isAncestorOf(cancel));
+    // Both stay in place, so the panel keeps its height; nothing to cancel.
+    QVERIFY(progress->isVisible());
+    QVERIFY(cancel->isVisible());
+    QVERIFY(!cancel->isEnabled());
+    QCOMPARE(progress->property("value").toDouble(), 0.0);
+    const qreal idleHeight = panel->height();
+    stateMachine->setProperty("connectionError",
+                              "Controller interrupted the operation: ALARM:5");
+    QTRY_VERIFY(panel->isVisible());
+    QCOMPARE(panel->property("title").toString(), QString("Operation"));
+    QCOMPARE(panel->height(), idleHeight);
+    const QRectF r = panel->mapRectToScene(QRectF(0, 0, panel->width(), panel->height()));
+    // On the grid, ending one empty cell above the bottom edge.
+    QCOMPARE(window->height() - r.bottom(), 16.0);
+    QCOMPARE(int(r.top()) % 16, 0);
+    // The scrolling content ends two cells above it, as between sections.
+    const qreal contentBottom = content->mapToScene(QPointF(0, content->height())).y();
+    QCOMPARE(r.top() - contentBottom, 32.0);
+    QCOMPARE(panel->property("note").toString(), QString("CONNECTION"));
+    QCOMPARE(message->property("text").toString(),
+             QString("Controller interrupted the operation: ALARM:5"));
+    // Not in the preview any more.
+    auto *preview = window->findChild<QQuickItem *>("preview");
+    QVERIFY(preview);
+    QVERIFY(!preview->isAncestorOf(panel));
+    for (auto *item : preview->findChildren<QQuickItem *>())
+        QVERIFY2(!item->inherits("QQuickProgressBar") && !item->inherits("QQuickButton"),
+                 "the preview holds operation controls");
+    stateMachine->setProperty("connectionError", "");
+    QTRY_COMPARE(message->property("text").toString(), placeholder);
+    QVERIFY(panel->isVisible());
+    QCOMPARE(panel->property("note").toString(), placeholder);
 }
 void TestStateMachine::framelessWindowControls()
 {
@@ -955,6 +1359,41 @@ void TestStateMachine::displayedLimits()
     QVERIFY(!display.fits());
     display.setAfter(3);
     QCOMPARE(display.fits(), fits);
+}
+// While a value stops fitting, QML must never see the new digit count with
+// fits still true: the padding count goes negative (RangeError in repeat()).
+void TestStateMachine::displayNeverRepeatsNegative()
+{
+    DigitalNumberDisplayImpl display;
+    display.setBefore(3);
+    display.setValue(-5.0);
+    bool consistent = true;
+    auto check = [&] {
+        if (display.fits() && display.calculatedBefore() > display.before() + (display.negative() ? 0 : 1))
+            consistent = false;
+    };
+    connect(&display, &DigitalNumberDisplayImpl::calculatedBeforeChanged, this, check);
+    connect(&display, &DigitalNumberDisplayImpl::integerValueChanged, this, check);
+    connect(&display, &DigitalNumberDisplayImpl::negativeChanged, this, check);
+    display.setValue(12345.0);
+    display.setValue(-5.0);
+    display.setValue(-1000.0);
+    QVERIFY(consistent);
+
+    QQmlComponent component(qml.get());
+    component.setData("import QtQuick\nimport QtGrbl\nDigitalNumberDisplay { isValid: true; "
+                      "digitsBefore: 3; value: -5 }",
+                      QUrl());
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    QVERIFY(object);
+    warnings->clear();
+    for (double value : { 12345.0, -5.0, -1000.0, 7.0 })
+        object->setProperty("value", value);
+    for (const auto &args : *warnings)
+        QVERIFY2(!args.first().toString().contains("RangeError"),
+                 qPrintable(args.first().toString()));
 }
 void TestStateMachine::latePolicyCreation()
 {

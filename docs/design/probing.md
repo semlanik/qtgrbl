@@ -5,9 +5,15 @@ test suites described in [build and checks](build-and-checks.md).
 
 ## Workflow and coordinate frame
 
-`GrblEngine.probe` owns configuration, scan progress and completed maps. The
+`GrblEngine.probe` owns configuration, scan progress and completed maps. Progress
+returns to 0 whenever the map is dropped (a grid change, a new scan) or a scan
+is cancelled; a loaded map shows 100 %. The
 probe dialog configures an XY rectangle, columns/rows, absolute work-coordinate
 clearance/depth and probe feed. All UI/configuration distances are millimetres.
+Probe grid is available only in the `idle` UI state, like Start (not during
+the connection handshake), and stays disabled while any field is empty or incomplete (`Number("")`
+would be 0); the maximum segment field shows the controller's value again when
+it rejects an entry.
 Choose clearance above the whole surface and depth below contact. Start with a
 stopped machine; scanning explicitly stops the spindle and leaves it stopped.
 
@@ -21,13 +27,24 @@ The controller sets G21/G90/G94, raises to clearance and scans rows in serpentin
 order. `G4 P0` barriers wait for retract/XY motion completion. Each `G38.2` owns
 exactly one successful `[PRB:machineXYZ:1]` report; the following `ok` commits its
 sample. Reports are converted into the captured work frame and checked against
-expected XY/travel. Missing, duplicate, malformed or failed reports abort. Final
+expected XY/travel. The tolerance is report rounding plus half a step per axis
+(`$100`–`$102` from the `$$` snapshot), since GRBL moves to whole steps. Missing, duplicate, malformed or failed reports abort. Final
 retraction completes before restoring units/distance/feed/plane. Prior arc/probe modes
-restore as G0 because bare G2/G3/G38.x cannot be restored without moving.
+restore as G0 because bare G2/G3/G38.x cannot be restored without moving. G1
+without a positive feed (F0, G93 after its block, or one that does not write as a
+positive 6-decimal number) also restores as G0 with no F: GRBL rejects G1
+without a feed (error:22). G0 and G80 are kept. The compensator's final
+restore does the same.
+
+Each command has a deadline: G38.2 gets its travel time plus 15 s, other
+commands 300 s. It pauses while GRBL reports `Hold` or `Door`
+(`GrblProbeController::setHeld`), and the engine's 30 s silence watchdog also
+applies (see the transport note).
 
 A map becomes usable only after the entire scan and restoration succeed.
 Cancel, timeout, reset, controller errors and disconnects invalidate partial
-acquisition. Once motion commands have been sent, abort flushes/reset the session.
+acquisition. Once motion commands have been sent, abort holds the machine and resets it
+once it has stopped (see the transport note).
 
 ## Storage and interpolation
 
@@ -77,11 +94,26 @@ stack the preview above the configuration in a scrolling panel.
 
 `GCodeCompensator::transform()` preflights transactionally: failure produces no
 job output. It tracks unrounded nominal position and emits absolute mm commands
-with six decimals, converting units/feed and relative coordinates independently.
+with six decimals, converting units/feed and relative coordinates independently. An
+inch program ending in M2/M30 gets `G20` on that line, since program end does
+not reset the units. M3/M4/M5 and S on a moving line go on its first segment:
+in laser mode GRBL applies them with that block, while a line of their own
+syncs (stops) first. A move too short for a segment sends them with its motion
+mode (and feed), as under G0 a laser-mode M3 is disabled. T syncs nothing: it
+goes, as an integer, on the line before the move.
 It includes Z on XY-only moves, splits lines at grid boundaries, and refines both
 surface error and segment length. G2/G3 are linearized in G17/G18/G19, including
-R/IJK, full circles and helices. Arc grid crossings and compensated curvature
-bounds prevent missed ridges; inverse-time segments retain total block duration.
+R/IJK, full circles and helices. The sweep is computed as GRBL's `mc_arc()`
+does: travel within 5e-7 rad of zero is a full turn, so rounding in the start
+position cannot shrink a circle to a dot. An IJK arc whose end radius differs slightly
+from its start radius (GRBL allows it and ends at the target) blends the
+radius along the arc, so no chord jumps radially at the end; its grid crossings
+are searched between those of the two circles, and its bounds use the larger
+radius and the change. Arc grid crossings and compensated curvature
+bounds prevent missed ridges; inverse-time segments retain total block duration. Steps shorter than
+0.1 µm (a grid line a hair before the end) merge into their neighbour, the
+endpoint kept, so no G93 segment gets an absurd feed; in G93 the shortest step
+also grows with F × move length / 10^8, keeping each segment's F within 10^8.
 
 Current XY and every compensated path must remain inside coverage. Coordinate
 changes (G10/G28/G30/G53/G92 or another WCS), probing inside a compensated file,

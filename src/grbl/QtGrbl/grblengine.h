@@ -104,9 +104,15 @@ public:
     QtGrbl::GrblJogController *jog() const { return m_jog.get(); }
 
     Q_INVOKABLE void resetState();
+    // Before the application quits: hold a machine that may be moving and
+    // close the port once the '!' is written. Never resets (that would raise
+    // ALARM:3 mid-motion); GRBL keeps its position in the hold.
+    void shutdown();
 
     Q_INVOKABLE void applySettings();
     Q_INVOKABLE void saveSettings(const QUrl &fileUrl) const;
+    // Drops jog lines still waiting in the transport queue; returns how many.
+    int withdrawQueuedJogs();
 
 signals:
     void busyChanged();
@@ -120,6 +126,8 @@ signals:
     void sendCommand(const QByteArrayList &command, QtGrbl::CommandPriority prio);
     void gcodeStateChanged();
     void grblStateChanged();
+    // Every acknowledged line (ok or error), session or not.
+    void commandAcknowledged(const QByteArray &command, bool success);
 
 private:
     enum class Operation { None, StartProbe, StartFile, Probe, Stream, Finish };
@@ -131,7 +139,16 @@ private:
     void commandFinished(const QByteArray &command, bool success);
     void sendNextLine();
     void finishOperation();
-    void abortOperation(const QString &reason);
+    void abortOperation(const QString &reason, bool controllerStopped = false);
+    void startWatch();
+    void watchResponse(const QByteArray &line);
+    void startLineTimeout();
+    void updatePolling();
+    void endWatch();
+    void beginStop();
+    void receiveStopResponse(const QByteArray &response);
+    void resetStoppedMachine();
+    void endStop();
     void setError(const QString &error);
     QString automaticMapPath() const;
     Operation m_operation = Operation::None;
@@ -143,6 +160,28 @@ private:
     QByteArrayList m_job;
     qsizetype m_jobIndex = 0;
     QTimer m_operationTimeout;
+    // Running sessions: a silence watchdog fed by every reply, and the current
+    // line's acknowledgement deadline, paused while GRBL reports Hold or Door.
+    QTimer m_silenceTimeout;
+    // GRBL answers status requests while it runs, holds, dwells or waits for
+    // planner space (protocol_execute_realtime() in its loops), so a running
+    // session hears from it every StatusUpdateInterval. Silence this long
+    // means it has gone away.
+    int m_silenceLimit = 30000;
+    int m_lineTimeout = 300000;
+    bool m_held = false;
+    bool m_homing = false;
+    bool m_watchPolling = false; // A session's watchdog needs status reports.
+    // An aborted session that may be moving is held first and reset only once
+    // GRBL reports it stopped; the transport stays owned until then.
+    bool m_stopping = false;
+    bool m_expectOwnBanner = false; // The stop's Ctrl-X: its banner keeps compensation.
+    bool m_stopSawJog = false; // Only a cancelled jog ends a stop in Idle.
+    bool m_resyncing = false; // After a snapshot query timed out.
+    bool m_stopPolling = false; // A stop waits for a stopped report.
+    bool m_pollingRequested = false; // subscribeStatusUpdate() (the UI).
+    bool m_settingsPending = false; // requestSettings() not yet acknowledged.
+    QTimer m_stopTimeout;
     std::unique_ptr<GrblProbeController> m_probe;
 
     QFile m_file;

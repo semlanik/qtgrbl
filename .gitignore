@@ -78,3 +78,8 @@ build
 # Local agent skills, not part of the project
 skills/
 AGENTS.md
+
+# Local code review notes and their regression tests
+CODE_REVIEW.md
+TODO.md
+tests/review/

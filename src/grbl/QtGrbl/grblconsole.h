@@ -84,6 +84,10 @@ signals:
     void noStatusChanged(bool noStatus);
 
 private:
+    static constexpr int MaxRecords = 5000;
+    static constexpr int TrimRecords = 500; // Dropped at once, oldest first.
+    static constexpr size_t MaxHistory = 500;
+    void addRecord(GrblConsoleRecord *record);
     QFile m_logFile;
     bool m_saveToFile;
     std::list<QString> m_inputHistory;

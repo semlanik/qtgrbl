@@ -27,6 +27,12 @@
 
 #include "grblengine.h"
 #include "grblsettingsmodel.h"
+#include "grblstatus.h"
+#include "qtgrblcommon.h"
+
+#include <QScopeGuard>
+
+#include <algorithm>
 
 Q_STATIC_LOGGING_CATEGORY(JogTraces, "qtgbl.jog.traces")
 
@@ -39,6 +45,19 @@ inline QByteArray valueToGCode(QLatin1StringView gCodeTemplate, double value)
 // GRBL applies the modal units to jog targets. Limits and feed are millimetres,
 // so select G21 for the jog itself; GRBL restores the modal state afterwards.
 constexpr QByteArrayView jogGCode("$J=G21G53");
+// The jog buttons move relative to where the machine is: before homing its
+// machine coordinates are only where it was powered up (MPos 0).
+constexpr QByteArrayView relativeJogGCode("$J=G21G91");
+// A button jog runs until released. Unknown travel: a bounded step.
+constexpr double UnknownTravelStep = 10.0;
+// Jog feed until $25 (homing seek rate) is known.
+constexpr double DefaultFeedRate = 250.0;
+// Homed: stop this far inside GRBL's envelope [-travel, 0], off the switches.
+// A short axis keeps half its travel between the two margins.
+double envelopeMargin(double travel)
+{
+    return std::min(1.0, travel / 4);
+}
 constexpr QLatin1StringView xGCode(" X%1");
 constexpr QLatin1StringView yGCode(" Y%1");
 constexpr QLatin1StringView zGCode(" Z%1");
@@ -53,6 +72,25 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
 {
     Q_ASSERT(settings != nullptr);
     Q_ASSERT(engine != nullptr);
+    // A jog requested while the previous one was still cancelling goes out
+    // once GRBL reports Idle; any other state (alarm, door...) drops it.
+    connect(engine->grblStatus(), &GrblStatus::grblStateChanged, this, [this] {
+        // An alarm (lost position, or a reboot locked by $22): the machine
+        // must be homed again.
+        if (m_engine->grblStatus()->grblState() == GrblStatus::GrblState::Alarm)
+            m_homed = false;
+        if (m_pendingJog.isEmpty())
+            return;
+        const auto state = m_engine->grblStatus()->grblState();
+        if (state == GrblStatus::GrblState::Jog)
+            return;
+        const auto command = std::exchange(m_pendingJog, { });
+        if (state == GrblStatus::GrblState::Idle) {
+            qCDebug(JogTraces, "Previous jog cancelled, sending %s", command.constData());
+            send(command);
+        }
+    });
+    connect(engine, &GrblEngine::commandAcknowledged, this, &GrblJogController::acknowledged);
     connect(settings, &GrblSettingsModel::settingUpdated, this, [settings, this](int code) {
         decltype(&GrblJogController::setXLimits) setter = nullptr;
         switch (code) {
@@ -65,10 +103,27 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
         case 132:
             setter = &GrblJogController::setZLimits;
             break;
-        case 25:
-            if (const auto *setting = static_cast<const FloatSetting *>(settings->setting(code))) {
-                setFeedRate(setting->value);
+        case 25: {
+            // Unknown (after a disconnect) or 0: GRBL rejects a jog at F0.
+            const auto *setting = static_cast<const FloatSetting *>(settings->setting(code));
+            setFeedRate(setting && setting->value > 0 ? setting->value : DefaultFeedRate);
+            return;
+        }
+        case 13:
+        case 22: {
+            const auto *setting = static_cast<const BoolSetting *>(settings->setting(code));
+            const bool value = setting && setting->value;
+            if (code == 22) {
+                // Changed, or cleared by a disconnect: home again.
+                if (m_homingEnabled != value)
+                    m_homed = false;
+                m_homingEnabled = value;
+            } else if (m_reportInches != value) {
+                m_reportInches = value;
+                emit reportInchesChanged();
             }
+            return;
+        }
         default:
             return;
         }
@@ -76,16 +131,23 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
         if (setter) {
             qDebug() << "settingUpdated" << code;
             const auto *setting = static_cast<const FloatSetting *>(settings->setting(code));
-            if (!setting)
+            // No travel ($13x=0, or unknown) is no envelope, not a 1 mm one.
+            // Stay 1 mm off the home switch, or half a shorter travel: the
+            // envelope is never empty or inverted.
+            if (!setting || !(setting->value > 0)) {
                 (this->*setter)(0.0, 0.0);
-            else
-                (this->*setter)(setting->value * -1.0, -1.0);
+            } else {
+                (this->*setter)(setting->value * -1.0, -envelopeMargin(setting->value));
+            }
         }
     });
 }
 
 bool GrblJogController::jog(QString x, QString y, QString z)
 {
+    // Machine coordinates within a travel that is not known yet: refuse.
+    if (!limitsKnown())
+        return false;
     return jogImpl(x.toDouble(), y.toDouble(), z.toDouble());
 }
 
@@ -99,22 +161,49 @@ bool GrblJogController::jog(JogDirections directions)
         return false;
     }
 
-    // TODO: consider inversion mask
-    QByteArray gcode(jogGCode);
+    const auto *status = m_engine->grblStatus();
+    const auto mPos = status->mPos();
+    // How far an axis may move in direction sign: its travel, or with homing
+    // enabled the room left inside GRBL's envelope [-travel, 0] (MPos is
+    // reported in inches when $13 is set).
+    const auto distance = [&](double upperLimit, double position, double sign) {
+        const double travel = -upperLimit;
+        if (!(travel > 0))
+            return UnknownTravelStep;
+        if (!m_homingEnabled || !m_homed || !status->mPosKnown())
+            return travel;
+        const double mm = m_reportInches ? position * 25.4 : position;
+        const double margin = envelopeMargin(travel);
+        const double room = sign > 0 ? -margin - mm : mm + travel - margin;
+        return std::min(travel, room);
+    };
+    QByteArray gcode(relativeJogGCode);
+    bool moves = false;
+    const auto axis = [&](QLatin1StringView word, double upperLimit, double position,
+                          double sign) {
+        const double d = distance(upperLimit, position, sign);
+        if (d < 0.001)
+            return; // At the edge of the envelope already.
+        gcode.append(valueToGCode(word, sign * d));
+        moves = true;
+    };
     if (directions.testFlag(JogDirection::Left))
-        gcode.append(valueToGCode(xGCode, m_xUpperLimit));
+        axis(xGCode, m_xUpperLimit, mPos.x(), -1);
     else if (directions.testFlag(JogDirection::Right))
-        gcode.append(valueToGCode(xGCode, m_xLowerLimit));
+        axis(xGCode, m_xUpperLimit, mPos.x(), 1);
 
+    // Back (the up arrow) moves toward +Y, as the work-envelope view draws Y+ up.
     if (directions.testFlag(JogDirection::Back))
-        gcode.append(valueToGCode(yGCode, m_yUpperLimit));
+        axis(yGCode, m_yUpperLimit, mPos.y(), 1);
     else if (directions.testFlag(JogDirection::Front))
-        gcode.append(valueToGCode(yGCode, m_yLowerLimit));
+        axis(yGCode, m_yUpperLimit, mPos.y(), -1);
 
     if (directions.testFlag(JogDirection::Down))
-        gcode.append(valueToGCode(zGCode, m_zUpperLimit));
+        axis(zGCode, m_zUpperLimit, mPos.z(), -1);
     else if (directions.testFlag(JogDirection::Up))
-        gcode.append(valueToGCode(zGCode, m_zLowerLimit));
+        axis(zGCode, m_zUpperLimit, mPos.z(), 1);
+    if (!moves)
+        return false;
 
     // Use hald of Homing seek rate by now. If setting is not received from machine fall back to 250 mm/min.
     gcode.append(valueToGCode(feedGCode, m_feedRate));
@@ -137,10 +226,25 @@ bool GrblJogController::jogImpl(const QByteArray &command)
     auto *engine = m_engine;
     switch (engine->grblStatus()->grblState()) {
     case GrblStatus::GrblState::Jog:
+        // GRBL flushes its planner when a jog cancel completes (plan_reset()
+        // in protocol.c), dropping any jog accepted before then. Send this one
+        // once the cancel has finished and GRBL reports Idle.
         qCDebug(JogTraces, "Another jog is active cancel it");
-        cancel();
-        break;
+        sendCancel();
+        m_pendingJog = command;
+        return true;
     case GrblStatus::GrblState::Idle:
+        // Released before GRBL acknowledged it: GRBL may still be parsing
+        // that jog and would drop a cancel sent now. Send this one after the
+        // repeated cancel, from acknowledged(); GRBL parses it once that
+        // cancel has ended. The window is one line parse; an unanswered jog
+        // expires after 1 s.
+        if (m_cancelOnAck && m_unackedSince.isValid() && m_unackedSince.elapsed() < 1000) {
+            qCDebug(JogTraces, "Previous jog not acknowledged yet, waiting");
+            m_pendingJog = command;
+            return true;
+        }
+        m_pendingJog.clear();
         break;
     default:
         qCDebug(JogTraces) << "Jog is disabled in " << engine->grblStatus()->grblState()
@@ -150,18 +254,58 @@ bool GrblJogController::jogImpl(const QByteArray &command)
 
     qCDebug(JogTraces) << "Start jogging in " << engine->grblStatus()->grblState() << " state";
     qCDebug(JogTraces, "Make jog with following GCode %s", qPrintable(command));
-    engine->sendCommand(command, QtGrbl::CommandPriority::Back);
+    send(command);
     return true;
 }
 
+void GrblJogController::send(const QByteArray &command)
+{
+    m_unackedJog = command;
+    m_unackedSince.start();
+    m_cancelOnAck = false;
+    m_engine->sendCommand(command, QtGrbl::CommandPriority::Back);
+}
+
+void GrblJogController::acknowledged(const QByteArray &command, bool success)
+{
+    if (success && grblHomingLine(command))
+        m_homed = true; // GRBL acknowledges $H when the cycle has ended.
+    if (m_unackedJog.isEmpty() || command.trimmed() != m_unackedJog)
+        return;
+    m_unackedJog.clear();
+    if (!std::exchange(m_cancelOnAck, false))
+        return;
+    if (success) {
+        qCDebug(JogTraces, "Jog acknowledged after its release, cancel again");
+        sendCancel();
+    }
+    // Pressed again meanwhile and still held.
+    if (const auto command = std::exchange(m_pendingJog, { }); !command.isEmpty()) {
+        qCDebug(JogTraces, "Sending the jog pressed before the acknowledgement");
+        send(command);
+    }
+}
+
 bool GrblJogController::cancel()
+{
+    m_pendingJog.clear(); // A released button also withdraws a queued jog.
+    // A jog may wait in the transport queue behind a line awaiting its "ok"
+    // (a G4 dwell reports Idle). GRBL drops 0x85 outside Jog, so withdraw it.
+    if (m_engine->withdrawQueuedJogs() > 0)
+        m_unackedJog.clear(); // Never sent, so never acknowledged.
+    sendCancel();
+    // Sent but not yet parsed: GRBL may drop this 0x85, so repeat it on the ok.
+    m_cancelOnAck = !m_unackedJog.isEmpty();
+    return true;
+}
+
+void GrblJogController::sendCancel()
 {
     // 0x85
     auto *engine = m_engine;
     qCDebug(JogTraces, "Jog cancel");
     // Realtime, so the cancel reaches GRBL even while a line awaits its "ok".
     engine->sendCommand("\x85", QtGrbl::CommandPriority::Realtime);
-    return true;
 }
 
 qreal GrblJogController::xUpperLimit() const
@@ -196,6 +340,11 @@ qreal GrblJogController::zLowerLimit() const
 
 void GrblJogController::setXLimits(qreal upper, qreal lower)
 {
+    const bool wasKnown = limitsKnown();
+    const auto notify = qScopeGuard([this, wasKnown] {
+        if (limitsKnown() != wasKnown)
+            emit limitsKnownChanged();
+    });
     qCDebug(JogTraces) << "setXLimits" << upper << "," << lower;
 
     if (m_xUpperLimit != upper) {
@@ -211,6 +360,11 @@ void GrblJogController::setXLimits(qreal upper, qreal lower)
 
 void GrblJogController::setYLimits(qreal upper, qreal lower)
 {
+    const bool wasKnown = limitsKnown();
+    const auto notify = qScopeGuard([this, wasKnown] {
+        if (limitsKnown() != wasKnown)
+            emit limitsKnownChanged();
+    });
     qCDebug(JogTraces) << "setYLimits" << upper << "," << lower;
     if (m_yUpperLimit != upper) {
         m_yUpperLimit = upper;
@@ -225,6 +379,11 @@ void GrblJogController::setYLimits(qreal upper, qreal lower)
 
 void GrblJogController::setZLimits(qreal upper, qreal lower)
 {
+    const bool wasKnown = limitsKnown();
+    const auto notify = qScopeGuard([this, wasKnown] {
+        if (limitsKnown() != wasKnown)
+            emit limitsKnownChanged();
+    });
     qCDebug(JogTraces) << "setZLimits" << upper << "," << lower;
     if (m_zUpperLimit != upper) {
         m_zUpperLimit = upper;
@@ -244,6 +403,8 @@ qreal GrblJogController::feedRate() const
 
 void GrblJogController::setFeedRate(qreal newFeedRate)
 {
+    if (!(newFeedRate > 0)) // GRBL rejects a jog without a positive feed.
+        return;
     if (qFuzzyCompare(m_feedRate, newFeedRate))
         return;
     m_feedRate = newFeedRate;

@@ -43,6 +43,12 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid $13 report-units setting"));
         reportScale = line == "$13=1" ? 25.4 : 1;
         m_reporting = true;
+    } else if (line.startsWith("$100=") || line.startsWith("$101=") || line.startsWith("$102=")) {
+        bool ok = false;
+        const double steps = line.mid(5).toDouble(&ok);
+        if (!ok || !std::isfinite(steps) || steps <= 0)
+            return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid steps per millimetre"));
+        stepsPerMm[line.at(3) - '0'] = steps;
     } else if (line.startsWith("[GC:")) {
         if (!line.endsWith(']'))
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Malformed modal report"));
@@ -89,9 +95,10 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
         if (!std::isfinite(feed))
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Nonfinite modal feed rate"));
         m_modal = units && distance && feedMode && wcs && planeFound && motionFound && feedFound;
-        if (!m_modal)
+        if (!m_modal) {
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot",
                                           "Incomplete/unsupported modal report"));
+        }
     } else if (line.startsWith("[G") || line.startsWith("[TLO:")) {
         if (!m_reporting || !m_modal)
             return true;
@@ -134,9 +141,10 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
                 if (found || !Numeric::triplet(field.mid(5), p, reportScale))
                     return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Malformed position report"));
                 position = p;
-                if (field.startsWith("MPos:"))
+                if (field.startsWith("MPos:")) {
                     for (int i = 0; i < 3; ++i)
                         position[i] -= offset[i];
+                }
                 found = true;
             }
         }
@@ -152,10 +160,18 @@ bool MachineSnapshot::ready() const
 }
 QByteArray MachineSnapshot::restoreModes() const
 {
-    return (unitScale == 1 ? QByteArray("G21") : QByteArray("G20"))
+    // GRBL rejects G1 without a positive feed (error:22), and F0 is no feed:
+    // without one, restore G0 (the scan's own moves left GRBL in G0 anyway).
+    // A feed must also format to a positive number: not empty, not zero.
+    const auto feedText = Numeric::format(inverseTime ? feed : feed / unitScale);
+    const bool hasFeed = feed > 0 && !feedText.isEmpty() && feedText != "0.000000";
+    const int restoredMotion =
+            motion == 2 || motion == 3 || motion >= 380 || (motion == 1 && !hasFeed) ? 0 : motion;
+    QByteArray line = (unitScale == 1 ? QByteArray("G21") : QByteArray("G20"))
         + (incremental ? " G91" : " G90") + (inverseTime ? " G93" : " G94") + " G"
-        + QByteArray::number(plane) + " G"
-        + QByteArray::number(motion == 2 || motion == 3 || motion >= 380 ? 0 : motion) + " F"
-        + Numeric::format(inverseTime ? feed : feed / unitScale);
+        + QByteArray::number(plane) + " G" + QByteArray::number(restoredMotion);
+    if (hasFeed)
+        line += " F" + feedText;
+    return line;
 }
 } // namespace QtGrbl

@@ -437,9 +437,10 @@ void TestProbeView::renderDialog()
     QVERIFY(preview);
     QVERIFY(preview->width() <= 610);
     QVERIFY(preview->height() >= 300);
-    if (qEnvironmentVariableIsSet("QTGRBL_RENDER_OUTPUT"))
+    if (qEnvironmentVariableIsSet("QTGRBL_RENDER_OUTPUT")) {
         QVERIFY(window.grabWindow().save(qEnvironmentVariable("QTGRBL_RENDER_OUTPUT")
                                          + ".dialog.png"));
+    }
     QCOMPARE(warnings.size(), 0);
     QVERIFY(QMetaObject::invokeMethod(dialog.get(), "close"));
 }
