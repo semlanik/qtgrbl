@@ -65,6 +65,9 @@ Disconnect clears ownership and buffers. `NoError` notifications are ignored.
 `acquire(owner)` succeeds only while connected, Idle, unowned and with no pending
 commands. `sendOwnedCommand()` accepts that owner's command; normal queued calls
 are rejected until release. Realtime status/hold/reset remain available.
+`claim(owner)` takes ownership in any state (unless someone else owns it): a
+manual stop holds it from the hold until its reset, so no console or jog line
+reaches GRBL while it decelerates.
 
 The engine sequences fresh snapshot queries and routes acknowledgements to its
 probe controller or file sender. A file that cannot be opened

@@ -773,8 +773,11 @@ void GrblEngine::stop()
     // cancelled session does. M5/M0 would only run after the planned motion
     // (protocol_buffer_synchronize()), and 0x85 cancels only a jog.
     m_serialEngine->clearCommandQueue();
-    if (!m_stopping && m_serialEngine->isConnected())
+    if (!m_stopping && m_serialEngine->isConnected()) {
+        // Until the reset, nothing else may reach GRBL (endStop() releases).
+        m_serialEngine->claim(this);
         beginStop();
+    }
 }
 
 void GrblEngine::returnToZero()

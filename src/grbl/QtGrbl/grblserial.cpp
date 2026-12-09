@@ -228,6 +228,13 @@ bool GrblSerial::acquire(QObject *owner)
     m_owner = owner;
     return true;
 }
+bool GrblSerial::claim(QObject *owner)
+{
+    if (!owner || (m_owner && m_owner != owner))
+        return false;
+    m_owner = owner;
+    return true;
+}
 void GrblSerial::release(QObject *owner)
 {
     if (m_owner == owner)
@@ -260,7 +267,7 @@ void GrblSerial::sendCommand(QByteArrayList commands, QtGrbl::CommandPriority pr
 void GrblSerial::enqueue(QObject *owner, QByteArrayList commands, QtGrbl::CommandPriority prio)
 {
     if (m_owner && m_owner != owner && prio != CommandPriority::Realtime) {
-        qWarning() << "Command rejected: a probing/file session owns the transport";
+        qWarning() << "Command rejected: a probing/file session or a stop owns the transport";
         return;
     }
     if (!m_port || !m_port->isOpen()) {

@@ -80,6 +80,9 @@ public:
     void clearCommandQueue();
     bool connectPortName(const QString &name);
     bool acquire(QObject *owner);
+    // Ownership whatever the state, for a stop: only realtime bytes from
+    // others pass until release(). False if another owner holds it.
+    bool claim(QObject *owner);
     void release(QObject *owner);
     void sendOwnedCommand(QObject *owner, const QByteArray &command);
     void discardPendingCommands(bool keepActive = false);
