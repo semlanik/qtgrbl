@@ -64,8 +64,9 @@ bool words(const QByteArray &raw, std::vector<Word> &result, QString &error)
                 return false;
             }
             comment = false;
-        } else if (!comment && !std::isspace(static_cast<unsigned char>(c)))
+        } else if (!comment && !std::isspace(static_cast<unsigned char>(c))) {
             clean += c;
+        }
     }
     if (comment) {
         error = QCoreApplication::translate("GCodeCompensator", "Unterminated comment");
@@ -137,14 +138,16 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
     if (!map.isValid() || !initial.ready() || !Numeric::finite(initial.position)
         || !std::isfinite(opt.referenceZ) || !std::isfinite(opt.maximumSegmentLength)
         || opt.maximumSegmentLength < 0.001 || !std::isfinite(opt.chordTolerance)
-        || opt.chordTolerance < 0.000001 || opt.maximumOutputLines < 1)
+        || opt.chordTolerance < 0.000001 || opt.maximumOutputLines < 1) {
         return fail(QCoreApplication::
                         translate("GCodeCompensator",
                                   "Invalid map, machine snapshot or compensation limits"));
-    if (!map.contains(initial.position[0], initial.position[1]))
+    }
+    if (!map.contains(initial.position[0], initial.position[1])) {
         return fail(QCoreApplication::translate("GCodeCompensator",
                                                 "Current XY position is outside the probed area; "
                                                 "move inside before starting"));
+    }
     QByteArrayList generated;
     auto append = [&](const QByteArray &line) {
         if (line.isEmpty())
@@ -182,10 +185,11 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
             return lineFail(parseError);
         if (tokens.empty())
             continue;
-        if (ended)
+        if (ended) {
             return lineFail(QCoreApplication::
                                 translate("GCodeCompensator",
                                           "Commands after end of program are not supported"));
+        }
         std::array<double, 26> values{ };
         std::array<bool, 26> present{ };
         std::vector<double> gcodes;
@@ -211,35 +215,39 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
             // M words can coexist if they belong to different GRBL modal groups.
             if (word.letter == 'M') {
                 int code = int(word.value);
-                if (code != word.value)
+                if (code != word.value) {
                     return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                 "Fractional M code"));
+                }
                 int mask = (code == 3 || code == 4 || code == 5) ? 256
                     : (code == 7 || code == 8 || code == 9)      ? 512
                                                                  : 1024;
-                if (!group(mask))
+                if (!group(mask)) {
                     return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                 "Conflicting M codes"));
+                }
                 if (code == 0 || code == 1 || code == 2 || code == 30) {
                     after += " M" + QByteArray::number(code);
                     if (code == 2 || code == 30)
                         ended = true;
-                } else if (code == 3 || code == 4 || code == 5)
+                } else if (code == 3 || code == 4 || code == 5) {
                     spindle += " M" + QByteArray::number(code);
-                else if (code == 7 || code == 8 || code == 9)
+                } else if (code == 7 || code == 8 || code == 9) {
                     before += " M" + QByteArray::number(code);
-                else
+                } else {
                     return lineFail(QCoreApplication::translate(
                         "GCodeCompensator", "Unsupported M code while compensation is enabled"));
+                }
                 continue;
             }
             if (present[index])
                 return lineFail(QCoreApplication::translate("GCodeCompensator", "Repeated word"));
             present[index] = true;
             values[index] = word.value;
-            if (QByteArray("XYZIJKRFSPTN").indexOf(word.letter) < 0)
+            if (QByteArray("XYZIJKRFSPTN").indexOf(word.letter) < 0) {
                 return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                             "Unsupported word"));
+            }
         }
         for (double code : gcodes) {
             int mask = 0;
@@ -264,40 +272,46 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 mask = 32;
                 dwell = true;
             } else if (code >= 54 && code <= 59 && code == int(code)
-                       && code == initial.coordinateSystem)
+                       && code == initial.coordinateSystem) {
                 mask = 64;
-            else if (code == 40 || code == 61
-                     || code == 91.1) { /* Already canonical/no-op in GRBL. */
+            } else if (code == 40 || code == 61
+                       || code == 91.1) { /* Already canonical/no-op in GRBL. */
             } else if (code == 49) {
                 // G49 would change the sampled coordinate frame when TLO is active.
                 // Snapshot offsets include TLO, so reject this ref change conservatively.
-                if (initial.toolLengthOffset != 0)
+                if (initial.toolLengthOffset != 0) {
                     return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                 "Tool length changes (G49) require "
                                                                 "compensation disabled"));
-            } else
+                }
+            } else {
                 return lineFail(QCoreApplication::
                                     translate("GCodeCompensator",
                                               "Unsupported motion or coordinate-system change G%1")
                                         .arg(code));
-            if (mask && !group(mask))
+            }
+            if (mask && !group(mask)) {
                 return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                             "Conflicting G codes"));
+            }
         }
         auto has = [&](char c) { return present[c - 'A']; };
         auto val = [&](char c) { return values[c - 'A']; };
         if (has('F')) {
             feed = val('F') * (inverse ? 1 : unit);
-            if (!(feed > 0))
+            if (!(feed > 0)) {
                 return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                             "Feed must be positive"));
-        } else if (feedModeChanged)
+            }
+        } else if (feedModeChanged) {
             feed = 0;
+        }
         for (char c : { 'S', 'T' })
             if (has(c)) {
-                if (val(c) < 0 || (c == 'T' && (val(c) != int(val(c)) || val(c) > 255)))
+                if (val(c) < 0 || (c == 'T' && (val(c) != int(val(c)) || val(c) > 255))) {
                     return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                 "Invalid spindle/tool word"));
+                }
                 // T is an integer and syncs nothing (gcode.c): it goes on the
                 // line before the move, so it does not lengthen the segment.
                 if (c == 'T') {
@@ -316,38 +330,45 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
             if (axes || arcWords || !has('P') || val('P') < 0)
                 return lineFail(QCoreApplication::translate("GCodeCompensator", "Invalid dwell"));
             before += " G4 P" + Numeric::format(val('P'));
-        } else if (has('P'))
+        } else if (has('P')) {
             return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                         "P is only supported for G4 dwell"));
+        }
         const bool moving = !dwell && (axes || arcWords);
         if (!moving)
             before += std::exchange(spindle, { });
-        if (!append(before.trimmed()))
+        if (!append(before.trimmed())) {
             return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                         "Output line/budget limit exceeded"));
-        if (!dwell && (motion == 2 || motion == 3) && ((groupMask & 1) || arcWords) && !axes)
+        }
+        if (!dwell && (motion == 2 || motion == 3) && ((groupMask & 1) || arcWords) && !axes) {
             return lineFail(QCoreApplication::
                                 translate("GCodeCompensator",
                                           "An arc requires a target axis in its selected plane"));
+        }
         if (moving) {
-            if (motion != 0 && motion != 1 && motion != 2 && motion != 3)
+            if (motion != 0 && motion != 1 && motion != 2 && motion != 3) {
                 return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                             "No supported motion mode"));
-            if ((motion == 0 || motion == 1) && arcWords)
+            }
+            if ((motion == 0 || motion == 1) && arcWords) {
                 return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                             "Arc words on a linear move"));
-            if (motion != 0 && (!(feed > 0) || (inverse && !has('F'))))
+            }
+            if (motion != 0 && (!(feed > 0) || (inverse && !has('F')))) {
                 return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                             "Missing feed rate"));
+            }
             Position target = position;
             for (int axis = 0; axis < 3; ++axis)
                 if (has("XYZ"[axis])) {
                     const double coordinate = val("XYZ"[axis]) * unit;
                     target[axis] = incremental ? position[axis] + coordinate : coordinate;
                 }
-            if (!Numeric::finite(target))
+            if (!Numeric::finite(target)) {
                 return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                             "Nonfinite target"));
+            }
             std::vector<Position> points;
             auto addPoint = [&](const Position &point) {
                 if (!Numeric::finite(point) || !map.contains(point[0], point[1])
@@ -398,22 +419,25 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 return true;
             };
             if (motion == 0 || motion == 1) {
-                if (!line(position, target))
+                if (!line(position, target)) {
                     return lineFail(QCoreApplication::translate(
                         "GCodeCompensator",
                         "Move outside map or subdivision/output budget exceeded"));
+                }
             } else {
                 const int u = plane == 17 ? 0 : plane == 18 ? 2 : 1;
                 const int v = plane == 17 ? 1 : plane == 18 ? 0 : 2;
                 const int w = 3 - u - v;
-                if (!has("XYZ"[u]) && !has("XYZ"[v]))
+                if (!has("XYZ"[u]) && !has("XYZ"[v])) {
                     return lineFail(QCoreApplication::
                                         translate("GCodeCompensator",
                                                   "Arc has no target axis in selected plane"));
+                }
                 const char cu = "IJK"[u], cv = "IJK"[v];
-                if (has("IJK"[w]) || (has('R') && (has(cu) || has(cv))))
+                if (has("IJK"[w]) || (has('R') && (has(cu) || has(cv)))) {
                     return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                 "Invalid arc center words"));
+                }
                 double centerU = 0, centerV = 0, radius = 0, startAngle = 0, sweep = 0;
                 // GRBL accepts an end radius slightly off the start radius and
                 // ends at the target; blend between them so no chord jumps.
@@ -424,9 +448,10 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     endRadius = radius;
                     const double du = target[u] - position[u], dv = target[v] - position[v],
                                  chord = std::hypot(du, dv);
-                    if (!(radius > 0) || !(chord > 0) || chord > 2 * radius)
+                    if (!(radius > 0) || !(chord > 0) || chord > 2 * radius) {
                         return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                     "Impossible R arc"));
+                    }
                     const double h = std::sqrt(std::max(0.0,
                                                         (radius - chord * 0.5)
                                                             * (radius + chord * 0.5)));
@@ -440,17 +465,19 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     sweep = sweepAngle(position[u] - centerU, position[v] - centerV,
                                        target[u] - centerU, target[v] - centerV, clockwise);
                 } else {
-                    if (!has(cu) && !has(cv))
+                    if (!has(cu) && !has(cv)) {
                         return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                     "Arc has no center"));
+                    }
                     centerU = position[u] + (has(cu) ? val(cu) * unit : 0);
                     centerV = position[v] + (has(cv) ? val(cv) * unit : 0);
                     radius = std::hypot(position[u] - centerU, position[v] - centerV);
                     endRadius = std::hypot(target[u] - centerU, target[v] - centerV);
                     if (!(radius > 0)
-                        || std::abs(radius - endRadius) > std::max(0.002, radius * 0.0001))
+                        || std::abs(radius - endRadius) > std::max(0.002, radius * 0.0001)) {
                         return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                     "Arc radii disagree"));
+                    }
                     startAngle = std::atan2(position[v] - centerV, position[u] - centerU);
                     sweep = sweepAngle(position[u] - centerU, position[v] - centerV,
                                        target[u] - centerU, target[v] - centerV, clockwise);
@@ -469,10 +496,11 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                         const double outer = std::max(radius, endRadius); // Conservative.
                         extreme[u] = centerU + outer * std::cos(angle);
                         extreme[v] = centerV + outer * std::sin(angle);
-                        if (!map.contains(extreme[0], extreme[1]))
+                        if (!map.contains(extreme[0], extreme[1])) {
                             return lineFail(QCoreApplication::
                                                 translate("GCodeCompensator",
                                                           "Arc leaves the probed area"));
+                        }
                     }
                 }
                 const double ratio = opt.chordTolerance * 0.5 / radius;
@@ -484,9 +512,10 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 const double length = std::hypot(radius * sweep, target[w] - position[w]);
                 const double count = std::ceil(std::max(std::abs(sweep) / angleStep,
                                                         length / opt.maximumSegmentLength));
-                if (!std::isfinite(count) || count > opt.maximumOutputLines || count < 1)
+                if (!std::isfinite(count) || count > opt.maximumOutputLines || count < 1) {
                     return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                 "Arc exceeds subdivision budget"));
+                }
                 const int segments = int(count);
                 auto arcPoint = [&](double t) {
                     Position p = along(position, target, t);
@@ -542,10 +571,11 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                         }
                     }
                 }
-                if (cuts.size() > size_t(opt.maximumOutputLines))
+                if (cuts.size() > size_t(opt.maximumOutputLines)) {
                     return lineFail(QCoreApplication::
                                         translate("GCodeCompensator",
                                                   "Arc grid crossings exceed output budget"));
+                }
                 std::sort(cuts.begin(), cuts.end());
                 cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
                 std::function<bool(double, double, int)> refineArc;
@@ -592,9 +622,10 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     return addPoint(cb);
                 };
                 for (size_t i = 1; i < cuts.size(); ++i)
-                    if (!refineArc(cuts[i - 1], cuts[i], 0))
+                    if (!refineArc(cuts[i - 1], cuts[i], 0)) {
                         return lineFail(QCoreApplication::translate(
                             "GCodeCompensator", "Arc outside map or subdivision budget exceeded"));
+                    }
             }
             // Tiny coincident grid/arc cuts can differ by a few ULPs. Do not
             // emit identical rounded positions or divide their tiny lengths into
@@ -613,10 +644,11 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
             for (size_t i = 0; i < points.size(); ++i) {
                 const auto &point = points[i];
                 const auto text = formatted(point);
-                if (text[0].isEmpty() || text[1].isEmpty() || text[2].isEmpty())
+                if (text[0].isEmpty() || text[1].isEmpty() || text[2].isEmpty()) {
                     return lineFail(QCoreApplication::
                                         translate("GCodeCompensator",
                                                   "Compensated coordinate out of range"));
+                }
                 if (text == previousText)
                     continue;
                 const bool last = i + 1 == points.size();
@@ -637,21 +669,24 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 totalLength += distance(previous, point);
                 previous = point;
             }
-            if (!std::isfinite(totalLength))
+            if (!std::isfinite(totalLength)) {
                 return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                             "Nonfinite path length"));
-            if (!append(inverse && motion != 0 ? "G93" : "G94"))
+            }
+            if (!append(inverse && motion != 0 ? "G93" : "G94")) {
                 return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                             "Output budget exceeded"));
+            }
             previous = compensate(position);
             for (const auto &point : points) {
                 QByteArray command = motion == 0 ? "G0" : "G1";
                 for (int i = 0; i < 3; ++i) {
                     const auto number = Numeric::format(point[i]);
-                    if (number.isEmpty())
+                    if (number.isEmpty()) {
                         return lineFail(QCoreApplication::
                                             translate("GCodeCompensator",
                                                       "Compensated coordinate out of range"));
+                    }
                     command += ' ';
                     command += "XYZ"[i];
                     command += number;
@@ -663,17 +698,19 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                                                                 : feed)
                         : feed;
                     const auto text = Numeric::format(f);
-                    if (text.isEmpty() || text == "0.000000")
+                    if (text.isEmpty() || text == "0.000000") {
                         return lineFail(QCoreApplication::
                                             translate("GCodeCompensator",
                                                       "Compensated feed out of range"));
+                    }
                     command += " F" + text;
                 }
                 command += std::exchange(spindle, { });
-                if (!append(command))
+                if (!append(command)) {
                     return lineFail(QCoreApplication::
                                         translate("GCodeCompensator",
                                                   "Output line/budget limit exceeded"));
+                }
                 previous = point;
             }
             // A move too short to emit a segment still sets the spindle, in
@@ -682,15 +719,17 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 QByteArray command = motion == 0 ? "G0" : "G1";
                 if (motion != 0) {
                     const auto text = Numeric::format(feed);
-                    if (text.isEmpty() || text == "0.000000")
+                    if (text.isEmpty() || text == "0.000000") {
                         return lineFail(QCoreApplication::
                                             translate("GCodeCompensator",
                                                       "Compensated feed out of range"));
+                    }
                     command += " F" + text;
                 }
-                if (!append(command + std::exchange(spindle, { })))
+                if (!append(command + std::exchange(spindle, { }))) {
                     return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                 "Output budget exceeded"));
+                }
             }
             position = target;
         }
@@ -698,9 +737,10 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
         // motion but not the units (gcode.c), so give an inch program its G20 back.
         if (unit != 1 && (after.contains(" M2") || after.contains(" M30")))
             after.prepend(" G20");
-        if (!append(after.trimmed()))
+        if (!append(after.trimmed())) {
             return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                         "Output budget exceeded"));
+        }
     }
     // Restore the final source units/distance/feed mode for later interactive use.
     // After M2/M30 (which reset all of these but the units, restored above)

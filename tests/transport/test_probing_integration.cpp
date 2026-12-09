@@ -95,26 +95,28 @@ private:
             for (ssize_t i = 0; i < count; ++i) {
                 char c = bytes[i];
                 if (c == '?') {
-                    if (respond)
+                    if (respond) {
                         reply("<" + QByteArray(held ? "Hold:0" : "Idle") + "|MPos:" + TestSupport::number(position[0] + 10) + ","
                               + TestSupport::number(position[1] - 20) + ","
                               + TestSupport::number(position[2] + 30)
                               + "|WCO:10,-20,30|FS:0,0>\r\n");
+                    }
                 } else if (c == '\x18') {
                     ++resetCount;
                     held = false;
                     pending.clear();
                     reply("Grbl 1.1h ['$' for help]\r\n");
-                } else if (c == '\x85')
+                } else if (c == '\x85') {
                     ++jogCancels;
-                else if (c == '!' || c == '~') {
+                } else if (c == '!' || c == '~') {
                     held = c == '!'; // A feed hold reports Hold:0 until resumed or reset.
                 } else if (c == '\n') {
                     const auto command = pending.trimmed();
                     pending.clear();
                     execute(command);
-                } else if (c != '\r')
+                } else if (c != '\r') {
                     pending += c;
+                }
             }
     }
     void execute(const QByteArray &line)
@@ -122,13 +124,13 @@ private:
         commands.append(line);
         if (!respond)
             return;
-        if (line == "$$")
+        if (line == "$$") {
             reply("$13=0\r\nok\r\n");
-        else if (line == "$G")
+        } else if (line == "$G") {
             reply("[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F120 S0]\r\nok\r\n");
-        else if (line == "$#")
+        } else if (line == "$#") {
             reply("[G54:10,-20,30]\r\n[G92:0,0,0]\r\n[TLO:0]\r\n[PRB:0,0,0:0]\r\nok\r\n");
-        else if (line == "G4 P0") {
+        } else if (line == "G4 P0") {
             ++barriers;
             if (!pauseBarrier)
                 reply("ok\r\n");
@@ -145,9 +147,10 @@ private:
             if (!pauseProbe)
                 reply("ok\r\n");
         } else {
-            if (line.startsWith("G0 ") || line.startsWith("G1 "))
+            if (line.startsWith("G0 ") || line.startsWith("G1 ")) {
                 for (int axis = 0; axis < 3; ++axis)
                     position[axis] = TestSupport::word(line, "XYZ"[axis], position[axis]);
+            }
             reply("ok\r\n");
         }
     }

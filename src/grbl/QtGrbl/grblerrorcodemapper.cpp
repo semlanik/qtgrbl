@@ -132,11 +132,12 @@ QString GrblErrorCodeMapper::getString(int errorCode) const
 
 QString GrblErrorCodeMapper::getDetails(int errorCode) const
 {
-    if (errorCode < 1 || size_t(errorCode) > ErrorCodeMax)
+    if (errorCode < 1 || size_t(errorCode) > ErrorCodeMax) {
         return QCoreApplication::translate("GrblErrorCodeMapper",
                                            "Error %1 is not described by GRBL 1.1. See the "
                                            "controller firmware documentation.")
             .arg(errorCode);
+    }
     return QCoreApplication::translate("GrblErrorCodeMapper",
                                        ErrorCodeMappings[errorCode - 1].details.data());
 }

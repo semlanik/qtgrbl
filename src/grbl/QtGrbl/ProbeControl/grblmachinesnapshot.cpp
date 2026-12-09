@@ -95,9 +95,10 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
         if (!std::isfinite(feed))
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Nonfinite modal feed rate"));
         m_modal = units && distance && feedMode && wcs && planeFound && motionFound && feedFound;
-        if (!m_modal)
+        if (!m_modal) {
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot",
                                           "Incomplete/unsupported modal report"));
+        }
     } else if (line.startsWith("[G") || line.startsWith("[TLO:")) {
         if (!m_reporting || !m_modal)
             return true;
@@ -140,9 +141,10 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
                 if (found || !Numeric::triplet(field.mid(5), p, reportScale))
                     return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Malformed position report"));
                 position = p;
-                if (field.startsWith("MPos:"))
+                if (field.startsWith("MPos:")) {
                     for (int i = 0; i < 3; ++i)
                         position[i] -= offset[i];
+                }
                 found = true;
             }
         }

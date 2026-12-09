@@ -74,11 +74,12 @@ QString GrblAlarmCodeMapper::getString(int errorCode) const
 
 QString GrblAlarmCodeMapper::getDetails(int errorCode) const
 {
-    if (errorCode < 1 || size_t(errorCode) > ErrorCodeMax)
+    if (errorCode < 1 || size_t(errorCode) > ErrorCodeMax) {
         return QCoreApplication::translate("GrblAlarmCodeMapper",
                                            "Alarm %1 is not described by GRBL 1.1. See the "
                                            "controller firmware documentation.")
             .arg(errorCode);
+    }
     return QCoreApplication::translate("GrblAlarmCodeMapper",
                                        AlarmCodeMappings[errorCode - 1].details.data());
 }

@@ -124,13 +124,14 @@ void TestProbeController::testHeigtMap()
 
     for (const auto &point : points) {
         const auto actual = map.interpolate2D(point.x, point.y);
-        if (!map.contains(point.x, point.y))
+        if (!map.contains(point.x, point.y)) {
             QVERIFY(std::isnan(actual));
-        else
+        } else {
             QVERIFY2(TestSupport::near(actual, point.expected, 2e-11),
                      qPrintable(QString("%1 != %2")
                                     .arg(actual, 0, 'g', 17)
                                     .arg(point.expected, 0, 'g', 17)));
+        }
     }
 }
 

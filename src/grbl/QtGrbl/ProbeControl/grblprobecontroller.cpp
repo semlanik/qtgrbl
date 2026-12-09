@@ -289,9 +289,9 @@ void GrblProbeController::commandFinished(const QByteArray &command, bool succes
         request("G4 P0", Phase::RetractReady);
         break;
     case Phase::RetractReady:
-        if (m_samples == m_size.columns * m_size.rows)
+        if (m_samples == m_size.columns * m_size.rows) {
             request(m_context.restoreModes(), Phase::Restore);
-        else {
+        } else {
             const auto p = scanPosition();
             request("G0 X" + Numeric::format(p.x()) + " Y" + Numeric::format(p.y()),
                     Phase::Position);

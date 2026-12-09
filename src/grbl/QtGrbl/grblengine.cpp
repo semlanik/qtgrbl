@@ -125,9 +125,10 @@ GrblEngine::GrblEngine(QObject *parent)
     connect(m_probe.get(), &GrblProbeController::completed, this, [this] {
         const auto path = automaticMapPath();
         if (!QDir().mkpath(QFileInfo(path).absolutePath())
-            || !m_probe->save(QUrl::fromLocalFile(path)))
+            || !m_probe->save(QUrl::fromLocalFile(path))) {
             setError(tr("Map is available in memory but automatic saving failed: %1")
                          .arg(m_probe->error()));
+        }
         finishOperation();
     });
     const auto path = automaticMapPath();
@@ -326,10 +327,11 @@ void GrblEngine::receiveOperationResponse(const QByteArray &response)
             }
             prepareOperation();
         }
-    } else if (m_operation == Operation::Probe)
+    } else if (m_operation == Operation::Probe) {
         m_probe->receiveResponse(response);
-    else if (m_operation == Operation::Finish && line.startsWith("<Idle|"))
+    } else if (m_operation == Operation::Finish && line.startsWith("<Idle|")) {
         finishOperation();
+    }
 }
 void GrblEngine::commandFinished(const QByteArray &command, bool success)
 {
@@ -358,15 +360,15 @@ void GrblEngine::commandFinished(const QByteArray &command, bool success)
             abortOperation(tr("Unexpected acknowledgement while acquiring machine state"));
             return;
         }
-        if (++m_queryStep < queries.size())
+        if (++m_queryStep < queries.size()) {
             m_serialEngine->sendOwnedCommand(this, queries[m_queryStep]);
-        else {
+        } else {
             m_waitingForStatus = true;
             m_serialEngine->sendCommand(QByteArray("?"), CommandPriority::Realtime);
         }
-    } else if (m_operation == Operation::Probe)
+    } else if (m_operation == Operation::Probe) {
         m_probe->commandFinished(command, success);
-    else if (m_operation == Operation::Stream) {
+    } else if (m_operation == Operation::Stream) {
         if (m_jobIndex >= m_job.size() || command.trimmed() != m_job[m_jobIndex]) {
             abortOperation(tr("Unexpected acknowledgement while streaming"));
             return;

@@ -189,9 +189,10 @@ bool sameValue(int row, const QVariant &a, const QVariant &b)
 {
     if (a.isNull() || b.isNull())
         return a.isNull() == b.isNull();
-    if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex)
+    if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
         return QString::number(a.toDouble(), 'f', decimalsByIndex(row))
             == QString::number(b.toDouble(), 'f', decimalsByIndex(row));
+    }
     if (row >= BoolSettingsStartIndex && row < MaskSettingsStartIndex)
         return a.toBool() == b.toBool();
     return a.toInt() == b.toInt();
