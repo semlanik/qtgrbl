@@ -605,17 +605,31 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 return std::array<QByteArray, 3>{ Numeric::format(p[0]), Numeric::format(p[1]),
                                                   Numeric::format(p[2]) };
             };
-            auto previousText = formatted(compensate(position));
-            for (const auto &point : points) {
+            // A cut a hair from the endpoint (a grid line 1e-5 mm before it)
+            // would make a tiny segment whose G93 feed explodes: merge steps
+            // shorter than MinimumStep into their neighbour, keeping the end.
+            constexpr double MinimumStep = 1e-4; // mm
+            const Position start = compensate(position);
+            auto previousText = formatted(start);
+            for (size_t i = 0; i < points.size(); ++i) {
+                const auto &point = points[i];
                 const auto text = formatted(point);
                 if (text[0].isEmpty() || text[1].isEmpty() || text[2].isEmpty())
                     return lineFail(QCoreApplication::
                                         translate("GCodeCompensator",
                                                   "Compensated coordinate out of range"));
-                if (text != previousText) {
-                    distinct.push_back(point);
-                    previousText = text;
+                if (text == previousText)
+                    continue;
+                const bool last = i + 1 == points.size();
+                const Position &kept = distinct.empty() ? start : distinct.back();
+                if (distance(kept, point) < MinimumStep) {
+                    if (!last)
+                        continue;
+                    if (!distinct.empty())
+                        distinct.pop_back(); // The end replaces the interior point.
                 }
+                distinct.push_back(point);
+                previousText = text;
             }
             points = std::move(distinct);
             double totalLength = 0;
