@@ -310,7 +310,7 @@ void GrblEngine::receiveOperationResponse(const QByteArray &response)
     if (line.startsWith("ALARM:") || line.startsWith("error:") || line.startsWith("Grbl ")) {
         abortOperation(tr("Controller interrupted the operation: %1")
                                .arg(QString::fromLatin1(line)),
-                       line.startsWith("Grbl "));
+                       line.startsWith("Grbl ") || line.startsWith("ALARM:"));
         return;
     }
     if (m_operation == Operation::StartProbe || m_operation == Operation::StartFile) {
@@ -475,7 +475,7 @@ void GrblEngine::finishOperation()
     emit operationCompleted();
     refreshGCodeState(); // The job or probe session may have changed modes.
 }
-void GrblEngine::abortOperation(const QString &reason, bool controllerReset)
+void GrblEngine::abortOperation(const QString &reason, bool controllerStopped)
 {
     if (!busy())
         return;
@@ -492,10 +492,10 @@ void GrblEngine::abortOperation(const QString &reason, bool controllerReset)
     if (m_serialEngine) {
         // An in-flight query still owns its eventual ok, even after cancellation.
         // Keep that acknowledgement paired; clear motion only when issuing reset.
-        // A controller that has reset itself (its banner) has stopped and
-        // dropped its buffer: nothing to hold, nothing to reset again.
-        m_serialEngine->discardPendingCommands(controllerReset || !mayBeMoving);
-        if (mayBeMoving && !controllerReset && m_serialEngine->isConnected())
+        // A controller that has reset itself (its banner) or raised an alarm
+        // has stopped and dropped its buffer: nothing to hold or reset.
+        m_serialEngine->discardPendingCommands(controllerStopped || !mayBeMoving);
+        if (mayBeMoving && !controllerStopped && m_serialEngine->isConnected())
             beginStop();
         else
             m_serialEngine->release(this);
@@ -524,7 +524,9 @@ void GrblEngine::receiveStopResponse(const QByteArray &response)
     if (!m_stopping)
         return;
     const auto line = response.trimmed();
-    if (line.startsWith("Grbl ")) { // The controller has reset already.
+    // The controller has reset already, or an alarm has stopped and locked
+    // it: a reset now would only clear G92 and the tool length offset.
+    if (line.startsWith("Grbl ") || line.startsWith("ALARM:")) {
         endStop();
         return;
     }

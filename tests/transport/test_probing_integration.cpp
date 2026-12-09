@@ -285,7 +285,7 @@ void TestProbingIntegration::abortFailureAndDisconnect()
     const auto probes = m_fake->probes;
     QTest::qWait(30);
     QCOMPARE(m_fake->probes, probes);
-    // ALARM:5 and the abort's reset leave the alarm until the user dismisses it.
+    // ALARM:5 stops and locks GRBL; the alarm stays until the user dismisses it.
     QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(), 5, 1000);
     QCOMPARE(m_serial->status(), GrblSerial::Status::Alarm);
     m_serial->clearAlarm();

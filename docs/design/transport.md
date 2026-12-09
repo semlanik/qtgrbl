@@ -90,7 +90,10 @@ out may precede motion. A welcome banner (already reset), a
 user Reset or a disconnect ends the wait; with no stopped report for 10 s the
 engine resets anyway. The startup banner then regains Idle, or keeps an
 alarm. A banner that aborts an operation starts no stop at all: the
-controller has already reset and dropped its buffer. A new operation or a Resume started meanwhile is refused. Map
+controller has already reset and dropped its buffer. Neither does an `ALARM:`
+line (and one ends a stop in progress without its reset): the alarm has stopped
+and locked GRBL, and a reset would also clear G92 and the tool length offset;
+the user's Reset unlocks it. A new operation or a Resume started meanwhile is refused. Map
 compensation stays enabled through a cancel and this own reset (the hold kept
 the position; Start re-checks the offsets), so a second Start cannot silently
 run the file uncompensated. An `ALARM:` line, any other welcome banner, a user

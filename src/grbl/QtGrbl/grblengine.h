@@ -139,7 +139,7 @@ private:
     void commandFinished(const QByteArray &command, bool success);
     void sendNextLine();
     void finishOperation();
-    void abortOperation(const QString &reason, bool controllerReset = false);
+    void abortOperation(const QString &reason, bool controllerStopped = false);
     void startWatch();
     void watchResponse(const QByteArray &line);
     void startLineTimeout();
