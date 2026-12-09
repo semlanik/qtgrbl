@@ -70,13 +70,6 @@ double dwellSeconds(const QByteArray &line)
     const auto match = seconds.match(text);
     return match.hasMatch() ? match.captured(1).toDouble() : 0;
 }
-// A homing line ($H, $HX...). GRBL drops spaces and uppercases, so "$ h"
-// homes too.
-bool isHoming(QByteArray line)
-{
-    line.replace(' ', "").replace('\t', "");
-    return line.toUpper().startsWith("$H");
-}
 // A cleaned G-code line with M2 or M30 (program end), which waits for all
 // planned motion before its ok (protocol_buffer_synchronize() in gcode.c).
 bool endsProgram(const QByteArray &line)
@@ -360,7 +353,7 @@ void GrblEngine::commandFinished(const QByteArray &command, bool success)
         // lines do not, and excluding them keeps $G and jogs from re-triggering.
         // $H runs the $N startup lines after homing (system.c), which may.
         const auto line = command.trimmed();
-        if (success && !line.isEmpty() && (!line.startsWith('$') || isHoming(line)))
+        if (success && !line.isEmpty() && (!line.startsWith('$') || grblHomingLine(line)))
             refreshGCodeState();
         return;
     }
@@ -466,7 +459,7 @@ void GrblEngine::sendNextLine()
         m_lineTimeout = LineTimeout + int(std::min(dwellSeconds(line), 86400.0) * 1000);
         startLineTimeout();
         // Homing runs without serving status requests: no silence check.
-        const bool wasHoming = std::exchange(m_homing, isHoming(line));
+        const bool wasHoming = std::exchange(m_homing, grblHomingLine(line));
         if (m_homing)
             m_silenceTimeout.stop();
         else if (wasHoming) // Homing is over: GRBL serves status requests again.

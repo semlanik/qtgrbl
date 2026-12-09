@@ -28,6 +28,7 @@
 #include "grblengine.h"
 #include "grblsettingsmodel.h"
 #include "grblstatus.h"
+#include "qtgrblcommon.h"
 
 #include <QScopeGuard>
 
@@ -70,6 +71,10 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
     // A jog requested while the previous one was still cancelling goes out
     // once GRBL reports Idle; any other state (alarm, door...) drops it.
     connect(engine->grblStatus(), &GrblStatus::grblStateChanged, this, [this] {
+        // An alarm (lost position, or a reboot locked by $22): the machine
+        // must be homed again.
+        if (m_engine->grblStatus()->grblState() == GrblStatus::GrblState::Alarm)
+            m_homed = false;
         if (m_pendingJog.isEmpty())
             return;
         const auto state = m_engine->grblStatus()->grblState();
@@ -105,6 +110,9 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
             const auto *setting = static_cast<const BoolSetting *>(settings->setting(code));
             const bool value = setting && setting->value;
             if (code == 22) {
+                // Changed, or cleared by a disconnect: home again.
+                if (m_homingEnabled != value)
+                    m_homed = false;
                 m_homingEnabled = value;
             } else if (m_reportInches != value) {
                 m_reportInches = value;
@@ -158,7 +166,7 @@ bool GrblJogController::jog(JogDirections directions)
         const double travel = -upperLimit;
         if (!(travel > 0))
             return UnknownTravelStep;
-        if (!m_homingEnabled || !status->mPosKnown())
+        if (!m_homingEnabled || !m_homed || !status->mPosKnown())
             return travel;
         const double mm = m_reportInches ? position * 25.4 : position;
         const double room = sign > 0 ? -EnvelopeMargin - mm : mm + travel - EnvelopeMargin;
@@ -252,6 +260,8 @@ void GrblJogController::send(const QByteArray &command)
 
 void GrblJogController::acknowledged(const QByteArray &command, bool success)
 {
+    if (success && grblHomingLine(command))
+        m_homed = true; // GRBL acknowledges $H when the cycle has ended.
     if (m_unackedJog.isEmpty() || command.trimmed() != m_unackedJog)
         return;
     m_unackedJog.clear();

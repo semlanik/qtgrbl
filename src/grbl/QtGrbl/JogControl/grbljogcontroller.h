@@ -135,7 +135,10 @@ private:
     QByteArray m_unackedJog;
     QElapsedTimer m_unackedSince;
     bool m_cancelOnAck = false;
-    bool m_homingEnabled = false; // $22: machine coordinates are meaningful.
+    bool m_homingEnabled = false; // $22: homing is available.
+    // A $H succeeded since the last alarm or disconnect: machine coordinates
+    // mean the envelope [-travel, 0]. $22 alone does not ($X unlocks too).
+    bool m_homed = false;
     bool m_reportInches = false; // $13: status positions are in inches.
 };
 

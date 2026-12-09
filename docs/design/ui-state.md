@@ -98,8 +98,9 @@ boxed views carry a `BlueprintSection` heading.
 places, with feed `F`. The direction buttons send relative `$J=G21G91` moves:
 before homing, machine coordinates are only the power-up position (MPos 0). A
 button jog runs until released and covers the axis travel (settings
-130/131/132), or 10 mm while the travel is unknown. With homing enabled (`$22`)
-it stops 1 mm inside GRBL's envelope [-travel, 0], measured from the reported
+130/131/132), or 10 mm while the travel is unknown. Once homed (a `$H`
+acknowledged with `$22` set, until an alarm, a `$22` change or a disconnect;
+`$X` alone does not count) it stops 1 mm inside GRBL's envelope [-travel, 0], measured from the reported
 MPos (converted from inches when `$13` is set); an axis already at that edge
 does not move. "Jog to" sends absolute `$J=G21G53` machine coordinates; the
 envelope limits it shows are negative travel and -1, or minus half a travel
