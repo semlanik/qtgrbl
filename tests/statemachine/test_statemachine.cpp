@@ -190,6 +190,7 @@ private slots:
     void mainWindowPolicies_data();
     void mainWindowPolicies();
     void consoleDoesNotStealFocus();
+    void buttonPressSurvivesConsoleFocus();
     void messagePopupIsShared();
     void themeSelection();
     void languageSelection();
@@ -693,6 +694,49 @@ void TestStateMachine::consoleDoesNotStealFocus()
     // A control that edits no text gives focus back to the console.
     button->forceActiveFocus();
     QTRY_VERIFY(console->hasActiveFocus());
+}
+// The console takes focus back after a button click, not during it: a button
+// that loses focus while pressed cancels the press, and never emits clicked.
+void TestStateMachine::buttonPressSurvivesConsoleFocus()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    const QStringList states{ "connected", "alarm" };
+    StatePolicyCollection::instance()->exitState("disconnected");
+    for (const auto &s : states)
+        StatePolicyCollection::instance()->enterState(s);
+    const auto leave = qScopeGuard([&] {
+        for (const auto &s : states)
+            StatePolicyCollection::instance()->exitState(s);
+    });
+    window->showNormal();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    auto *console = window->findChild<QQuickItem *>("consoleInput");
+    auto *button = window->findChild<QQuickItem *>("homeButton");
+    QVERIFY(console);
+    QVERIFY(button);
+    QVERIFY(button->isEnabled());
+    console->forceActiveFocus();
+    QTRY_VERIFY(console->hasActiveFocus());
+    QSignalSpy clicked(button, SIGNAL(clicked()));
+    const QPoint centre =
+            button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+    for (int i = 1; i <= 2; ++i) {
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, centre);
+        QTest::qWait(50); // A real click: the event loop runs while the button is down.
+        QVERIFY2(button->property("pressed").toBool(), "the press was cancelled");
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, centre);
+        QCOMPARE(clicked.count(), i);
+        QTRY_VERIFY(console->hasActiveFocus());
+    }
 }
 void TestStateMachine::bottomMargin()
 {

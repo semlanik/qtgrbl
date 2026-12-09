@@ -55,6 +55,16 @@ Window {
         const focused = root.activeFocusItem
         if (focused !== null && focused.cursorPosition !== undefined)
             return
+        // A button that loses focus while pressed cancels the press: no
+        // clicked, and a held jog stops. Take focus back once released.
+        if (focused !== null && focused.pressed === true) {
+            const retry = function() {
+                focused.pressedChanged.disconnect(retry)
+                Qt.callLater(root.reclaimConsoleFocus)
+            }
+            focused.pressedChanged.connect(retry)
+            return
+        }
         const popups = Overlay.overlay ? Overlay.overlay.children : []
         for (let i = 0; i < popups.length; ++i) {
             if (popups[i].visible && popups[i].modal === true)
