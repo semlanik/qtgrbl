@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace QtGrbl {
 GrblProbeController::GrblProbeController(QObject *parent) : QObject(parent)
@@ -132,6 +133,20 @@ void GrblProbeController::setMaximumSegmentLength(double value)
         emit configurationChanged();
     }
 }
+void GrblProbeController::setPlateThickness(double value)
+{
+    if (!busy() && std::isfinite(value) && value >= 0 && value <= 1000) {
+        m_plateThickness = value;
+        emit configurationChanged();
+    }
+}
+void GrblProbeController::setZeroDistance(double value)
+{
+    if (!busy() && std::isfinite(value) && value >= 0.001 && value <= 1000) {
+        m_zeroDistance = value;
+        emit configurationChanged();
+    }
+}
 bool GrblProbeController::configure(double x, double y, double width, double height, int columns,
                                     int rows, double clearance, double depth, double feed)
 {
@@ -203,12 +218,155 @@ bool GrblProbeController::begin(const MachineSnapshot &context)
     request("G21 G90 G94 M5", Phase::Setup);
     return true;
 }
+bool GrblProbeController::beginFindZero(const MachineSnapshot &context)
+{
+    if (busy())
+        return false;
+    if (!context.ready()) {
+        setError(tr("A complete, idle machine snapshot is required"));
+        return false;
+    }
+    for (int i = 0; i < 3; ++i)
+        m_zeroStart[i] = context.position[i] + context.offset[i];
+    if (!Numeric::finite(m_zeroStart)) {
+        setError(tr("Invalid machine position"));
+        return false;
+    }
+    double travel = m_zeroDistance;
+    // GRBL checks every target against the soft limits, the probe's and the
+    // return's, and one outside them raises ALARM:2 and resets: stop short of
+    // the Z limit, and return no higher than machine Z 0.
+    if (context.softLimits && context.maxTravel[2] > 0) {
+        if (m_zeroStart[2] > context.positionTolerance(2)) {
+            setError(tr("The current Z is above the soft limits"));
+            return false;
+        }
+        m_zeroStart[2] = std::min(m_zeroStart[2], 0.0);
+        travel = std::min(travel,
+                          m_zeroStart[2] + context.maxTravel[2] - context.positionTolerance(2));
+    }
+    if (!(travel >= 0.001)) {
+        setError(tr("No Z travel left below the current position within the soft limits"));
+        return false;
+    }
+    if (Numeric::format(travel).isEmpty() || Numeric::format(m_zeroStart[2]).isEmpty()
+        || travel / m_feedRate * 60 + 15 > 86400) {
+        setError(tr("Invalid Find Z 0 configuration"));
+        return false;
+    }
+    m_context = context;
+    m_zeroTravel = travel;
+    m_receivedProbe = false;
+    m_held = m_deadlinePaused = false;
+    m_findingZero = true;
+    m_busy = true;
+    emit busyChanged();
+    setError({ });
+    // Like the scan: never touch the work with a spinning tool.
+    request("G21 G90 G94 M5", Phase::ZeroSetup);
+    return true;
+}
+bool GrblProbeController::zeroContact(const QByteArray &line)
+{
+    Numeric::Position hit;
+    if (!Numeric::triplet(line.mid(5, line.size() - 8), hit, m_context.reportScale)
+        || !Numeric::finite(hit)) {
+        abort(tr("Malformed probe coordinates"));
+        return false;
+    }
+    const double toleranceZ = m_context.positionTolerance(2);
+    // A straight move down from the start: XY unchanged, Z within its travel.
+    if (std::abs(hit[0] - m_zeroStart[0]) > m_context.positionTolerance(0)
+        || std::abs(hit[1] - m_zeroStart[1]) > m_context.positionTolerance(1)
+        || hit[2] > m_zeroStart[2] + toleranceZ
+        || hit[2] < m_zeroStart[2] - m_zeroTravel - toleranceZ) {
+        abort(tr("Probe result is outside the expected position/travel"));
+        return false;
+    }
+    m_zeroHit = hit;
+    return true;
+}
+void GrblProbeController::zeroFinished()
+{
+    switch (m_phase) {
+    case Phase::ZeroSetup: {
+        m_receivedProbe = false;
+        // Relative: the old zero may be anything, which is why it is found.
+        const auto travel = Numeric::format(m_zeroTravel);
+        const auto feed = Numeric::format(m_feedRate);
+        if (travel.isEmpty() || feed.isEmpty()) {
+            abort(tr("Invalid Find Z 0 configuration"));
+            return;
+        }
+        request("G91 G38.2 Z-" + travel + " F" + feed, Phase::ZeroProbe);
+        break;
+    }
+    case Phase::ZeroProbe: {
+        if (!m_receivedProbe) {
+            abort(tr("Probe acknowledged without a successful contact report"));
+            return;
+        }
+        // Back to the start height, a position known to be reachable.
+        const auto start = Numeric::format(m_zeroStart[2]);
+        if (start.isEmpty()) {
+            abort(tr("Invalid Find Z 0 configuration"));
+            return;
+        }
+        request("G90 G53 G0 Z" + start, Phase::ZeroRetract);
+        break;
+    }
+    case Phase::ZeroRetract:
+        request("G4 P0", Phase::ZeroRetractReady);
+        break;
+    case Phase::ZeroRetractReady: {
+        // WPos = MPos - WCS - G92 - TLO: put the zero in the active WCS
+        // (EEPROM), from the contact the report gives, not from where the
+        // machine stopped after it.
+        const auto zero = Numeric::format(m_zeroHit[2] - m_context.toolLengthOffset
+                                          - m_plateThickness);
+        if (zero.isEmpty()) {
+            abort(tr("Invalid Find Z 0 result"));
+            return;
+        }
+        request("G10 L2 P0 Z" + zero, Phase::ZeroWcs);
+        break;
+    }
+    case Phase::ZeroWcs:
+        // A soft reset (any stop or cancel) clears G92 and would move this
+        // zero by its Z: move it into the WCS too. At the start height,
+        // G92 Z<work Z without G92> leaves G92 Z at 0.
+        if (m_context.g92Offset()[2] != 0) {
+            const auto workZ = Numeric::format(m_zeroStart[2] - m_zeroHit[2] + m_plateThickness);
+            if (workZ.isEmpty()) {
+                abort(tr("Invalid Find Z 0 result"));
+                return;
+            }
+            request("G92 Z" + workZ, Phase::ZeroG92);
+            break;
+        }
+        Q_FALLTHROUGH();
+    case Phase::ZeroG92:
+        request(m_context.restoreModes(), Phase::ZeroRestore);
+        break;
+    case Phase::ZeroRestore:
+        m_findingZero = false;
+        m_busy = false;
+        emit busyChanged();
+        emit zeroSet();
+        break;
+    default:
+        abort(tr("Unexpected command acknowledgement during probing"));
+        break;
+    }
+}
 void GrblProbeController::request(const QByteArray &command, Phase phase)
 {
     m_phase = phase;
     m_pending = command;
     // G38.2 acknowledgement is delayed until the probe motion completes.
-    double seconds = phase == Phase::Probe ? (m_safeZ - m_probeDepth) / m_feedRate * 60 + 15 : 300;
+    double seconds = phase == Phase::Probe ? (m_safeZ - m_probeDepth) / m_feedRate * 60 + 15
+        : phase == Phase::ZeroProbe        ? m_zeroTravel / m_feedRate * 60 + 15
+                                           : 300;
     if (!std::isfinite(seconds) || seconds > 86400) {
         abort(tr("Probe travel time exceeds 24 hours"));
         return;
@@ -242,10 +400,14 @@ void GrblProbeController::receiveResponse(const QByteArray &response)
     if (!line.startsWith("[PRB:"))
         return;
     // Parameter queries contain old PRB records too; only a pending G38.2 owns one.
-    if (m_phase != Phase::Probe || m_pending.isEmpty())
+    if ((m_phase != Phase::Probe && m_phase != Phase::ZeroProbe) || m_pending.isEmpty())
         return;
     if (m_receivedProbe || !line.endsWith(":1]")) {
         abort(tr("Probe failed or duplicate result received"));
+        return;
+    }
+    if (m_phase == Phase::ZeroProbe) {
+        m_receivedProbe = zeroContact(line);
         return;
     }
     Numeric::Position hit;
@@ -279,6 +441,10 @@ void GrblProbeController::commandFinished(const QByteArray &command, bool succes
     m_pending.clear();
     if (!success) {
         abort(tr("Controller rejected a probe command"));
+        return;
+    }
+    if (m_findingZero) {
+        zeroFinished();
         return;
     }
     switch (m_phase) {
@@ -331,6 +497,8 @@ void GrblProbeController::commandFinished(const QByteArray &command, bool succes
         setEnabled(true);
         emit completed();
         break;
+    default: // The Find Z 0 phases, handled in zeroFinished().
+        break;
     }
 }
 void GrblProbeController::setHeld(bool held)
@@ -356,10 +524,13 @@ void GrblProbeController::abort(const QString &reason)
     m_timeout.stop();
     m_held = m_deadlinePaused = false;
     m_pending.clear();
-    m_scan.clear();
-    resetProgress(); // A cancelled scan leaves no usable map.
     m_busy = false;
-    setEnabled(false);
+    // Find Z 0 leaves the map, its progress and compensation as they were.
+    if (!std::exchange(m_findingZero, false)) {
+        m_scan.clear();
+        resetProgress(); // A cancelled scan leaves no usable map.
+        setEnabled(false);
+    }
     setError(reason);
     emit busyChanged();
     emit abortRequested();

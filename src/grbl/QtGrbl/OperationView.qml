@@ -56,7 +56,8 @@ BlueprintPanel {
             objectName: "operationProgress"
             width: parent.width
             // A scan reports its own progress; a job its acknowledged lines.
-            value: !GrblEngine.busy ? 0
+            // Find Z 0 has no steps to count (the map's progress is not its).
+            value: !GrblEngine.busy || GrblEngine.probe.findingZero ? 0
                  : GrblEngine.probe.busy ? GrblEngine.probe.progress : GrblEngine.jobProgress
         }
         Button {

@@ -83,8 +83,13 @@ public:
     Numeric::Position position{ 0, 0, 5 };
     bool pauseProbe = false, failProbe = false, respond = true, pauseBarrier = false;
     int barriers = 0;
-    int resetCount = 0, probes = 0, jogCancels = 0;
+    int resetCount = 0, probes = 0, jogCancels = 0, feedHolds = 0;
     bool held = false;
+    // Find Z 0: the surface at this machine Z; a probe already touching
+    // raises ALARM:4, one that does not reach the surface ALARM:5.
+    double surfaceMz = 33.5;
+    bool probeTouching = false;
+    int zeroProbes = 0;
 
 private:
     void readInput()
@@ -110,6 +115,7 @@ private:
                     ++jogCancels;
                 } else if (c == '!' || c == '~') {
                     held = c == '!'; // A feed hold reports Hold:0 until resumed or reset.
+                    feedHolds += held;
                 } else if (c == '\n') {
                     const auto command = pending.trimmed();
                     pending.clear();
@@ -134,10 +140,34 @@ private:
             ++barriers;
             if (!pauseBarrier)
                 reply("ok\r\n");
+        } else if (line.startsWith("G91 G38.2")) {
+            ++probes;
+            ++zeroProbes;
+            const double start = position[2] + 30;
+            const double target = start + TestSupport::word(line, 'Z');
+            const auto machineXY = TestSupport::number(position[0] + 10) + ","
+                + TestSupport::number(position[1] - 20) + ",";
+            if (probeTouching) {
+                reply("ALARM:4\r\n");
+                return;
+            }
+            if (target > surfaceMz) {
+                position[2] = target - 30;
+                // motion_control.c reports the alarm before the probe result.
+                reply("ALARM:5\r\n[PRB:" + machineXY + TestSupport::number(target) + ":0]\r\n");
+                return;
+            }
+            position[2] = surfaceMz - 30 - 0.05; // Stops a little past the contact.
+            reply("[PRB:" + machineXY + TestSupport::number(surfaceMz) + ":1]\r\n");
+            if (!pauseProbe)
+                reply("ok\r\n");
+        } else if (line.startsWith("G90 G53 G0 Z")) {
+            position[2] = TestSupport::word(line, 'Z') - 30;
+            reply("ok\r\n");
         } else if (line.startsWith("G38.2")) {
             ++probes;
             if (failProbe) {
-                reply("[PRB:0,0,0:0]\r\nALARM:5\r\n");
+                reply("ALARM:5\r\n[PRB:0,0,0:0]\r\n");
                 return;
             }
             position[2] = TestSupport::plane(position[0], position[1]);
@@ -181,6 +211,11 @@ private slots:
     void jogDoesNotRefreshModalState();
     void errorDuringAlarmKeepsAlarm();
     void alarmSurvivesResetBanner();
+    void findZeroSetsWorkZero();
+    void findZeroFailureSetsNoZero_data();
+    void findZeroFailureSetsNoZero();
+    void findZeroCancelHoldsThenResets();
+    void findZeroRefusedWhileScanning();
 
 private:
     void jogLeft();
@@ -589,3 +624,99 @@ int main(int argc, char **argv)
     return QTest::qExec(&test, argc, argv);
 }
 #include "test_probing_integration.moc"
+
+// Find Z 0 reads the machine state like a scan, probes down relative to the
+// current Z, returns to it in machine coordinates and stores the contact as
+// the active WCS's Z zero (G10 L2 P0, from the PRB report, not from where the
+// machine stopped past it).
+void TestProbingIntegration::findZeroSetsWorkZero()
+{
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    m_engine->probe()->setPlateThickness(0.5);
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QVERIFY(!m_engine->busy());
+    QVERIFY(!m_engine->probe()->findingZero());
+    const QByteArrayList expected{ "$$", "$G", "$#", "G21 G90 G94 M5",
+                                   "G91 G38.2 Z-10.000000 F100.000000", "G90 G53 G0 Z35.000000",
+                                   "G4 P0",
+                                   // Contact at MZ 33.5, TLO 0, plate 0.5: the
+                                   // new G54 Z puts work Z 0.5 at the contact.
+                                   "G10 L2 P0 Z33.000000", "G21 G90 G94 G17 G0 F120.000000" };
+    QCOMPARE(m_fake->commands.mid(0, expected.size()), expected);
+    QVERIFY(TestSupport::near(m_fake->position[2], 5)); // Back at the start.
+    QCOMPARE(m_fake->resetCount, 0);
+    QVERIFY(!m_engine->probe()->hasMap()); // No scan, no map, nothing saved.
+    // The session released the port.
+    // (QTRY would evaluate acquire() again after it succeeds.)
+    const bool released = m_serial->acquire(this);
+    QVERIFY(released);
+    m_serial->release(this);
+}
+void TestProbingIntegration::findZeroFailureSetsNoZero_data()
+{
+    QTest::addColumn<bool>("touching");
+    QTest::addColumn<int>("alarm");
+    QTest::newRow("already-touching") << true << 4;
+    QTest::newRow("no-contact") << false << 5;
+}
+// A failed probe locks GRBL in an alarm (motion_control.c); nothing may be
+// sent after it, above all no new zero, and no reset (it would clear G92).
+void TestProbingIntegration::findZeroFailureSetsNoZero()
+{
+    QFETCH(bool, touching);
+    QFETCH(int, alarm);
+    m_fake->probeTouching = touching;
+    m_fake->surfaceMz = 10; // Out of reach of a 10 mm probe from MZ 35.
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->zeroProbes, 1, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(), 5000);
+    QVERIFY(!m_engine->error().isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(), alarm, 1000);
+    const auto size = m_fake->commands.size();
+    QTest::qWait(50);
+    QCOMPARE(m_fake->commands.size(), size);
+    QVERIFY(m_fake->commands.last().startsWith("G91 G38.2"));
+    QCOMPARE(m_fake->resetCount, 0);
+    // GRBL has already stopped: the alarm comes first, so no hold either.
+    QCOMPARE(m_fake->feedHolds, 0);
+    m_serial->clearAlarm();
+}
+// Cancel during the probe: hold, then reset once stopped, like a scan.
+void TestProbingIntegration::findZeroCancelHoldsThenResets()
+{
+    m_fake->pauseProbe = true;
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->zeroProbes, 1, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(m_engine->probe()->findingZero(), 1000);
+    m_engine->cancelOperation();
+    QVERIFY(!m_engine->busy());
+    QVERIFY(!m_engine->probe()->findingZero());
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount, 1, 2000);
+    for (const auto &line : m_fake->commands)
+        QVERIFY2(!line.startsWith("G10") && !line.startsWith("G53"), line.constData());
+}
+// One session at a time: a Find Z 0 requested during a scan is refused and
+// must not turn the running scan into one.
+void TestProbingIntegration::findZeroRefusedWhileScanning()
+{
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    m_fake->pauseProbe = true;
+    m_engine->startProbing();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->probes, 1, 5000);
+    m_engine->findZero();
+    QVERIFY(m_engine->busy());
+    QVERIFY(!m_engine->probe()->findingZero());
+    m_fake->pauseProbe = false;
+    m_fake->acknowledgeProbe();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY(m_engine->probe()->hasMap());
+    QCOMPARE(m_fake->zeroProbes, 0);
+    // Nor may one requested during the snapshot queries.
+    m_engine->startProbing();
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 2, 5000);
+    QCOMPARE(m_fake->zeroProbes, 0);
+    QCOMPARE(m_fake->probes, 12);
+}

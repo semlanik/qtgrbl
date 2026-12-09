@@ -51,6 +51,11 @@ struct MachineSnapshot
     double feed = 0; // mm/minute, or inverse minutes; $G uses $13 reporting units.
     double toolLengthOffset = 0;
     Numeric::Position stepsPerMm{ }; // $100-$102; 0 when not reported.
+    // $20 and $130-$132: with soft limits GRBL alarms (ALARM:2, a reset) on
+    // any target outside [-travel, 0] in machine coordinates, probes included.
+    bool softLimits = false;
+    Numeric::Position maxTravel{ }; // 0 when not reported.
+    const Numeric::Position &g92Offset() const { return m_g92Value; }
     bool incremental = false;
     bool inverseTime = false;
     int motion = 0;

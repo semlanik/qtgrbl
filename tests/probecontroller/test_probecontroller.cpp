@@ -64,7 +64,75 @@ private slots:
     void g21WithInchReports();
     void invalidSnapshotsNeverReady();
     void wPosAndG55Reporting();
+    void findZeroSetsWorkZ_data();
+    void findZeroSetsWorkZ();
+    void findZeroKeepsMap();
+    void findZeroSoftLimits();
+    void findZeroRejectsBadContact_data();
+    void findZeroRejectsBadContact();
+    void findZeroIsExclusive();
 };
+
+namespace {
+// A snapshot at machine X/Y 10.123/-20.765 and machine Z mz, in the active
+// G54 with the given G92 and tool length Z offsets (all mm).
+QtGrbl::MachineSnapshot zeroSnapshot(double mz, double g92z = 0, double tlo = 0,
+                                     bool inches = false, bool softLimits = false,
+                                     double travelZ = 0)
+{
+    const double scale = inches ? 25.4 : 1;
+    const auto n = [scale](double v) { return TestSupport::number(v / scale); };
+    QtGrbl::MachineSnapshot state;
+    state.consume(inches ? "$13=1" : "$13=0");
+    state.consume(softLimits ? "$20=1" : "$20=0");
+    state.consume("$132=" + TestSupport::number(travelZ));
+    state.consume("[GC:G1 G54 G17 G21 G91 G94 M5 M9 T0 F" + n(120) + " S0]");
+    state.consume("[G54:" + n(10.123) + "," + n(-20.765) + "," + n(-30.5) + "]");
+    state.consume("[G92:0,0," + n(g92z) + "]");
+    state.consume("[TLO:" + n(tlo) + "]");
+    state.consume("<Idle|MPos:" + n(10.123) + "," + n(-20.765) + "," + n(mz) + ">");
+    return state;
+}
+struct ZeroRun
+{
+    QByteArrayList transcript;
+    bool zeroSet = false;
+};
+// Acknowledges every request; the G38.2 reports contact at machine Z hitZ
+// (or the given report instead).
+ZeroRun runFindZero(QtGrbl::GrblProbeController &probe, const QtGrbl::MachineSnapshot &state,
+                    double hitZ, const QByteArray &report = { }, bool acknowledgeProbe = true)
+{
+    ZeroRun run;
+    QByteArrayList requests;
+    const auto requested = QObject::connect(&probe, &QtGrbl::GrblProbeController::commandRequested,
+                                            &probe, [&](const QByteArray &command) {
+                                                requests.append(command);
+                                            });
+    const auto done = QObject::connect(&probe, &QtGrbl::GrblProbeController::zeroSet, &probe,
+                                       [&] { run.zeroSet = true; });
+    probe.beginFindZero(state);
+    for (int next = 0; probe.busy() && next < requests.size() && next < 100; ++next) {
+        const auto command = requests[next];
+        if (command.contains("G38.2")) {
+            const double x = state.position[0] + state.offset[0];
+            const double y = state.position[1] + state.offset[1];
+            probe.receiveResponse(!report.isEmpty()
+                                      ? report
+                                      : "[PRB:" + TestSupport::number(x / state.reportScale) + ","
+                                          + TestSupport::number(y / state.reportScale) + ","
+                                          + TestSupport::number(hitZ / state.reportScale) + ":1]");
+            if (!acknowledgeProbe || !probe.busy())
+                break;
+        }
+        probe.commandFinished(command, true);
+    }
+    QObject::disconnect(requested);
+    QObject::disconnect(done);
+    run.transcript = requests;
+    return run;
+}
+} // namespace
 
 void TestProbeController::testHeigtMap_data()
 {
@@ -409,6 +477,211 @@ void TestProbeController::wPosAndG55Reporting()
     QCOMPARE(snapshot.offset[1], 220.0);
     QCOMPARE(snapshot.offset[2], 335.0);
     QCOMPARE(snapshot.feed, 50.0);
+}
+
+// Find Z 0 probes down from the current Z, goes back up to it in machine
+// coordinates and sets the active WCS so the contact is work Z = plate
+// thickness. GRBL's own arithmetic (gcode.c: G10 L2 stores the value, G92
+// = MPos - WCS - TLO - value) must give that zero, also after a soft reset
+// clears G92.
+void TestProbeController::findZeroSetsWorkZ_data()
+{
+    QTest::addColumn<double>("g92z");
+    QTest::addColumn<double>("tlo");
+    QTest::addColumn<bool>("inches");
+    QTest::addColumn<double>("plate");
+    QTest::newRow("plain") << 0.0 << 0.0 << false << 0.0;
+    QTest::newRow("plate") << 0.0 << 0.0 << false << 1.5;
+    QTest::newRow("g92-tlo") << 7.25 << -2.0 << false << 0.8;
+    QTest::newRow("inch-reports") << -3.0 << 1.27 << true << 0.5;
+}
+void TestProbeController::findZeroSetsWorkZ()
+{
+    QFETCH(double, g92z);
+    QFETCH(double, tlo);
+    QFETCH(bool, inches);
+    QFETCH(double, plate);
+    QtGrbl::GrblProbeController probe;
+    probe.setPlateThickness(plate);
+    probe.setZeroDistance(12);
+    probe.setFeedRate(80);
+    const double startZ = -4.2, hitZ = -11.3; // Machine Z.
+    const auto state = zeroSnapshot(startZ, g92z, tlo, inches);
+    QVERIFY(state.ready());
+    const auto run = runFindZero(probe, state, hitZ);
+    QVERIFY2(run.zeroSet, qPrintable(probe.error() + " | " + run.transcript.join(" | ")));
+    QVERIFY(!probe.busy());
+    QVERIFY(!probe.findingZero());
+    QVERIFY(probe.error().isEmpty());
+    const auto &t = run.transcript;
+    QCOMPARE(t.value(0), QByteArray("G21 G90 G94 M5"));
+    QCOMPARE(t.value(1), QByteArray("G91 G38.2 Z-12.000000 F80.000000"));
+    QVERIFY2(t.value(2).startsWith("G90 G53 G0 Z"), t.value(2).constData());
+    QVERIFY(TestSupport::near(TestSupport::word(t.value(2), 'Z'), startZ, 0.002));
+    QCOMPARE(t.value(3), QByteArray("G4 P0"));
+    QVERIFY2(t.value(4).startsWith("G10 L2 P0 Z"), t.value(4).constData());
+    int next = 5;
+    // GRBL: G10 L2 stores the value as the WCS; G92 Z<v> makes
+    // G92 = MPos - WCS - TLO - v, MPos being the retract target.
+    const double wcs = TestSupport::word(t.value(4), 'Z');
+    const double tloMm = state.toolLengthOffset;
+    double g92 = state.g92Offset()[2];
+    if (g92z != 0) {
+        QVERIFY2(t.value(5).startsWith("G92 Z"), t.value(5).constData());
+        g92 = TestSupport::word(t.value(2), 'Z') - wcs - tloMm - TestSupport::word(t.value(5), 'Z');
+        ++next;
+    }
+    QCOMPARE(t.value(next), state.restoreModes());
+    QCOMPARE(t.size(), next + 1);
+    const double hitMm = std::round(hitZ / state.reportScale * 1e15) / 1e15 * state.reportScale;
+    QVERIFY2(TestSupport::near(hitMm - wcs - g92 - tloMm, plate, 1e-5),
+             qPrintable(QString::number(hitMm - wcs - g92 - tloMm, 'g', 12)));
+    // A soft reset clears G92: the zero must not move.
+    QVERIFY(TestSupport::near(g92, 0, 1e-5));
+    QVERIFY(TestSupport::near(hitMm - wcs - tloMm, plate, 1e-5));
+}
+// Find Z 0 is not a scan: the stored map, its progress and compensation stay
+// as they were, on success and on failure. (A changed offset then fails
+// matches(), so Start refuses a map probed against the old zero.)
+void TestProbeController::findZeroKeepsMap()
+{
+    QtGrbl::GrblProbeController probe;
+    QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    QVERIFY(TestSupport::completeScan(probe, TestSupport::snapshot()));
+    QVERIFY(probe.enabled());
+    QCOMPARE(probe.progress(), 1.0);
+    QSignalSpy mapChanged(&probe, &QtGrbl::GrblProbeController::mapChanged);
+    QSignalSpy progress(&probe, &QtGrbl::GrblProbeController::progressChanged);
+    QVERIFY(runFindZero(probe, zeroSnapshot(-4), -6).zeroSet);
+    QVERIFY(probe.hasMap());
+    QVERIFY(probe.enabled());
+    QCOMPARE(probe.progress(), 1.0);
+    QSignalSpy aborted(&probe, &QtGrbl::GrblProbeController::abortRequested);
+    runFindZero(probe, zeroSnapshot(-4), -6, "ALARM:5");
+    QCOMPARE(aborted.size(), 1);
+    QVERIFY(!probe.busy());
+    QVERIFY(!probe.findingZero());
+    QVERIFY(!probe.error().isEmpty());
+    QVERIFY(probe.hasMap());
+    QVERIFY(probe.enabled());
+    QCOMPARE(probe.progress(), 1.0);
+    QCOMPARE(mapChanged.size(), 0);
+    QCOMPARE(progress.size(), 0);
+    // A scan still works afterwards.
+    QVERIFY(TestSupport::completeScan(probe, TestSupport::snapshot()));
+}
+// GRBL checks a probe's target against the soft limits ($20) and answers a
+// target below -$132 with ALARM:2 and a reset: the distance stops short.
+void TestProbeController::findZeroSoftLimits()
+{
+    QtGrbl::GrblProbeController probe;
+    probe.setZeroDistance(10);
+    auto run = runFindZero(probe, zeroSnapshot(-35, 0, 0, false, true, 40), -38);
+    QVERIFY2(run.zeroSet, qPrintable(probe.error()));
+    const double travel = -TestSupport::word(run.transcript.value(1), 'Z');
+    QVERIFY2(travel > 4.99 && travel < 5, run.transcript.value(1).constData());
+    // Without soft limits, or with the travel unknown, the full distance.
+    run = runFindZero(probe, zeroSnapshot(-35, 0, 0, false, false, 40), -38);
+    QCOMPARE(run.transcript.value(1), QByteArray("G91 G38.2 Z-10.000000 F100.000000"));
+    run = runFindZero(probe, zeroSnapshot(-35, 0, 0, false, true, 0), -38);
+    QCOMPARE(run.transcript.value(1), QByteArray("G91 G38.2 Z-10.000000 F100.000000"));
+    // At the limit: refused before any command.
+    QSignalSpy commands(&probe, &QtGrbl::GrblProbeController::commandRequested);
+    QVERIFY(!probe.beginFindZero(zeroSnapshot(-40, 0, 0, false, true, 40)));
+    QVERIFY(!probe.busy());
+    QVERIFY(!probe.error().isEmpty());
+    QCOMPARE(commands.size(), 0);
+    // The return to the start is checked against the soft limits too: a
+    // start rebuilt from rounded reports just above machine Z 0 returns to 0
+    // (G53 Z0.0004 would be ALARM:2 and a reset before the zero is set).
+    run = runFindZero(probe, zeroSnapshot(0.0004, 2, 0, false, true, 40), -3);
+    QVERIFY2(run.zeroSet, qPrintable(probe.error()));
+    QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z0.000000"));
+    // G92 is set at the height actually returned to: work Z = 0 + 3 + plate.
+    QCOMPARE(run.transcript.value(5), QByteArray("G92 Z3.000000"));
+    for (const auto &line : run.transcript)
+        QVERIFY2(!line.contains("Z0.0004"), line.constData());
+    // Without soft limits, the start itself.
+    run = runFindZero(probe, zeroSnapshot(0.0004, 0, 0, false, false, 40), -3);
+    QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z0.000400"));
+    // Clearly above the envelope: refused before any motion.
+    commands.clear();
+    QVERIFY(!probe.beginFindZero(zeroSnapshot(1, 0, 0, false, true, 40)));
+    QVERIFY(!probe.busy());
+    QVERIFY2(probe.error().contains("above the soft limits"), qPrintable(probe.error()));
+    QCOMPARE(commands.size(), 0);
+    // A corrupted $20 must not silently drop the clamp.
+    QtGrbl::MachineSnapshot corrupted;
+    QString error;
+    QVERIFY(!corrupted.consume("$20=1x", &error));
+    QVERIFY(error.contains("$20"));
+    QVERIFY(!probe.beginFindZero(corrupted));
+    QCOMPARE(commands.size(), 0);
+    // Not idle (or incomplete): refused too.
+    auto running = zeroSnapshot(-4);
+    QVERIFY(running.consume("<Run|MPos:10.123,-20.765,-4>"));
+    QVERIFY(!probe.beginFindZero(running));
+    QCOMPARE(commands.size(), 0);
+}
+void TestProbeController::findZeroRejectsBadContact_data()
+{
+    QTest::addColumn<QByteArray>("report");
+    QTest::addColumn<bool>("acknowledge");
+    QTest::newRow("unsuccessful") << QByteArray("[PRB:10.123,-20.765,-6:0]") << false;
+    QTest::newRow("malformed") << QByteArray("[PRB:nan,-20.765,-6:1]") << false;
+    QTest::newRow("moved-x") << QByteArray("[PRB:10.2,-20.765,-6:1]") << false;
+    QTest::newRow("above-start") << QByteArray("[PRB:10.123,-20.765,-3.9:1]") << false;
+    QTest::newRow("past-travel") << QByteArray("[PRB:10.123,-20.765,-14.1:1]") << false;
+    QTest::newRow("missing") << QByteArray("ok-without-report") << true;
+    QTest::newRow("probe-touching") << QByteArray("ALARM:4") << false;
+    QTest::newRow("no-contact") << QByteArray("ALARM:5") << false;
+    QTest::newRow("error") << QByteArray("error:9") << false;
+}
+void TestProbeController::findZeroRejectsBadContact()
+{
+    QFETCH(QByteArray, report);
+    QFETCH(bool, acknowledge);
+    QtGrbl::GrblProbeController probe;
+    probe.setZeroDistance(10);
+    const auto state = zeroSnapshot(-4);
+    const auto run = runFindZero(probe, state, -6,
+                                 report == "ok-without-report" ? QByteArray("[MSG:x]") : report,
+                                 acknowledge);
+    QVERIFY(!run.zeroSet);
+    QVERIFY(!probe.busy());
+    QVERIFY(!probe.findingZero());
+    QVERIFY(!probe.error().isEmpty());
+    // Nothing after the probe: no retract, and above all no new zero.
+    for (const auto &line : run.transcript)
+        QVERIFY2(!line.startsWith("G10") && !line.startsWith("G92"), line.constData());
+}
+void TestProbeController::findZeroIsExclusive()
+{
+    QtGrbl::GrblProbeController probe;
+    QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    QVERIFY(probe.beginFindZero(zeroSnapshot(-4)));
+    QVERIFY(probe.findingZero());
+    QVERIFY(!probe.begin(TestSupport::snapshot()));
+    QVERIFY(!probe.beginFindZero(zeroSnapshot(-4)));
+    probe.setPlateThickness(3);
+    probe.setZeroDistance(3);
+    QCOMPARE(probe.plateThickness(), 0.0);
+    QCOMPARE(probe.zeroDistance(), 10.0);
+    probe.abort("cancelled");
+    QVERIFY(!probe.findingZero());
+    QSignalSpy commands(&probe, &QtGrbl::GrblProbeController::commandRequested);
+    probe.commandFinished("G21 G90 G94 M5", true); // Its late ok changes nothing.
+    QCOMPARE(commands.size(), 0);
+    // A scan does not become a Find Z 0 either.
+    QVERIFY(probe.begin(TestSupport::snapshot()));
+    QVERIFY(!probe.findingZero());
+    QVERIFY(!probe.beginFindZero(zeroSnapshot(-4)));
+    probe.abort("cancelled");
+    // Out-of-range settings are ignored.
+    probe.setPlateThickness(-1);
+    probe.setZeroDistance(0);
+    QCOMPARE(probe.plateThickness(), 0.0);
+    QCOMPARE(probe.zeroDistance(), 10.0);
 }
 
 QTEST_MAIN(TestProbeController)

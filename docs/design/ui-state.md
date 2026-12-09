@@ -76,7 +76,12 @@ console also takes focus back when it is enabled again (after a jog or a job),
 so a released button never keeps it. The central
 preview area shows `WorkEnvelopeView`: the tool at MPos (times 25.4 when
 `jog.reportInches`, `$13`), clipped to the view; a zero or unknown travel
-shows no envelope. Each `SideToolbar` collapses with its
+shows no envelope. The left panel's Work zero section holds Reset to 0,
+Return to 0 and Find Z 0 in one row, idle only (`StatePolicy`), so the jog
+section stays in view; Find Z 0 is also off while `GrblEngine.busy` (Start or
+a scan reads the snapshot in Idle). It uses the plate thickness, probe distance
+and feed from the probe dialog, which keeps each as soon as it is edited (see
+[Probing](probing.md)). Each `SideToolbar` collapses with its
 `BookmarkTab` (on the panel's inner edge; `collapsed` gives the panel zero width,
 so the preview takes the space and the tab stays on the window edge).
 A `SideToolbar` `footer` is fixed to the panel's bottom, one cell above the

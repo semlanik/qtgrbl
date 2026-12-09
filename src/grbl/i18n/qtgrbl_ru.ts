@@ -40,7 +40,7 @@
         <translation>Непарная скобка комментария</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Unterminated comment</source>
         <translation>Незакрытый комментарий</translation>
     </message>
@@ -60,21 +60,21 @@
         <translation>Некорректная карта, снимок состояния станка или пределы компенсации</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Current XY position is outside the probed area; move inside before starting</source>
         <translation>Текущая позиция XY вне измеренной области; переместитесь внутрь перед запуском</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <location line="+479"/>
-        <location line="+37"/>
-        <location line="+9"/>
-        <location line="+18"/>
+        <location line="+15"/>
+        <location line="+596"/>
+        <location line="+53"/>
+        <location line="+11"/>
+        <location line="+25"/>
         <source>Output budget exceeded</source>
         <translation>Превышен лимит вывода</translation>
     </message>
     <message>
-        <location line="-527"/>
+        <location line="-669"/>
         <source>Line %1: %2</source>
         <translation>Строка %1: %2</translation>
     </message>
@@ -84,22 +84,22 @@
         <translation>Команды после конца программы не поддерживаются</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+29"/>
         <source>Fractional M code</source>
         <translation>Дробный M-код</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Conflicting M codes</source>
         <translation>Конфликтующие M-коды</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Unsupported M code while compensation is enabled</source>
         <translation>M-код не поддерживается при включённой компенсации</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Repeated word</source>
         <translation>Повторяющееся слово</translation>
     </message>
@@ -109,32 +109,32 @@
         <translation>Неподдерживаемое слово</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+35"/>
         <source>Tool length changes (G49) require compensation disabled</source>
         <translation>Изменение длины инструмента (G49) требует отключить компенсацию</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Unsupported motion or coordinate-system change G%1</source>
         <translation>Неподдерживаемое перемещение или смена системы координат G%1</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Conflicting G codes</source>
         <translation>Конфликтующие G-коды</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Feed must be positive</source>
         <translation>Подача должна быть положительной</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Invalid spindle/tool word</source>
         <translation>Некорректное слово шпинделя или инструмента</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+14"/>
         <source>Invalid line number</source>
         <translation>Некорректный номер строки</translation>
     </message>
@@ -149,99 +149,100 @@
         <translation>P поддерживается только для паузы G4</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+349"/>
+        <location line="+7"/>
+        <location line="+451"/>
         <source>Output line/budget limit exceeded</source>
         <translation>Превышен лимит длины строки или объёма вывода</translation>
     </message>
     <message>
-        <location line="-345"/>
+        <location line="-446"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation>Для дуги нужна конечная ось в выбранной плоскости</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>No supported motion mode</source>
         <translation>Нет поддерживаемого режима перемещения</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Arc words on a linear move</source>
         <translation>Слова дуги в линейном перемещении</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Missing feed rate</source>
         <translation>Не задана подача</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Nonfinite target</source>
         <translation>Бесконечная конечная точка</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+54"/>
         <source>Move outside map or subdivision/output budget exceeded</source>
         <translation>Перемещение вне карты или превышен лимит разбиения/вывода</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Arc has no target axis in selected plane</source>
         <translation>У дуги нет конечной оси в выбранной плоскости</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Invalid arc center words</source>
         <translation>Некорректные слова центра дуги</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Impossible R arc</source>
         <translation>Невозможная дуга R</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+17"/>
         <source>Arc has no center</source>
         <translation>У дуги нет центра</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Arc radii disagree</source>
         <translation>Радиусы дуги не совпадают</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>Arc leaves the probed area</source>
         <translation>Дуга выходит за измеренную область</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+21"/>
         <source>Arc exceeds subdivision budget</source>
         <translation>Дуга превышает лимит разбиения</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+115"/>
         <source>Arc grid crossings exceed output budget</source>
         <translation>Пересечения дуги с сеткой превышают лимит вывода</translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+51"/>
         <source>Arc outside map or subdivision budget exceeded</source>
         <translation>Дуга вне карты или превышен лимит разбиения</translation>
     </message>
     <message>
-        <location line="+22"/>
         <location line="+35"/>
+        <location line="+45"/>
         <source>Compensated coordinate out of range</source>
         <translation>Скомпенсированная координата вне диапазона</translation>
     </message>
     <message>
-        <location line="-12"/>
+        <location line="-14"/>
         <source>Nonfinite path length</source>
         <translation>Бесконечная длина пути</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+30"/>
+        <location line="+21"/>
         <source>Compensated feed out of range</source>
         <translation>Скомпенсированная подача вне диапазона</translation>
     </message>
@@ -1037,7 +1038,7 @@
         <translation>Значения читаются из контроллера командой $$. Изменённые значения отмечаются; «Применить» записывает только их и перечитывает настройки. «Сохранить как…» сохраняет все настройки вместе с правками в файл .sgrbl. «Отмена» отбрасывает правки.</translation>
     </message>
     <message>
-        <location line="+87"/>
+        <location line="+89"/>
         <source>Apply</source>
         <translation>Применить</translation>
     </message>
@@ -1115,6 +1116,16 @@
     </message>
     <message>
         <location line="+4"/>
+        <source>Invalid $20 soft-limits setting</source>
+        <translation>Недопустимое значение $20 (программные ограничения)</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Invalid maximum travel</source>
+        <translation>Недопустимый максимальный ход</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Malformed modal report</source>
         <translation>Некорректный отчёт о модальном состоянии</translation>
     </message>
@@ -1134,7 +1145,7 @@
         <translation>Неполный или неподдерживаемый отчёт о модальном состоянии</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Invalid work coordinate parameters</source>
         <translation>Неверные параметры рабочей системы координат</translation>
     </message>
@@ -1154,7 +1165,7 @@
         <translation>Некорректный отчёт о позиции</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Missing machine position</source>
         <translation>Нет позиции станка</translation>
     </message>
@@ -1167,27 +1178,37 @@
         <translation>QtGrbl</translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+81"/>
         <source>Work zero</source>
         <translation>Ноль заготовки</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Reset to 0</source>
         <translation>Обнулить</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Return to 0</source>
         <translation>Вернуться в 0</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+17"/>
+        <source>Find Z 0</source>
+        <translation>Найти Z 0</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Probe down at most %1 mm here and set work Z = %2 at the contact (set in the probe dialog)</source>
+        <translation>Опустить щуп здесь не более чем на %1 мм и задать рабочий Z = %2 в точке касания (настраивается в окне щупа)</translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>Jog</source>
         <translation>Перемещение</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+25"/>
         <source>Theme</source>
         <translation>Тема</translation>
     </message>
@@ -1202,12 +1223,12 @@
         <translation>Журнал</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+60"/>
         <source>Command line</source>
         <translation>Командная строка</translation>
     </message>
     <message>
-        <location line="+120"/>
+        <location line="+124"/>
         <source>Update</source>
         <translation>Обновить</translation>
     </message>
@@ -1300,7 +1321,7 @@
         <translation>ОШИБКА</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>Cancel operation</source>
         <translation>Отменить операцию</translation>
     </message>
@@ -1308,7 +1329,7 @@
 <context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+49"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+68"/>
         <source>Save probe grid</source>
         <translation>Сохранить сетку измерений</translation>
     </message>
@@ -1359,12 +1380,22 @@
         <translation>Подача щупа (мм/мин)</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+14"/>
         <source>Maximum segment (mm)</source>
         <translation>Макс. сегмент (мм)</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+15"/>
+        <source>Find Z 0 at the current XY (uses the probe feed)</source>
+        <translation>Найти Z 0 в текущей точке XY (с подачей щупа)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Plate thickness / probe distance</source>
+        <translation>Толщина пластины / ход щупа</translation>
+    </message>
+    <message>
+        <location line="+26"/>
         <source>Apply surface compensation to G-code files</source>
         <translation>Применять компенсацию поверхности к G-коду</translation>
     </message>
@@ -1384,7 +1415,12 @@
         <translation>Измерить сетку</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+19"/>
+        <source>Find Z 0</source>
+        <translation>Найти Z 0</translation>
+    </message>
+    <message>
+        <location line="+25"/>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
@@ -1457,28 +1493,28 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+98"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+105"/>
         <location line="+12"/>
         <source>Controller response timed out</source>
         <translation>Истекло время ожидания ответа контроллера</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Карта есть в памяти, но автосохранение не удалось: %1</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Engine shutting down</source>
         <translation>Завершение работы</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+16"/>
         <source>Application closing</source>
         <translation>Приложение закрывается</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+43"/>
         <source>Wait for the current operation before selecting a file</source>
         <translation>Дождитесь завершения текущей операции перед выбором файла</translation>
     </message>
@@ -1498,7 +1534,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Настройки можно применить, только когда станок простаивает</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+48"/>
         <source>Operation cancelled</source>
         <translation>Операция отменена</translation>
     </message>
@@ -1509,12 +1545,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+466"/>
+        <location line="+489"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="-462"/>
+        <location line="-485"/>
         <source>Select a G-code file first</source>
         <translation>Сначала выберите файл G-кода</translation>
     </message>
@@ -1534,7 +1570,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Требуется полный снимок состояния станка в ожидании</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+35"/>
         <source>Controller rejected a command: %1</source>
         <translation>Контроллер отклонил команду: %1</translation>
     </message>
@@ -1549,7 +1585,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Неожиданное подтверждение при передаче программы</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+20"/>
         <source>G-code file is too large or cannot be rewound</source>
         <translation>Файл G-кода слишком большой или не перематывается</translation>
     </message>
@@ -1564,12 +1600,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Сохранённая карта относится к другому рабочему смещению; измерьте заново или выберите соответствующую систему координат</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>G-code line/output size limit exceeded</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="+248"/>
+        <location line="+259"/>
         <source>Serial port disconnected</source>
         <translation>Последовательный порт отключён</translation>
     </message>
@@ -1584,7 +1620,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Операция остановлена</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+39"/>
         <source>Controller reset</source>
         <translation>Контроллер сброшен</translation>
     </message>
@@ -1720,7 +1756,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblProbeController</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+41"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+42"/>
         <source>Probe command timed out</source>
         <translation>Истекло время команды щупа</translation>
     </message>
@@ -1735,7 +1771,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Сетке нужно не меньше 2×2 точек и не больше миллиона измерений</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+61"/>
         <source>Invalid probing configuration: finite bounds, 2+ points per axis, positive feed, and clearance above depth are required</source>
         <translation>Неверные параметры измерения: нужны конечные границы, от 2 точек по каждой оси, положительная подача и безопасная высота выше глубины</translation>
     </message>
@@ -1750,7 +1786,40 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Неверная сетка измерений</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+20"/>
+        <source>A complete, idle machine snapshot is required</source>
+        <translation>Требуется полный снимок состояния станка в ожидании</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Invalid machine position</source>
+        <translation>Недопустимое положение станка</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>The current Z is above the soft limits</source>
+        <translation>Текущая Z выше программных ограничений</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>No Z travel left below the current position within the soft limits</source>
+        <translation>Ниже текущего положения не осталось хода по Z в пределах программных ограничений</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+44"/>
+        <location line="+14"/>
+        <source>Invalid Find Z 0 configuration</source>
+        <translation>Недопустимые настройки «Найти Z 0»</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <location line="+13"/>
+        <source>Invalid Find Z 0 result</source>
+        <translation>Недопустимый результат «Найти Z 0»</translation>
+    </message>
+    <message>
+        <location line="+30"/>
         <source>Probe travel time exceeds 24 hours</source>
         <translation>Время измерения превышает 24 часа</translation>
     </message>
@@ -1765,17 +1834,20 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Измерение не удалось или получен повторный результат</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="-132"/>
+        <location line="+141"/>
         <source>Malformed probe coordinates</source>
         <translation>Некорректные координаты щупа</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="-132"/>
+        <location line="+143"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation>Результат измерения вне ожидаемой позиции или хода</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="-68"/>
+        <location line="+79"/>
         <source>Unexpected command acknowledgement during probing</source>
         <translation>Неожиданное подтверждение команды во время измерения</translation>
     </message>
@@ -1785,7 +1857,8 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Контроллер отклонил команду щупа</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="-137"/>
+        <location line="+170"/>
         <source>Probe acknowledged without a successful contact report</source>
         <translation>Команда щупа подтверждена без отчёта о касании</translation>
     </message>
@@ -1795,7 +1868,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Неверная измеренная высота</translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+59"/>
         <source>A completed map and local file are required</source>
         <translation>Нужны готовая карта и локальный файл</translation>
     </message>
@@ -1872,7 +1945,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>SideToolbar</name>
     <message>
-        <location filename="../QtGrbl/SideToolbar.qml" line="+98"/>
+        <location filename="../QtGrbl/SideToolbar.qml" line="+103"/>
         <source>Show panel</source>
         <translation>Показать панель</translation>
     </message>

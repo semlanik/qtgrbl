@@ -197,6 +197,7 @@ private slots:
     void consoleStaysBehindDialogs();
     void stepPulseFieldRefusesBelowThree();
     void cancelReachableWithRightPanelCollapsed();
+    void findZeroControls();
     void messagePopupIsShared();
     void themeSelection();
     void languageSelection();
@@ -624,6 +625,15 @@ void TestStateMachine::mainWindowPolicies_data()
         << QString("resetAlarmButton") << QStringList{ "connected", "alarm" } << true;
     QTest::newRow("reset-alarm-idle")
         << QString("resetAlarmButton") << QStringList{ "connected", "idle" } << false;
+    // Find Z 0 moves the machine: only when connected and idle, like Start.
+    QTest::newRow("find-zero-idle")
+        << QString("findZeroButton") << QStringList{ "connected", "idle" } << true;
+    for (const auto *st :
+         { "running", "hold", "jog", "alarm", "door", "check", "home", "sleep", "unknown" })
+        QTest::newRow(qPrintable(QString("find-zero-") + st))
+            << QString("findZeroButton") << QStringList{ "connected", st } << false;
+    QTest::newRow("find-zero-connecting")
+        << QString("findZeroButton") << QStringList{ "connecting" } << false;
 }
 void TestStateMachine::mainWindowPolicies()
 {
@@ -955,6 +965,126 @@ void TestStateMachine::cancelReachableWithRightPanelCollapsed()
                      && panelBox.right() <= window->width() && panelBox.top() >= 0
                      && panelBox.bottom() <= window->height(),
              "the operation panel is outside the window when the right toolbar is collapsed");
+}
+// Find Z 0 sits in the left toolbar's Work zero section and in the probe
+// dialog; both start GrblEngine::findZero(), with the dialog's plate
+// thickness, probe distance and feed.
+void TestStateMachine::findZeroControls()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    window->showNormal();
+    window->resize(1280, 800);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *engine = QtGrbl::GrblEngine::instance();
+    auto *probe = engine->probe();
+    const auto restore = qScopeGuard([probe] {
+        probe->setPlateThickness(0);
+        probe->setZeroDistance(10);
+        probe->setFeedRate(100);
+    });
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QFile dummy(dir.filePath("clear.nc"));
+    QVERIFY(dummy.open(QFile::WriteOnly));
+    dummy.close();
+    const auto clearError = qScopeGuard([&] {
+        engine->setFilePath(QUrl::fromLocalFile(dummy.fileName()).toString());
+    });
+
+    auto *section = window->findChild<QQuickItem *>("workZeroSection");
+    auto *toolbarButton = window->findChild<QQuickItem *>("findZeroButton");
+    QVERIFY(section && toolbarButton);
+    QVERIFY(section->isAncestorOf(toolbarButton));
+    QVERIFY(toolbarButton->property("text").toString().contains("Z 0"));
+    const auto tooltip = [toolbarButton] {
+        return QQmlProperty(toolbarButton, "ToolTip.text", qmlContext(toolbarButton))
+            .read()
+            .toString();
+    };
+    QVERIFY2(tooltip().contains("10 mm"), qPrintable(tooltip()));
+    // Wired to the engine: with no controller it reports why it cannot run.
+    QVERIFY(QMetaObject::invokeMethod(toolbarButton, "clicked"));
+    QVERIFY2(engine->error().contains("Connect"), qPrintable(engine->error()));
+    QVERIFY(!engine->busy());
+
+    auto *dialog = window->findChild<QObject *>("probeDialog");
+    QVERIFY(dialog);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    const auto close = qScopeGuard([&] { QMetaObject::invokeMethod(dialog, "close"); });
+    std::function<QQuickItem *(QQuickItem *, const QString &)> find =
+        [&find](QQuickItem *item, const QString &name) -> QQuickItem * {
+        if (item->objectName() == name)
+            return item;
+        for (auto *child : item->childItems())
+            if (auto *found = find(child, name))
+                return found;
+        return nullptr;
+    };
+    auto *content = dialog->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    auto *dialogButton = find(content, "probeFindZeroButton");
+    auto *plate = find(content, "zeroPlateThickness");
+    auto *distance = find(content, "zeroDistance");
+    QVERIFY(dialogButton && plate && distance);
+    QCOMPARE(plate->property("text").toString(), QString("0"));
+    QCOMPARE(distance->property("text").toString(), QString("10"));
+    QVERIFY(!dialogButton->isEnabled()); // Not connected.
+    QVERIFY(dialog->property("zeroFieldsValid").toBool());
+    plate->setProperty("text", "-1");
+    QVERIFY(!dialog->property("zeroFieldsValid").toBool());
+    plate->setProperty("text", "1,5"); // Not a C number.
+    QVERIFY(!dialog->property("zeroFieldsValid").toBool());
+    plate->setProperty("text", "1.5");
+    distance->setProperty("text", "0");
+    QVERIFY(!dialog->property("zeroFieldsValid").toBool());
+    distance->setProperty("text", "");
+    QVERIFY(!dialog->property("zeroFieldsValid").toBool());
+    distance->setProperty("text", "4");
+    QVERIFY(dialog->property("zeroFieldsValid").toBool());
+    // A click hands the values to the controller, then asks the engine.
+    QVERIFY(QMetaObject::invokeMethod(dialogButton, "clicked"));
+    QCOMPARE(probe->plateThickness(), 1.5);
+    QCOMPARE(probe->zeroDistance(), 4.0);
+    QVERIFY2(engine->error().contains("Connect"), qPrintable(engine->error()));
+    QVERIFY2(tooltip().contains("4 mm"), qPrintable(tooltip()));
+
+    // Typed values are kept when the dialog closes: the toolbar button uses
+    // them, never the ones from before (a stale plate thickness would put
+    // work Z 0 that far below the surface).
+    auto *feed = find(content, "probeFeed");
+    QVERIFY(feed);
+    const auto type = [window](QQuickItem *field, const QByteArray &text) {
+        field->forceActiveFocus();
+        QVERIFY(field->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(field, "selectAll"));
+        for (const char c : text)
+            QTest::keyClick(window, c);
+    };
+    type(plate, "19.5");
+    type(distance, "7");
+    type(feed, "20");
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(probe->plateThickness(), 19.5);
+    QCOMPARE(probe->zeroDistance(), 7.0);
+    QCOMPARE(probe->feedRate(), 20.0);
+    QVERIFY2(tooltip().contains("7 mm") && tooltip().contains("19.5"), qPrintable(tooltip()));
+    // Out of range: the controller keeps its value and the field shows it.
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    type(distance, "5000");
+    plate->forceActiveFocus();
+    QCOMPARE(probe->zeroDistance(), 7.0);
+    QCOMPARE(distance->property("text").toString(), QString("7"));
 }
 void TestStateMachine::bottomMargin()
 {

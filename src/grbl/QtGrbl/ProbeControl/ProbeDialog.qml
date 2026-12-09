@@ -36,6 +36,15 @@ Popup {
     property var probe: GrblEngine.probe
     // Number("") is 0: an emptied clearance or origin must not become 0, and
     // Number() of anything it cannot read is NaN.
+    readonly property bool zeroFieldsValid: [plateThickness, zeroDistance, feed].every(
+                                                 f => f.acceptableInput && f.text.trim().length > 0
+                                                      && Number.isFinite(Number(f.text)))
+                                             && Number(plateThickness.text) >= 0
+                                             && Number(plateThickness.text) <= 1000
+                                             && Number(zeroDistance.text) >= 0.001
+                                             && Number(zeroDistance.text) <= 1000
+                                             && Number(feed.text) >= 0.000001
+                                             && Number(feed.text) <= 1e9
     readonly property bool fieldsValid: [originX, originY, mapWidth, mapHeight, columns, rows,
                                          clearance, depth, feed].every(
                                             f => f.acceptableInput && f.text.trim().length > 0
@@ -107,7 +116,18 @@ Popup {
                     NumberField { id: clearance; objectName: "probeClearance"; text: String(root.probe.safeZ) }
                     NumberField { id: depth; objectName: "probeDepth"; text: String(root.probe.probeDepth) }
                     Label { text: qsTr("Probe feed (mm/min)") }
-                    NumberField { id: feed; text: String(root.probe.feedRate) }
+                    NumberField {
+                        id: feed
+                        objectName: "probeFeed"
+                        text: String(root.probe.feedRate)
+                        // Kept at once, like the Find Z 0 fields below: the
+                        // toolbar's Find Z 0 uses it without this dialog.
+                        onEditingFinished: {
+                            root.probe.feedRate = Number(text)
+                            text = Qt.binding(() => String(root.probe.feedRate))
+                        }
+                        onActiveFocusChanged: if (!activeFocus) text = Qt.binding(() => String(root.probe.feedRate))
+                    }
                     Item { }
                     Label { text: qsTr("Maximum segment (mm)") }
                     NumberField {
@@ -121,6 +141,35 @@ Popup {
                         onActiveFocusChanged: if (!activeFocus) text = Qt.binding(() => String(root.probe.maximumSegmentLength))
                     }
                     Item { }
+                    Label {
+                        Layout.columnSpan: 3
+                        Layout.topMargin: 6
+                        text: qsTr("Find Z 0 at the current XY (uses the probe feed)")
+                    }
+                    Label { text: qsTr("Plate thickness / probe distance") }
+                    // Kept as soon as edited: the toolbar's Find Z 0 uses them
+                    // without this dialog. The controller ignores a value out
+                    // of range; show what it kept.
+                    NumberField {
+                        id: plateThickness
+                        objectName: "zeroPlateThickness"
+                        text: String(root.probe.plateThickness)
+                        onEditingFinished: {
+                            root.probe.plateThickness = Number(text)
+                            text = Qt.binding(() => String(root.probe.plateThickness))
+                        }
+                        onActiveFocusChanged: if (!activeFocus) text = Qt.binding(() => String(root.probe.plateThickness))
+                    }
+                    NumberField {
+                        id: zeroDistance
+                        objectName: "zeroDistance"
+                        text: String(root.probe.zeroDistance)
+                        onEditingFinished: {
+                            root.probe.zeroDistance = Number(text)
+                            text = Qt.binding(() => String(root.probe.zeroDistance))
+                        }
+                        onActiveFocusChanged: if (!activeFocus) text = Qt.binding(() => String(root.probe.zeroDistance))
+                    }
                     CheckBox {
                         Layout.columnSpan: 3
                         text: qsTr("Apply surface compensation to G-code files")
@@ -170,6 +219,38 @@ Popup {
                         if (root.probe.configure(Number(originX.text), Number(originY.text), Number(mapWidth.text), Number(mapHeight.text),
                                                  Number(columns.text), Number(rows.text), Number(clearance.text), Number(depth.text), Number(feed.text)))
                             GrblEngine.startProbing()
+                    }
+                }
+            }
+            Item {
+                StatePolicy.allowed: "idle"
+                implicitWidth: findZero.implicitWidth
+                implicitHeight: findZero.implicitHeight
+                Button {
+                    id: findZero
+                    anchors.fill: parent
+                    text: qsTr("Find Z 0")
+                    objectName: "probeFindZeroButton"
+                    enabled: GrblSerial.isConnected && !GrblEngine.busy && root.zeroFieldsValid
+                    onClicked: {
+                        if (!root.zeroFieldsValid)
+                            return
+                        const thickness = Number(plateThickness.text)
+                        const distance = Number(zeroDistance.text)
+                        const speed = Number(feed.text)
+                        root.probe.plateThickness = thickness
+                        root.probe.zeroDistance = distance
+                        root.probe.feedRate = speed
+                        // The controller ignores a value out of range: probe
+                        // only with what was entered, and show what it kept.
+                        const accepted = root.probe.plateThickness === thickness
+                                && root.probe.zeroDistance === distance
+                                && root.probe.feedRate === speed
+                        plateThickness.text = Qt.binding(() => String(root.probe.plateThickness))
+                        zeroDistance.text = Qt.binding(() => String(root.probe.zeroDistance))
+                        feed.text = Qt.binding(() => String(root.probe.feedRate))
+                        if (accepted)
+                            GrblEngine.findZero()
                     }
                 }
             }

@@ -101,8 +101,7 @@ GrblEngine::GrblEngine(QObject *parent)
     m_probe = std::make_unique<GrblProbeController>();
     m_operationTimeout.setSingleShot(true);
     connect(&m_operationTimeout, &QTimer::timeout, this, [this] {
-        const bool querying = m_operation == Operation::StartProbe
-            || m_operation == Operation::StartFile;
+        const bool querying = acquiringSnapshot();
         abortOperation(tr("Controller response timed out"));
         // A snapshot query left unanswered keeps the transport Busy. If GRBL
         // still answers status, the query's newline was lost: complete the
@@ -130,6 +129,8 @@ GrblEngine::GrblEngine(QObject *parent)
             });
     connect(m_probe.get(), &GrblProbeController::abortRequested, this,
             [this] { abortOperation(m_probe->error()); });
+    // The new offset shows in the next status (WCO) and $# reads.
+    connect(m_probe.get(), &GrblProbeController::zeroSet, this, &GrblEngine::finishOperation);
     connect(m_probe.get(), &GrblProbeController::completed, this, [this] {
         const auto path = automaticMapPath();
         if (!QDir().mkpath(QFileInfo(path).absolutePath())
@@ -290,6 +291,10 @@ void GrblEngine::startProbing()
 {
     beginOperation(Operation::StartProbe);
 }
+void GrblEngine::findZero()
+{
+    beginOperation(Operation::StartZero);
+}
 void GrblEngine::cancelOperation()
 {
     if (busy())
@@ -349,7 +354,7 @@ void GrblEngine::receiveOperationResponse(const QByteArray &response)
                        line.startsWith("Grbl ") || line.startsWith("ALARM:"));
         return;
     }
-    if (m_operation == Operation::StartProbe || m_operation == Operation::StartFile) {
+    if (acquiringSnapshot()) {
         QString error;
         if (!m_snapshot.consume(response, &error)) {
             abortOperation(error);
@@ -396,7 +401,7 @@ void GrblEngine::commandFinished(const QByteArray &command, bool success)
                            .arg(QString::fromLatin1(command.trimmed())));
         return;
     }
-    if (m_operation == Operation::StartProbe || m_operation == Operation::StartFile) {
+    if (acquiringSnapshot()) {
         const QByteArrayList queries{ "$$", "$G", "$#" };
         if (m_queryStep >= queries.size() || command.trimmed() != queries[m_queryStep]) {
             abortOperation(tr("Unexpected acknowledgement while acquiring machine state"));
@@ -423,10 +428,11 @@ void GrblEngine::commandFinished(const QByteArray &command, bool success)
 void GrblEngine::prepareOperation()
 {
     m_operationTimeout.stop();
-    if (m_operation == Operation::StartProbe) {
+    if (m_operation == Operation::StartProbe || m_operation == Operation::StartZero) {
+        const bool zero = m_operation == Operation::StartZero;
         m_operation = Operation::Probe;
         startWatch();
-        if (!m_probe->begin(m_snapshot))
+        if (!(zero ? m_probe->beginFindZero(m_snapshot) : m_probe->begin(m_snapshot)))
             abortOperation(m_probe->error());
         return;
     }

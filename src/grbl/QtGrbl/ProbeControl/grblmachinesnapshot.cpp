@@ -49,6 +49,16 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
         if (!ok || !std::isfinite(steps) || steps <= 0)
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid steps per millimetre"));
         stepsPerMm[line.at(3) - '0'] = steps;
+    } else if (line.startsWith("$20=")) {
+        if (line != "$20=0" && line != "$20=1")
+            return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid $20 soft-limits setting"));
+        softLimits = line == "$20=1";
+    } else if (line.startsWith("$130=") || line.startsWith("$131=") || line.startsWith("$132=")) {
+        bool ok = false;
+        const double travel = line.mid(5).toDouble(&ok);
+        if (!ok || !std::isfinite(travel) || travel < 0)
+            return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid maximum travel"));
+        maxTravel[line.at(3) - '0'] = travel;
     } else if (line.startsWith("[GC:")) {
         if (!line.endsWith(']'))
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Malformed modal report"));

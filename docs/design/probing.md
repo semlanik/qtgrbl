@@ -46,6 +46,36 @@ Cancel, timeout, reset, controller errors and disconnects invalidate partial
 acquisition. Once motion commands have been sent, abort holds the machine and resets it
 once it has stopped (see the transport note).
 
+## Find Z 0
+
+`GrblEngine::findZero()` (the Work zero section's **Find Z 0** and the probe
+dialog's) runs a probe session like a scan: same ownership, snapshot, deadlines,
+hold handling, and hold-then-reset stop on Cancel. It never touches the map, its
+progress or the compensation switch. `GrblProbeController::beginFindZero()` sends
+`G21 G90 G94 M5`, then `G91 G38.2 Z-<distance> F<probe feed>`: relative, since
+the old zero may be anything. With soft limits (`$20=1`, `$132` known) the
+distance stops short of machine Z -`$132`, because GRBL checks a probe's target
+too and answers ALARM:2 with a reset; no room at all is refused before motion.
+The return below is checked as well: a start above machine Z 0 by more than the
+report tolerance is refused, and a start within it (rebuilt from rounded
+reports) returns to Z 0.
+The `[PRB:…:1]` contact must keep XY and lie within the travel. Then
+`G90 G53 G0 Z<start machine Z>` (a height known to be reachable), `G4 P0`, and
+`G10 L2 P0 Z<contact MZ − TLO − plate thickness>`: the zero goes into the
+active G54–G59 (EEPROM), computed from the report, not from where the machine
+stopped past the contact. A non-zero G92 Z would move that zero when a soft
+reset (any stop or cancel) clears G92, so `G92 Z<start − contact + plate>` at
+the start height sets it to 0; G92 X/Y stay. The modal restore ends it.
+ALARM:4 (already touching) and ALARM:5 (no contact) lock GRBL; nothing follows.
+GRBL sends ALARM:5 before its `[PRB:…:0]`, so the session ends on the alarm
+and sends no hold. The dialog keeps the plate thickness, distance and feed on
+every edit, so the toolbar button never probes with older values; the
+operation progress bar stays at 0 during Find Z 0.
+
+The new offset changes the total work offset, so `matches()` fails for a map
+probed against the old zero and Start refuses it until the grid is probed
+again. "Reset to 0" (`G92 X0 Y0 Z0`) afterwards replaces the Z zero again.
+
 ## Storage and interpolation
 
 `HeightMap` stores double Z values row-major: `row * columns + column`.

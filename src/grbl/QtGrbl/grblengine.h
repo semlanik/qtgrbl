@@ -70,6 +70,9 @@ public:
     void attach(GrblSerial *serialEngine);
     Q_INVOKABLE void start();
     Q_INVOKABLE void startProbing();
+    // Probes down at the current XY and sets the active WCS's Z zero there
+    // (GrblProbeController::beginFindZero()).
+    Q_INVOKABLE void findZero();
     Q_INVOKABLE void cancelOperation();
     GrblProbeController *probe() const { return m_probe.get(); }
     bool busy() const { return m_operation != Operation::None; }
@@ -130,7 +133,13 @@ signals:
     void commandAcknowledged(const QByteArray &command, bool success);
 
 private:
-    enum class Operation { None, StartProbe, StartFile, Probe, Stream, Finish };
+    enum class Operation { None, StartProbe, StartZero, StartFile, Probe, Stream, Finish };
+    // Reading $$, $G, $# and a status before a session's first line.
+    bool acquiringSnapshot() const
+    {
+        return m_operation == Operation::StartProbe || m_operation == Operation::StartZero
+            || m_operation == Operation::StartFile;
+    }
     void initStatusUpdates();
     void beginOperation(Operation operation);
     void prepareOperation();

@@ -50,6 +50,13 @@ class GrblProbeController : public QObject
     Q_PROPERTY(double feedRate READ feedRate WRITE setFeedRate NOTIFY configurationChanged)
     Q_PROPERTY(double maximumSegmentLength READ maximumSegmentLength WRITE setMaximumSegmentLength
                    NOTIFY configurationChanged)
+    // Find Z 0: probe down at most zeroDistance from the current Z, at
+    // feedRate, and make the contact work Z = plateThickness.
+    Q_PROPERTY(double plateThickness READ plateThickness WRITE setPlateThickness
+                   NOTIFY configurationChanged)
+    Q_PROPERTY(double zeroDistance READ zeroDistance WRITE setZeroDistance
+                   NOTIFY configurationChanged)
+    Q_PROPERTY(bool findingZero READ findingZero NOTIFY busyChanged)
 public:
     explicit GrblProbeController(QObject *parent = nullptr);
     QRectF dimentions() const { return m_rect; }
@@ -75,6 +82,15 @@ public:
     void setProbeDepth(double value);
     void setFeedRate(double value);
     void setMaximumSegmentLength(double value);
+    double plateThickness() const { return m_plateThickness; }
+    double zeroDistance() const { return m_zeroDistance; }
+    void setPlateThickness(double value);
+    void setZeroDistance(double value);
+    bool findingZero() const { return m_findingZero; }
+    // Starts Find Z 0 at the current XY. Leaves the height map, its progress
+    // and compensation alone; the new offset makes matches() fail for a map
+    // probed against the old one.
+    bool beginFindZero(const MachineSnapshot &context);
     const HeightMap &map() const { return m_map; }
     double referenceZ() const { return m_referenceZ; }
     bool matches(const MachineSnapshot &context) const;
@@ -105,9 +121,27 @@ signals:
     void commandRequested(const QByteArray &command);
     void abortRequested();
     void completed();
+    void zeroSet(); // Find Z 0 completed: the active WCS holds the new Z zero.
 
 private:
-    enum class Phase { Setup, Retract, RetractReady, Position, ProbeReady, Probe, Restore };
+    enum class Phase {
+        Setup,
+        Retract,
+        RetractReady,
+        Position,
+        ProbeReady,
+        Probe,
+        Restore,
+        ZeroSetup,
+        ZeroProbe,
+        ZeroRetract,
+        ZeroRetractReady,
+        ZeroWcs,
+        ZeroG92,
+        ZeroRestore
+    };
+    void zeroFinished(); // Advances Find Z 0 after an ok.
+    bool zeroContact(const QByteArray &line);
     void request(const QByteArray &command, Phase phase);
     void retract();
     QPointF scanPosition() const;
@@ -118,6 +152,10 @@ private:
     GridSize m_size{ 3, 3 };
     MachineSnapshot m_context, m_mapContext;
     double m_safeZ = 5, m_probeDepth = -1, m_feedRate = 100, m_maximumSegmentLength = 1;
+    double m_plateThickness = 0, m_zeroDistance = 10;
+    bool m_findingZero = false;
+    double m_zeroTravel = 0; // This run's probe distance, after the soft-limit clamp.
+    Numeric::Position m_zeroStart{ }, m_zeroHit{ }; // Machine coordinates, mm.
     double m_referenceZ = 0, m_probeZ = 0;
     bool m_busy = false, m_enabled = false, m_receivedProbe = false;
     bool m_held = false, m_deadlinePaused = false;
