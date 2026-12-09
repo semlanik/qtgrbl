@@ -334,7 +334,9 @@ void GrblEngine::receiveOperationResponse(const QByteArray &response)
 void GrblEngine::commandFinished(const QByteArray &command, bool success)
 {
     emit commandAcknowledged(command, success);
-    if (command.trimmed() == "$$")
+    // A refused $$ (error:8, or failed by an alarm) read nothing: the next
+    // reset banner asks again.
+    if (success && command.trimmed() == "$$")
         m_settingsPending = false;
     if (!busy()) {
         // A G-code line may change modal state (units, plane, offsets...). '$'
