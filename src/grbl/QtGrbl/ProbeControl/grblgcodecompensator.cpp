@@ -678,9 +678,20 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
             };
             // A cut a hair from the endpoint (a grid line 1e-5 mm before it)
             // would make a tiny segment whose G93 feed explodes: merge steps
-            // shorter than MinimumStep into their neighbour, keeping the end.
-            constexpr double MinimumStep = 1e-4; // mm
+            // shorter than minimumStep into their neighbour, keeping the end.
             const Position start = compensate(position);
+            double minimumStep = 1e-4; // mm
+            if (inverse && motion != 0) {
+                // A segment's G93 feed is F * total / its length: keep it
+                // within 1e8 (a tenth of what can be written).
+                double rawLength = 0;
+                Position from = start;
+                for (const auto &point : points) {
+                    rawLength += distance(from, point);
+                    from = point;
+                }
+                minimumStep = std::max(minimumStep, feed * rawLength / 1e8);
+            }
             auto previousText = formatted(start);
             for (size_t i = 0; i < points.size(); ++i) {
                 const auto &point = points[i];
@@ -694,11 +705,16 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     continue;
                 const bool last = i + 1 == points.size();
                 const Position &kept = distinct.empty() ? start : distinct.back();
-                if (distance(kept, point) < MinimumStep) {
+                if (distance(kept, point) < minimumStep) {
                     if (!last)
                         continue;
-                    if (!distinct.empty())
-                        distinct.pop_back(); // The end replaces the interior point.
+                    // The end replaces the short interior points before it,
+                    // and never repeats one as written.
+                    while (!distinct.empty()
+                           && (distance(distinct.back(), point) < minimumStep
+                               || formatted(distinct.back()) == text)) {
+                        distinct.pop_back();
+                    }
                 }
                 distinct.push_back(point);
                 previousText = text;

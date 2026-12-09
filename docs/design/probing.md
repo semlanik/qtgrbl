@@ -112,7 +112,8 @@ are searched between those of the two circles, and its bounds use the larger
 radius and the change. Arc grid crossings and compensated curvature
 bounds prevent missed ridges; inverse-time segments retain total block duration. Steps shorter than
 0.1 µm (a grid line a hair before the end) merge into their neighbour, the
-endpoint kept, so no G93 segment gets an absurd feed.
+endpoint kept, so no G93 segment gets an absurd feed; in G93 the shortest step
+also grows with F × move length / 10^8, keeping each segment's F within 10^8.
 
 Current XY and every compensated path must remain inside coverage. Coordinate
 changes (G10/G28/G30/G53/G92 or another WCS), probing inside a compensated file,
