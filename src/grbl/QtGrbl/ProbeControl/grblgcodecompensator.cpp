@@ -188,6 +188,10 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
         std::array<bool, 26> present{ };
         std::vector<double> gcodes;
         QByteArray before, after;
+        // M3/M4/M5, S and T: on a motion block GRBL applies them with that
+        // block (in laser mode without a stop); a line of their own syncs
+        // first. They go on the first compensated segment.
+        QByteArray spindle;
         bool dwell = false, feedModeChanged = false;
         int groupMask = 0;
         auto group = [&](int mask) {
@@ -218,8 +222,9 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     after += " M" + QByteArray::number(code);
                     if (code == 2 || code == 30)
                         ended = true;
-                } else if (code == 3 || code == 4 || code == 5 || code == 7 || code == 8
-                           || code == 9)
+                } else if (code == 3 || code == 4 || code == 5)
+                    spindle += " M" + QByteArray::number(code);
+                else if (code == 7 || code == 8 || code == 9)
                     before += " M" + QByteArray::number(code);
                 else
                     return lineFail(QCoreApplication::translate(
@@ -291,9 +296,9 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 if (val(c) < 0 || (c == 'T' && (val(c) != int(val(c)) || val(c) > 255)))
                     return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                 "Invalid spindle/tool word"));
-                before += ' ';
-                before += c;
-                before += Numeric::format(val(c));
+                spindle += ' ';
+                spindle += c;
+                spindle += Numeric::format(val(c));
             }
         if (has('N') && (val('N') < 0 || val('N') != int(val('N'))))
             return lineFail(QCoreApplication::translate("GCodeCompensator", "Invalid line number"));
@@ -307,6 +312,8 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
             return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                         "P is only supported for G4 dwell"));
         const bool moving = !dwell && (axes || arcWords);
+        if (!moving)
+            before += std::exchange(spindle, { });
         if (!append(before.trimmed()))
             return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                         "Output line/budget limit exceeded"));
@@ -641,12 +648,17 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                                                       "Compensated feed out of range"));
                     command += " F" + text;
                 }
+                command += std::exchange(spindle, { });
                 if (!append(command))
                     return lineFail(QCoreApplication::
                                         translate("GCodeCompensator",
                                                   "Output line/budget limit exceeded"));
                 previous = point;
             }
+            // A move too short to emit a segment still sets the spindle.
+            if (!spindle.isEmpty() && !append(std::exchange(spindle, { }).trimmed()))
+                return lineFail(QCoreApplication::translate("GCodeCompensator",
+                                                            "Output budget exceeded"));
             position = target;
         }
         // Output is in mm. Program end resets distance, feed mode, plane and
