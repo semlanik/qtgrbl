@@ -298,6 +298,12 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 if (val(c) < 0 || (c == 'T' && (val(c) != int(val(c)) || val(c) > 255)))
                     return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                 "Invalid spindle/tool word"));
+                // T is an integer and syncs nothing (gcode.c): it goes on the
+                // line before the move, so it does not lengthen the segment.
+                if (c == 'T') {
+                    before += " T" + QByteArray::number(int(val(c)));
+                    continue;
+                }
                 spindle += ' ';
                 spindle += c;
                 spindle += Numeric::format(val(c));
@@ -670,10 +676,22 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                                                   "Output line/budget limit exceeded"));
                 previous = point;
             }
-            // A move too short to emit a segment still sets the spindle.
-            if (!spindle.isEmpty() && !append(std::exchange(spindle, { }).trimmed()))
-                return lineFail(QCoreApplication::translate("GCodeCompensator",
-                                                            "Output budget exceeded"));
+            // A move too short to emit a segment still sets the spindle, in
+            // the line's motion mode: under G0 a laser-mode M3 is disabled.
+            if (!spindle.isEmpty()) {
+                QByteArray command = motion == 0 ? "G0" : "G1";
+                if (motion != 0) {
+                    const auto text = Numeric::format(feed);
+                    if (text.isEmpty() || text == "0.000000")
+                        return lineFail(QCoreApplication::
+                                            translate("GCodeCompensator",
+                                                      "Compensated feed out of range"));
+                    command += " F" + text;
+                }
+                if (!append(command + std::exchange(spindle, { })))
+                    return lineFail(QCoreApplication::translate("GCodeCompensator",
+                                                                "Output budget exceeded"));
+            }
             position = target;
         }
         // Output is in mm. Program end resets distance, feed mode, plane and

@@ -96,9 +96,11 @@ stack the preview above the configuration in a scrolling panel.
 job output. It tracks unrounded nominal position and emits absolute mm commands
 with six decimals, converting units/feed and relative coordinates independently. An
 inch program ending in M2/M30 gets `G20` on that line, since program end does
-not reset the units. M3/M4/M5, S and T on a moving line go on its first segment:
+not reset the units. M3/M4/M5 and S on a moving line go on its first segment:
 in laser mode GRBL applies them with that block, while a line of their own
-syncs (stops) first.
+syncs (stops) first. A move too short for a segment sends them with its motion
+mode (and feed), as under G0 a laser-mode M3 is disabled. T syncs nothing: it
+goes, as an integer, on the line before the move.
 It includes Z on XY-only moves, splits lines at grid boundaries, and refines both
 surface error and segment length. G2/G3 are linearized in G17/G18/G19, including
 R/IJK, full circles and helices. The sweep is computed as GRBL's `mc_arc()`
