@@ -196,6 +196,7 @@ private slots:
     void consoleRegainsFocusAfterJog();
     void consoleStaysBehindDialogs();
     void stepPulseFieldRefusesBelowThree();
+    void cancelReachableWithRightPanelCollapsed();
     void messagePopupIsShared();
     void themeSelection();
     void languageSelection();
@@ -910,6 +911,50 @@ void TestStateMachine::stepPulseFieldRefusesBelowThree()
     }());
     QCOMPARE(stepPulse->property("validator").value<QObject *>()->property("bottom").toInt(), 3);
     QCOMPARE(other->property("validator").value<QObject *>()->property("bottom").toInt(), 0);
+}
+// U30 (fifth review). Progress, the last error and Cancel live in the right
+// toolbar's operation panel: collapsing the toolbar while an error or active
+// operation exists must not hide them off-screen, or a held job has no visible
+// Cancel.
+void TestStateMachine::cancelReachableWithRightPanelCollapsed()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    window->showNormal();
+    window->resize(1280, 800);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QFile dummy(dir.filePath("clear.nc"));
+    QVERIFY(dummy.open(QFile::WriteOnly));
+    dummy.close();
+    auto *engine = QtGrbl::GrblEngine::instance();
+    const auto clearError = qScopeGuard([&] {
+        engine->setFilePath(QUrl::fromLocalFile(dummy.fileName()).toString());
+    });
+    engine->setFilePath(QUrl::fromLocalFile(dir.filePath("missing.nc")).toString());
+    QVERIFY(!engine->error().isEmpty());
+    auto *tab = window->findChild<QQuickItem *>("rightPanelTab");
+    auto *side = window->findChild<QQuickItem *>("rightPanel");
+    QVERIFY(tab && side);
+    QVERIFY(QMetaObject::invokeMethod(tab, "clicked"));
+    QTRY_VERIFY(side->property("collapsed").toBool());
+    auto *cancel = window->findChild<QQuickItem *>("cancelOperationButton");
+    auto *panel = window->findChild<QQuickItem *>("operationPanel");
+    QVERIFY2(cancel && cancel->isVisible() && panel && panel->isVisible(),
+             "the operation panel is hidden with the right toolbar");
+    const QRectF panelBox = panel->mapRectToScene(panel->boundingRect());
+    QVERIFY2(panelBox.width() > 0 && panelBox.height() > 0 && panelBox.left() >= 0
+                     && panelBox.right() <= window->width() && panelBox.top() >= 0
+                     && panelBox.bottom() <= window->height(),
+             "the operation panel is outside the window when the right toolbar is collapsed");
 }
 void TestStateMachine::bottomMargin()
 {

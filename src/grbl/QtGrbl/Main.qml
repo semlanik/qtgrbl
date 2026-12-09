@@ -166,6 +166,9 @@ Window {
         id: rightToolbar
         objectName: "rightPanel"
         position: "right"
+        // Progress, the last error and Cancel stay reachable.
+        keepFooter: GrblEngine.busy || GrblEngine.error.length > 0
+                    || stateMachine.connectionError.length > 0
         content: ObjectModel {
             // Theme and language side by side, one cell apart.
             Item {

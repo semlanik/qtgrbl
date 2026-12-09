@@ -85,7 +85,9 @@ visible. The right panel's footer is `OperationView`, a boxed "Operation" panel:
 `connectionError`, else `GrblEngine.error`, then the progress bar (scan or job)
 and Cancel. Its note says RUNNING, CONNECTION or ERROR. It is always shown at
 one height: dashes stand in for the note and text, the bar is empty and Cancel
-is disabled while nothing runs.
+is disabled while nothing runs. With `keepFooter` (the right panel sets it
+while an operation runs or an error is shown) a collapsed panel keeps its
+footer, laid over the preview where the panel was.
 The main window is frameless (`Qt.FramelessWindowHint`): `WindowControls` draws
 minimize, maximize/restore and close at the top right, the top grid row
 (`windowMoveArea`) moves the window and double-click maximizes, and edge
