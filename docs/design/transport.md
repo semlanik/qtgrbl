@@ -106,7 +106,8 @@ Engine stop aborts active sessions. With none (a console move, Return to 0)
 it clears the queue and runs the same hold-then-reset stop; M5/M0 would wait for
 the planned motion, and `0x85` cancels only a jog. Jog controller cancellation sends realtime `0x85`, so it is not held
 behind a line awaiting `ok`; it is outside file compensation. Outside sessions the
-engine re-queries `$G` (Front) after each accepted non-`$` line and after the
+engine re-queries `$G` (Front) after each accepted non-`$` line or `$H` (which
+runs the `$N` startup lines), when a job or probe session completes, and after the
 `Grbl ` welcome (queued, since the serial layer clears its queue for that line). Status polling sends realtime `?` every 200 ms
 while subscribed. These tests establish host protocol behavior, not physical CNC
 stop distances or firmware recovery on a real machine.

@@ -325,8 +325,9 @@ void GrblEngine::commandFinished(const QByteArray &command, bool success)
     if (!busy()) {
         // A G-code line may change modal state (units, plane, offsets...). '$'
         // lines do not, and excluding them keeps $G and jogs from re-triggering.
+        // $H runs the $N startup lines after homing (system.c), which may.
         const auto line = command.trimmed();
-        if (success && !line.isEmpty() && !line.startsWith('$'))
+        if (success && !line.isEmpty() && (!line.startsWith('$') || line.startsWith("$H")))
             refreshGCodeState();
         return;
     }
@@ -450,6 +451,7 @@ void GrblEngine::finishOperation()
         m_serialEngine->release(this);
     emit busyChanged();
     emit operationCompleted();
+    refreshGCodeState(); // The job or probe session may have changed modes.
 }
 void GrblEngine::abortOperation(const QString &reason)
 {
