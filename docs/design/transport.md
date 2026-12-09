@@ -97,7 +97,11 @@ but the spindle keeps running.
 Deadlines: the snapshot queries have 10 s. If one times out while GRBL still
 answers status, its newline was lost: the engine sends a bare newline
 (`GrblSerial::resync()`). GRBL answers an empty line with `ok` (`protocol.c`),
-which completes the query and frees the transport. A reset would also free it,
+which completes the query and frees the transport. It does so only when the
+status is Idle, Alarm or Check: held, asleep or waiting for planner space GRBL
+still has the query and answers it later, and a newline would add an `ok` for
+the next command. `resync()` also sends nothing unless the active command is
+`$$`, `$G` or `$#`. A reset would also free it,
 but `gc_init()` clears the G92 work offset. While probing or streaming, the
 engine polls status, and any reply from GRBL restarts a 30 s silence
 watchdog. GRBL serves `?` while it runs, holds, dwells or waits for planner

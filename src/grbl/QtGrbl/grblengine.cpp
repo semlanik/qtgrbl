@@ -663,7 +663,13 @@ void GrblEngine::attach(GrblSerial *serialEngine)
                 receiveStopResponse(response);
                 if (m_resyncing && (response.startsWith('<') || response.startsWith("Grbl "))) {
                     m_resyncing = false;
-                    if (response.startsWith('<'))
+                    // Only a GRBL that parses lines lost the query's newline.
+                    // Held (Hold/Door), asleep or waiting for planner space, it
+                    // still has the query and answers it later; a newline
+                    // would add an ok for the next command.
+                    const auto state = response.mid(1);
+                    if (state.startsWith("Idle") || state.startsWith("Alarm")
+                        || state.startsWith("Check"))
                         m_serialEngine->resync();
                 }
                 receiveOperationResponse(response);
