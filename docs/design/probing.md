@@ -107,7 +107,9 @@ R/IJK, full circles and helices. The sweep is computed as GRBL's `mc_arc()`
 does: travel within 5e-7 rad of zero is a full turn, so rounding in the start
 position cannot shrink a circle to a dot. An IJK arc whose end radius differs slightly
 from its start radius (GRBL allows it and ends at the target) blends the
-radius along the arc, so no chord jumps radially at the end. Arc grid crossings and compensated curvature
+radius along the arc, so no chord jumps radially at the end; its grid crossings
+are searched between those of the two circles, and its bounds use the larger
+radius and the change. Arc grid crossings and compensated curvature
 bounds prevent missed ridges; inverse-time segments retain total block duration. Steps shorter than
 0.1 µm (a grid line a hair before the end) merge into their neighbour, the
 endpoint kept, so no G93 segment gets an absurd feed.

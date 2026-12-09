@@ -397,6 +397,7 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 std::vector<double> breaks{ 0, 1 };
                 const auto grid = map.size();
                 const auto rect = map.rect();
+                std::vector<std::pair<int, double>> blended; // Lines to search.
                 for (int axis = 0; axis < 2; ++axis) {
                     const double delta = b[axis] - a[axis];
                     if (delta == 0)
@@ -503,13 +504,18 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                         }
                     }
                 }
-                const double ratio = opt.chordTolerance * 0.5 / radius;
+                // GRBL blends the radius from start to end: bound the arc by
+                // the larger radius and the change between them.
+                const double outer = std::max(radius, endRadius);
+                const double dr = std::abs(endRadius - radius);
+                const double ratio = opt.chordTolerance * 0.5 / outer;
                 const double angleStep = std::min(Pi / 8,
                                                   ratio < 1e-8 ? std::sqrt(8 * ratio)
                                                                : 2
                                                           * std::acos(std::clamp(1 - ratio, -1.0,
                                                                                  1.0)));
-                const double length = std::hypot(radius * sweep, target[w] - position[w]);
+                const double length = std::hypot(outer * std::abs(sweep) + dr,
+                                                 target[w] - position[w]);
                 const double count = std::ceil(std::max(std::abs(sweep) / angleStep,
                                                         length / opt.maximumSegmentLength));
                 if (!std::isfinite(count) || count > opt.maximumOutputLines || count < 1) {
@@ -543,6 +549,7 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 // narrow ridge between samples could evade a midpoint test.
                 const auto grid = map.size();
                 const auto rect = map.rect();
+                std::vector<std::pair<int, double>> blended; // Lines to search.
                 for (int axis = 0; axis < 2; ++axis) {
                     const int n = axis == 0 ? grid.columns : grid.rows;
                     const double origin = axis == 0 ? rect.x() : rect.y(),
@@ -555,19 +562,52 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                             if (t > 0 && t < 1)
                                 cuts.push_back(t);
                         } else {
-                            const double ratio = (boundary - (axis == u ? centerU : centerV))
-                                / radius;
-                            if (ratio >= -1 && ratio <= 1) {
-                                if (axis == u) {
-                                    const double angle = std::acos(ratio);
-                                    angleCut(angle);
-                                    angleCut(-angle);
+                            for (const double r : { radius, endRadius }) {
+                                const double ratio =
+                                        (boundary - (axis == u ? centerU : centerV)) / r;
+                                if (ratio >= -1 && ratio <= 1) {
+                                    if (axis == u) {
+                                        const double angle = std::acos(ratio);
+                                        angleCut(angle);
+                                        angleCut(-angle);
+                                    } else {
+                                        const double angle = std::asin(ratio);
+                                        angleCut(angle);
+                                        angleCut(Pi - angle);
+                                    }
+                                }
+                                if (dr == 0)
+                                    break;
+                            }
+                            if (dr > 0)
+                                blended.push_back({ axis, boundary });
+                        }
+                    }
+                }
+                // With a blended radius the crossings lie between those of the
+                // two circles: find each where the side of the line changes.
+                if (!blended.empty()) {
+                    std::vector<double> samples = cuts;
+                    std::sort(samples.begin(), samples.end());
+                    for (const auto &[axis, boundary] : blended) {
+                        const auto side = [&](double t) { return arcPoint(t)[axis] - boundary; };
+                        for (size_t i = 1; i < samples.size(); ++i) {
+                            double a = samples[i - 1], b = samples[i];
+                            double fa = side(a);
+                            const double fb = side(b);
+                            if (fa == 0 || fb == 0 || (fa < 0) == (fb < 0))
+                                continue;
+                            for (int step = 0; step < 60 && b - a > 1e-15; ++step) {
+                                const double m = a + (b - a) / 2;
+                                const double fm = side(m);
+                                if ((fm < 0) == (fa < 0)) {
+                                    a = m;
+                                    fa = fm;
                                 } else {
-                                    const double angle = std::asin(ratio);
-                                    angleCut(angle);
-                                    angleCut(Pi - angle);
+                                    b = m;
                                 }
                             }
+                            cuts.push_back(a + (b - a) / 2);
                         }
                     }
                 }
@@ -601,8 +641,9 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     const double sx = std::max(std::abs(h10 - h00), std::abs(h11 - h01)) / dx;
                     const double sy = std::max(std::abs(h01 - h00), std::abs(h11 - h10)) / dy;
                     const double cross = std::abs((h11 - h10) - (h01 - h00)) / dx / dy;
-                    const double circleFirst = radius * std::abs(sweep),
-                                 circleSecond = circleFirst * std::abs(sweep);
+                    // |p'| <= |dr| + R |sweep|, |p''| <= 2 |dr| |sweep| + R sweep^2.
+                    const double circleFirst = outer * std::abs(sweep) + dr,
+                                 circleSecond = outer * sweep * sweep + 2 * dr * std::abs(sweep);
                     const double firstX = w == 0 ? std::abs(target[0] - position[0]) : circleFirst;
                     const double firstY = w == 1 ? std::abs(target[1] - position[1]) : circleFirst;
                     const double secondX = w == 0 ? 0 : circleSecond,
