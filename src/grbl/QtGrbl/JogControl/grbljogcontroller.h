@@ -115,7 +115,7 @@ private:
     qreal m_yLowerLimit = 0.0;
     qreal m_zUpperLimit = 0.0;
     qreal m_zLowerLimit = 0.0;
-    qreal m_feedRate = 250.0;
+    qreal m_feedRate = 250.0; // DefaultFeedRate in the .cpp
     GrblEngine *m_engine = nullptr;
     QByteArray m_pendingJog; // Waits for the previous jog's cancel to complete.
     // The last $J= sent, until GRBL acknowledges it; GRBL enters Jog only when

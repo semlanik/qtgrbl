@@ -58,7 +58,10 @@ rejects those) or out-of-range text, integers and masks above 255 (GRBL stores t
 byte) or `$0` below 3 (error:6), counts as no edit, so
 Apply never writes 0 for a cleared field. Only a reset (null) refreshes `data`,
 so the field being typed in is not overwritten. The QML fields also have
-validators with a lower bound of 0, and 0–255 for integers and masks.
+validators with a lower bound of 0, and 0–255 for integers and masks. On disconnect
+`clear()` drops the received values and the staged edits and emits
+`settingUpdated` for every code, so the jog controller falls back to unknown
+travel (0) and the default feed.
 
 `serialize(All)` combines edits with saved values; `Changed` emits edits only;
 `Saved` emits only the controller's values. Values are stored without their

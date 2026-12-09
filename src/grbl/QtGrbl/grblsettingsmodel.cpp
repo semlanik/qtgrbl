@@ -409,9 +409,22 @@ bool GrblSettingsModel::parseItemData(const QByteArray &data)
 
 void GrblSettingsModel::clear()
 {
+    // A new connection may be another machine: forget its values and any
+    // edits staged for this one, and tell listeners (jog limits, feed) the
+    // values are unknown again.
+    const bool hadChanges = hasChanges();
     for (auto &setting : m_data->grblValues)
         setting.clear();
-    emit dataChanged(index(0), index(SettingsSize - 1), { SettingModelRoles::Valid });
+    for (auto &value : m_data->userValues)
+        value.clear();
+    emit dataChanged(index(0), index(SettingsSize - 1),
+                     { SettingModelRoles::Data, SettingModelRoles::Valid,
+                       SettingModelRoles::Changed });
+    if (hadChanges)
+        emit hasChangesChanged();
+    for (int row = 0; row < SettingsSize; ++row)
+        if (const auto code = codeByIndex(row))
+            emit settingUpdated(*code);
 }
 
 bool GrblSettingsModel::setData(const QModelIndex &index, const QVariant &value, int role)

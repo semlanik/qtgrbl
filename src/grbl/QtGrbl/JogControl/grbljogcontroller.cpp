@@ -45,6 +45,8 @@ constexpr QByteArrayView jogGCode("$J=G21G53");
 constexpr QByteArrayView relativeJogGCode("$J=G21G91");
 // A button jog runs until released. Unknown travel: a bounded step.
 constexpr double UnknownTravelStep = 10.0;
+// Jog feed until $25 (homing seek rate) is known.
+constexpr double DefaultFeedRate = 250.0;
 // Homed: stop this far inside GRBL's envelope [-travel, 0], off the switches.
 constexpr double EnvelopeMargin = 1.0;
 constexpr QLatin1StringView xGCode(" X%1");
@@ -89,15 +91,17 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
             setter = &GrblJogController::setZLimits;
             break;
         case 25:
-            if (const auto *setting = static_cast<const FloatSetting *>(settings->setting(code))) {
+            if (const auto *setting = static_cast<const FloatSetting *>(settings->setting(code)))
                 setFeedRate(setting->value);
-            }
+            else
+                setFeedRate(DefaultFeedRate); // Unknown, e.g. after a disconnect.
             return;
         case 13:
-        case 22:
-            if (const auto *setting = static_cast<const BoolSetting *>(settings->setting(code)))
-                (code == 13 ? m_reportInches : m_homingEnabled) = setting->value;
+        case 22: {
+            const auto *setting = static_cast<const BoolSetting *>(settings->setting(code));
+            (code == 13 ? m_reportInches : m_homingEnabled) = setting && setting->value;
             return;
+        }
         default:
             return;
         }
