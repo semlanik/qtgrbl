@@ -429,8 +429,11 @@ void GrblEngine::sendNextLine()
         // GRBL acknowledges a dwell when it ends.
         m_lineTimeout = LineTimeout + int(std::min(dwellSeconds(line), 86400.0) * 1000);
         startLineTimeout();
-        // Homing ($H) runs without serving status requests: no silence check.
-        m_homing = line.startsWith("$H");
+        // Homing ($H, $HX...) runs without serving status requests: no
+        // silence check. GRBL drops spaces and uppercases, so "$ h" homes too.
+        QByteArray command = line;
+        command.replace(' ', "").replace('\t', "");
+        m_homing = command.toUpper().startsWith("$H");
         if (m_homing)
             m_silenceTimeout.stop();
         m_sessionCommands = true;
@@ -438,6 +441,10 @@ void GrblEngine::sendNextLine()
     } else {
         m_lineTimeout = LineTimeout;
         startLineTimeout();
+        // Every line is acknowledged, so a homing cycle is over: GRBL serves
+        // status requests again.
+        m_homing = false;
+        m_silenceTimeout.start(m_silenceLimit);
         // GRBL ok means accepted, not motion complete. Keep ownership until Idle.
         m_operation = Operation::Finish;
         m_serialEngine->sendCommand(QByteArray("?"), CommandPriority::Realtime);

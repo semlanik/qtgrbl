@@ -109,8 +109,9 @@ the next command. `resync()` also sends nothing unless the active command is
 but `gc_init()` clears the G92 work offset. While probing or streaming, the
 engine polls status, and any reply from GRBL restarts a 30 s silence
 watchdog. GRBL serves `?` while it runs, holds, dwells or waits for planner
-space; only homing is silent (`limits.c`), so a streamed `$H` line suspends the
-watchdog. Each streamed line must be acknowledged within 300 s, plus the length
+space; only homing is silent (`limits.c`), so a streamed `$H` line (any case,
+spaces ignored, as GRBL parses it) suspends the watchdog; it resumes once the
+last line is acknowledged. Each streamed line must be acknowledged within 300 s, plus the length
 of a `G4` dwell (P in seconds). `Hold` or `Door` reports pause that deadline and
 the probe controller's per-command deadline, because the machine is waiting
 for the user (M0, feed hold, safety door); they restart in full when the hold
