@@ -447,9 +447,11 @@ void GrblEngine::sendNextLine()
         // silence check. GRBL drops spaces and uppercases, so "$ h" homes too.
         QByteArray command = line;
         command.replace(' ', "").replace('\t', "");
-        m_homing = command.toUpper().startsWith("$H");
+        const bool wasHoming = std::exchange(m_homing, command.toUpper().startsWith("$H"));
         if (m_homing)
             m_silenceTimeout.stop();
+        else if (wasHoming) // Homing is over: GRBL serves status requests again.
+            m_silenceTimeout.start(m_silenceLimit);
         m_sessionCommands = true;
         m_serialEngine->sendOwnedCommand(this, line);
     } else {
@@ -588,7 +590,9 @@ void GrblEngine::watchResponse(const QByteArray &line)
     if (m_operation != Operation::Probe && m_operation != Operation::Stream
         && m_operation != Operation::Finish)
         return;
-    if (!m_homing || !line.startsWith('<'))
+    // During homing nothing restarts it: a message line ([MSG:], [echo:])
+    // would arm it for a cycle that serves no status request.
+    if (!m_homing)
         m_silenceTimeout.start(m_silenceLimit);
     if (!line.startsWith('<') || !line.endsWith('>'))
         return;
