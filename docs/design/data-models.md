@@ -98,7 +98,10 @@ records plus input history. Records are appended in constant time, and the
 newest 5000 are kept (the oldest 500 are dropped at once); the input history
 keeps 500 entries. User commands default to `Front`; a lone `?`, `!` or `~` is
 sent as a realtime byte. Sent `?` is hidden; received status lines can be
-filtered with `noStatus`. `save()` and the log file are stubs.
+filtered with `noStatus`. `save()` writes the records it holds (so at most the
+newest 5000) through `QSaveFile`, one line each: timestamp, `>` sent or `<`
+received, trimmed text with bytes outside printable ASCII (realtime commands,
+stray CRs) written as `\xNN`. There is no continuous log file.
 
 `src/grbl/universallistmodel.h` exposes QObject properties as QML roles and owns
 records through shared pointers. `modelData` exposes the record object. Keep

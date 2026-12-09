@@ -26,6 +26,7 @@
 #include "grblconsole.h"
 
 #include <QDateTime>
+#include <QSaveFile>
 
 using namespace QtGrbl;
 
@@ -76,9 +77,45 @@ void GrblConsole::clear()
     reset({ });
 }
 
-void GrblConsole::save(const QString &filePath)
+QByteArray GrblConsole::serialize() const
 {
-    // TODO:
+    QByteArray out;
+    out.reserve(m_container.size() * 64);
+    for (const auto &record : m_container) {
+        out += record->timestamp().toString(u"yyyy-MM-dd hh:mm:ss.zzz").toLatin1();
+        out += record->type() == GrblConsoleRecord::Command ? " > " : " < ";
+        // Records hold the serial bytes as Latin-1. Realtime commands (0x18,
+        // 0x85...) and stray CRs would break the one-record-per-line format,
+        // so every byte outside printable ASCII is written as \xNN.
+        for (const char c : record->log().toLatin1().trimmed()) {
+            const auto byte = static_cast<unsigned char>(c);
+            if (byte >= 0x20 && byte < 0x7f) {
+                out += c;
+            } else {
+                out += "\\x";
+                out += QByteArray::number(byte, 16).rightJustified(2, '0').toUpper();
+            }
+        }
+        out += '\n';
+    }
+    return out;
+}
+
+bool GrblConsole::save(const QUrl &fileUrl) const
+{
+    if (!fileUrl.isLocalFile()) {
+        qWarning() << "Only local files are supported:" << fileUrl;
+        return false;
+    }
+
+    // QSaveFile: a failed write leaves an existing file untouched.
+    QSaveFile file(fileUrl.toLocalFile());
+    const QByteArray bytes = serialize();
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+        qWarning() << "Unable to save the work log to" << file.fileName() << file.errorString();
+        return false;
+    }
+    return true;
 }
 
 void GrblConsole::sendCommand(const QString &command)
@@ -102,19 +139,6 @@ void GrblConsole::sendCommand(const QString &command)
     }
     //For user command default priority is Front
     emit sendCommand(command, QtGrbl::CommandPriority::Front);
-}
-
-void GrblConsole::setSaveToFile(bool value)
-{
-    if (m_logFile.isOpen() && !value) {
-        m_logFile.close();
-    } else if (!m_logFile.isOpen() && value) {
-        if (!m_logFile.open(QFile::WriteOnly)) {
-            qCritical() << "Unable to open log file for writing";
-        }
-    }
-
-    emit saveToFileChanged();
 }
 
 QString GrblConsole::moveHistoryUp()

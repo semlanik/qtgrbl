@@ -26,6 +26,7 @@
 #include "../testsupport.h"
 #include "ProbeControl/grblheightmapsurface.h"
 #include "grblengine.h"
+#include "grblmachinereference.h"
 #include "grblserial.h"
 #include <QFile>
 #include <QGuiApplication>
@@ -83,8 +84,13 @@ public:
     Numeric::Position position{ 0, 0, 5 };
     bool pauseProbe = false, failProbe = false, respond = true, pauseBarrier = false;
     int barriers = 0;
-    int resetCount = 0, probes = 0, jogCancels = 0;
+    int resetCount = 0, probes = 0, jogCancels = 0, feedHolds = 0;
     bool held = false;
+    // Find Z 0: the surface at this machine Z; a probe already touching
+    // raises ALARM:4, one that does not reach the surface ALARM:5.
+    double surfaceMz = 33.5;
+    bool probeTouching = false;
+    int zeroProbes = 0;
 
 private:
     void readInput()
@@ -110,6 +116,7 @@ private:
                     ++jogCancels;
                 } else if (c == '!' || c == '~') {
                     held = c == '!'; // A feed hold reports Hold:0 until resumed or reset.
+                    feedHolds += held;
                 } else if (c == '\n') {
                     const auto command = pending.trimmed();
                     pending.clear();
@@ -134,10 +141,34 @@ private:
             ++barriers;
             if (!pauseBarrier)
                 reply("ok\r\n");
+        } else if (line.startsWith("G91 G38.2")) {
+            ++probes;
+            ++zeroProbes;
+            const double start = position[2] + 30;
+            const double target = start + TestSupport::word(line, 'Z');
+            const auto machineXY = TestSupport::number(position[0] + 10) + ","
+                + TestSupport::number(position[1] - 20) + ",";
+            if (probeTouching) {
+                reply("ALARM:4\r\n");
+                return;
+            }
+            if (target > surfaceMz) {
+                position[2] = target - 30;
+                // motion_control.c reports the alarm before the probe result.
+                reply("ALARM:5\r\n[PRB:" + machineXY + TestSupport::number(target) + ":0]\r\n");
+                return;
+            }
+            position[2] = surfaceMz - 30 - 0.05; // Stops a little past the contact.
+            reply("[PRB:" + machineXY + TestSupport::number(surfaceMz) + ":1]\r\n");
+            if (!pauseProbe)
+                reply("ok\r\n");
+        } else if (line.startsWith("G90 G53 G0 Z")) {
+            position[2] = TestSupport::word(line, 'Z') - 30;
+            reply("ok\r\n");
         } else if (line.startsWith("G38.2")) {
             ++probes;
             if (failProbe) {
-                reply("[PRB:0,0,0:0]\r\nALARM:5\r\n");
+                reply("ALARM:5\r\n[PRB:0,0,0:0]\r\n");
                 return;
             }
             position[2] = TestSupport::plane(position[0], position[1]);
@@ -179,11 +210,39 @@ private slots:
     void modalStateRefreshAfterCommand();
     void modalStateRefreshAfterReset();
     void jogDoesNotRefreshModalState();
+    void jogKeepsHomingThroughProbeAlarm_data();
+    void jogKeepsHomingThroughProbeAlarm();
+    void jogStaysInsideSoftLimitsUnhomed();
+    void machineReferenceTransitions_data();
+    void machineReferenceTransitions();
+    void jogKeepsHomingThroughOwnReset_data();
+    void jogKeepsHomingThroughOwnReset();
+    void jogForgetsHomingAfterRebootInLimitAlarm();
+    void jogForgetsHomingAfterReboot_data();
+    void jogForgetsHomingAfterReboot();
     void errorDuringAlarmKeepsAlarm();
     void alarmSurvivesResetBanner();
+    void findZeroSetsWorkZero();
+    void findZeroFailureSetsNoZero_data();
+    void findZeroFailureSetsNoZero();
+    void findZeroCancelHoldsThenResets();
+    void findZeroRefusedWhileScanning();
+    void scanRefusedWithoutZero();
+    void zeroForgotten_data();
+    void zeroForgotten();
+    void zeroCheckFailureRetracts();
 
 private:
+    // The simulator's G54 is (10, -20, 30): a zero found at work
+    // (ZeroCheckX, 0), where its surface is Z 0, then Probe grid.
+    void startScan()
+    {
+        TestSupport::foundZero(*m_engine->probe(), QtGrbl::Numeric::Position{ 10, -20, 30 });
+        m_engine->startProbing();
+    }
     void jogLeft();
+    QByteArray jogOnce(GrblJogController::JogDirection direction);
+    void configureJog(bool softLimits);
     std::unique_ptr<SimulatedGrbl> m_fake;
     std::unique_ptr<GrblEngine> m_engine;
     GrblSerial *m_serial = nullptr;
@@ -212,12 +271,12 @@ void TestProbingIntegration::cleanup()
 void TestProbingIntegration::probeStoreCompensate()
 {
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    m_engine->startProbing();
+    startScan();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
     QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
     QVERIFY(m_engine->probe()->hasMap());
     QVERIFY(m_engine->probe()->enabled());
-    QCOMPARE(m_fake->probes, 6);
+    QCOMPARE(m_fake->probes, 7); // The zero check, then 3 x 2 grid points.
     QFile automatic(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
                     + "/heightmap.json");
     QVERIFY(automatic.open(QFile::ReadOnly));
@@ -252,7 +311,7 @@ void TestProbingIntegration::probeStoreCompensate()
 void TestProbingIntegration::contactWaitsForAcknowledgement()
 {
     m_fake->pauseProbe = true;
-    m_engine->startProbing();
+    startScan();
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->probes, 1, 5000);
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->probe()->busy(), 1000);
     const auto size = m_fake->commands.size();
@@ -267,7 +326,7 @@ void TestProbingIntegration::contactWaitsForAcknowledgement()
 void TestProbingIntegration::motionBarrierWaitsForCompletion()
 {
     m_fake->pauseBarrier = true;
-    m_engine->startProbing();
+    startScan();
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->barriers, 1, 1000);
     QTest::qWait(30);
     QCOMPARE(m_fake->probes, 0);
@@ -276,12 +335,12 @@ void TestProbingIntegration::motionBarrierWaitsForCompletion()
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
     m_fake->releaseBarrier();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
-    QCOMPARE(m_fake->probes, 6);
+    QCOMPARE(m_fake->probes, 7); // The zero check, then 3 x 2 grid points.
 }
 void TestProbingIntegration::abortFailureAndDisconnect()
 {
     m_fake->failProbe = true;
-    m_engine->startProbing();
+    startScan();
     QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(), 5000);
     QVERIFY(!m_engine->probe()->hasMap());
     QVERIFY(!m_engine->error().isEmpty());
@@ -295,13 +354,13 @@ void TestProbingIntegration::abortFailureAndDisconnect()
     QTRY_COMPARE_WITH_TIMEOUT(m_serial->status(), GrblSerial::Status::Idle, 1000);
     m_fake->failProbe = false;
     m_fake->pauseProbe = true;
-    m_engine->startProbing();
+    startScan();
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->probes, probes + 1, 5000);
     m_engine->cancelOperation();
     QVERIFY(!m_engine->busy());
     QVERIFY(!m_engine->probe()->hasMap());
     QTRY_COMPARE_WITH_TIMEOUT(m_serial->status(), GrblSerial::Status::Idle, 1000);
-    m_engine->startProbing();
+    startScan();
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->probe()->busy(), 5000);
     m_serial->disconnectPort();
     QVERIFY(!m_engine->busy());
@@ -310,7 +369,7 @@ void TestProbingIntegration::abortFailureAndDisconnect()
 void TestProbingIntegration::preflightRejectsBeforeMotion()
 {
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    m_engine->startProbing();
+    startScan();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
     QFile file(m_directory.filePath("bad.nc"));
     QVERIFY(file.open(QFile::WriteOnly));
@@ -335,7 +394,7 @@ void TestProbingIntegration::preflightRejectsBeforeMotion()
 void TestProbingIntegration::ownershipAndRealtime()
 {
     m_fake->respond = false;
-    m_engine->startProbing();
+    startScan();
     QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$$"), 1000);
     const auto count = m_fake->commands.size();
     m_serial->sendCommand(QByteArray("G0X999"));
@@ -589,3 +648,459 @@ int main(int argc, char **argv)
     return QTest::qExec(&test, argc, argv);
 }
 #include "test_probing_integration.moc"
+
+// Find Z 0 reads the machine state like a scan, probes down relative to the
+// current Z, returns to it in machine coordinates and stores the contact as
+// the active WCS's Z zero (G10 L2 P0, from the PRB report, not from where the
+// machine stopped past it).
+void TestProbingIntegration::findZeroSetsWorkZero()
+{
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    m_engine->probe()->setPlateThickness(0.5);
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QVERIFY(!m_engine->busy());
+    QVERIFY(!m_engine->probe()->findingZero());
+    const QByteArrayList expected{ "$$", "$G", "$#", "G21 G90 G94 M5",
+                                   "G91 G38.2 Z-10.000000 F100.000000", "G90 G53 G0 Z35.000000",
+                                   "G4 P0",
+                                   // Contact at MZ 33.5, TLO 0, plate 0.5: the
+                                   // new G54 Z puts work Z 0.5 at the contact.
+                                   "G10 L2 P0 Z33.000000", "G21 G90 G94 G17 G0 F120.000000" };
+    QCOMPARE(m_fake->commands.mid(0, expected.size()), expected);
+    QVERIFY(TestSupport::near(m_fake->position[2], 5)); // Back at the start.
+    QCOMPARE(m_fake->resetCount, 0);
+    QVERIFY(!m_engine->probe()->hasMap()); // No scan, no map, nothing saved.
+    // The zero the scan will check: G54 Z 33 (G92 and TLO are 0), at the
+    // contact's XY.
+    QVERIFY(m_engine->probe()->zeroFound());
+    const auto &reference = m_engine->probe()->zeroReference();
+    QCOMPARE(reference.coordinateSystem, 54);
+    QVERIFY(TestSupport::near(reference.machineZ, 33));
+    QVERIFY(TestSupport::near(reference.machineXY.x(), 10));
+    QVERIFY(TestSupport::near(reference.machineXY.y(), -20));
+    // The session released the port.
+    // (QTRY would evaluate acquire() again after it succeeds.)
+    const bool released = m_serial->acquire(this);
+    QVERIFY(released);
+    m_serial->release(this);
+}
+void TestProbingIntegration::findZeroFailureSetsNoZero_data()
+{
+    QTest::addColumn<bool>("touching");
+    QTest::addColumn<int>("alarm");
+    QTest::newRow("already-touching") << true << 4;
+    QTest::newRow("no-contact") << false << 5;
+}
+// A failed probe locks GRBL in an alarm (motion_control.c); nothing may be
+// sent after it, above all no new zero, and no reset (it would clear G92).
+void TestProbingIntegration::findZeroFailureSetsNoZero()
+{
+    QFETCH(bool, touching);
+    QFETCH(int, alarm);
+    m_fake->probeTouching = touching;
+    m_fake->surfaceMz = 10; // Out of reach of a 10 mm probe from MZ 35.
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->zeroProbes, 1, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(), 5000);
+    QVERIFY(!m_engine->error().isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(), alarm, 1000);
+    const auto size = m_fake->commands.size();
+    QTest::qWait(50);
+    QCOMPARE(m_fake->commands.size(), size);
+    QVERIFY(m_fake->commands.last().startsWith("G91 G38.2"));
+    QCOMPARE(m_fake->resetCount, 0);
+    // GRBL has already stopped: the alarm comes first, so no hold either.
+    QCOMPARE(m_fake->feedHolds, 0);
+    m_serial->clearAlarm();
+}
+// Cancel during the probe: hold, then reset once stopped, like a scan.
+void TestProbingIntegration::findZeroCancelHoldsThenResets()
+{
+    m_fake->pauseProbe = true;
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->zeroProbes, 1, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(m_engine->probe()->findingZero(), 1000);
+    m_engine->cancelOperation();
+    QVERIFY(!m_engine->busy());
+    QVERIFY(!m_engine->probe()->findingZero());
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount, 1, 2000);
+    for (const auto &line : m_fake->commands)
+        QVERIFY2(!line.startsWith("G10") && !line.startsWith("G53"), line.constData());
+}
+// One session at a time: a Find Z 0 requested during a scan is refused and
+// must not turn the running scan into one.
+void TestProbingIntegration::findZeroRefusedWhileScanning()
+{
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    m_fake->pauseProbe = true;
+    startScan();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->probes, 1, 5000);
+    m_engine->findZero();
+    QVERIFY(m_engine->busy());
+    QVERIFY(!m_engine->probe()->findingZero());
+    m_fake->pauseProbe = false;
+    m_fake->acknowledgeProbe();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY(m_engine->probe()->hasMap());
+    QCOMPARE(m_fake->zeroProbes, 0);
+    // Nor may one requested during the snapshot queries.
+    startScan();
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 2, 5000);
+    QCOMPARE(m_fake->zeroProbes, 0);
+    QCOMPARE(m_fake->probes, 14); // Two scans: a zero check and 6 grid points each.
+}
+
+// Probe grid without a found zero: refused at once, before any query.
+void TestProbingIntegration::scanRefusedWithoutZero()
+{
+    QVERIFY(m_engine->probe()->configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    QVERIFY(!m_engine->probe()->zeroFound());
+    m_engine->startProbing();
+    QVERIFY(!m_engine->busy());
+    QVERIFY2(m_engine->error().contains("Find Z 0"), qPrintable(m_engine->error()));
+    QTest::qWait(100);
+    QCOMPARE(m_fake->commands, QByteArrayList{ });
+    QCOMPARE(m_fake->resetCount, 0);
+    // With a zero whose offsets no longer match ($# reports G54 Z 30), the
+    // snapshot decides: refused before motion, and the zero is forgotten.
+    TestSupport::foundZero(*m_engine->probe(), QtGrbl::Numeric::Position{ 10, -20, 31 });
+    m_engine->startProbing();
+    QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(), 5000);
+    QVERIFY2(m_engine->error().contains("changed"), qPrintable(m_engine->error()));
+    QVERIFY(!m_engine->probe()->zeroFound());
+    QCOMPARE(m_fake->probes, 0);
+    for (const auto &line : m_fake->commands)
+        QVERIFY2(!line.startsWith("G0") && !line.startsWith("G21"), line.constData());
+}
+void TestProbingIntegration::zeroForgotten_data()
+{
+    QTest::addColumn<QString>("event");
+    QTest::addColumn<bool>("kept");
+    // Alarms that keep GRBL's position keep the zero: a failed probe, a soft
+    // limit (held before the alarm).
+    QTest::newRow("probe-alarm") << "ALARM:5" << true;
+    QTest::newRow("soft-limit") << "ALARM:2" << true;
+    QTest::newRow("hard-limit") << "ALARM:1" << false;
+    QTest::newRow("reset-in-motion") << "ALARM:3" << false;
+    QTest::newRow("reboot") << "reboot" << false;
+    QTest::newRow("unlock") << "$X" << true;
+    QTest::newRow("homing") << "$H" << false; // Redefines the machine position.
+    QTest::newRow("steps-per-mm") << "$102=800" << false; // Rescales it.
+    QTest::newRow("other-setting") << "$110=500" << true;
+    QTest::newRow("sleep") << "[MSG:Sleeping]" << false; // Steppers off.
+    QTest::newRow("restore-defaults") << "[MSG:Restoring defaults]" << false;
+    // G92 at the current Z: the next scan's snapshot shows whether the zero
+    // moved; at the zero itself it did not.
+    QTest::newRow("reset-to-zero") << "resetToZero" << true;
+    QTest::newRow("disconnect") << "disconnect" << false;
+}
+void TestProbingIntegration::zeroForgotten()
+{
+    QFETCH(QString, event);
+    QFETCH(bool, kept);
+    TestSupport::foundZero(*m_engine->probe(), QtGrbl::Numeric::Position{ 10, -20, 30 });
+    QSignalSpy changed(m_engine->probe(), &GrblProbeController::zeroFoundChanged);
+    if (event.startsWith("ALARM:")) {
+        m_fake->reply(event.toLatin1() + "\r\n");
+        QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(), event.mid(6).toInt(), 2000);
+    } else if (event == "reboot") {
+        m_fake->reply("\r\nGrbl 1.1h ['$' for help]\r\n");
+    } else if (event.startsWith('[')) {
+        m_fake->reply(event.toLatin1() + "\r\n");
+    } else if (event.startsWith('$')) {
+        m_serial->sendCommand(event.toLatin1());
+        QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains(event.toLatin1()), 2000);
+    } else if (event == "resetToZero") {
+        m_engine->resetToZero();
+    } else {
+        m_serial->disconnectPort();
+    }
+    if (kept) {
+        QTest::qWait(200);
+        QVERIFY(m_engine->probe()->zeroFound());
+        QCOMPARE(changed.size(), 0);
+    } else {
+        QTRY_VERIFY_WITH_TIMEOUT(!m_engine->probe()->zeroFound(), 2000);
+    }
+}
+
+// A failed zero check ends the scan cleanly: GRBL already stopped after the
+// probe, so it goes back to clearance and its modes, with no feed hold or
+// reset (which would clear G92 X/Y and the tool length offset). The zero is
+// kept; once the spot reads 0 the scan runs.
+void TestProbingIntegration::zeroCheckFailureRetracts()
+{
+    QVERIFY(m_engine->probe()->configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    // Find Z 0 at work (0, 0): the simulated surface reads Z 0.123 there.
+    m_engine->probe()->setZeroReference({ 54, 30, QPointF(10, -20) });
+    m_engine->startProbing();
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->probes == 1 && !m_engine->busy(), 5000);
+    QVERIFY2(m_engine->error().contains("Z zero check failed"), qPrintable(m_engine->error()));
+    QCOMPARE(complete.size(), 0);
+    QVERIFY(!m_engine->probe()->hasMap());
+    QVERIFY(m_engine->probe()->zeroFound());
+    QTest::qWait(200);
+    QCOMPARE(m_fake->resetCount, 0);
+    QCOMPARE(m_fake->feedHolds, 0);
+    QVERIFY(TestSupport::near(m_fake->position[2], 5)); // Back at clearance.
+    const auto probe = m_fake->commands.indexOf("G38.2 Z-2.000000 F100.000000");
+    QVERIFY(probe > 0);
+    QCOMPARE(m_fake->commands.value(probe + 1), QByteArray("G0 Z5.000000"));
+    QCOMPARE(m_fake->commands.value(probe + 2), QByteArray("G4 P0"));
+    QCOMPARE(m_fake->commands.value(probe + 3), QByteArray("G21 G90 G94 G17 G0 F120.000000"));
+    // The port is free again.
+    const bool released = m_serial->acquire(this);
+    QVERIFY(released);
+    m_serial->release(this);
+    // A spot that reads Z 0: the scan completes.
+    startScan();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY(m_engine->probe()->hasMap());
+    QCOMPARE(m_fake->probes, 1 + 7);
+}
+
+QByteArray TestProbingIntegration::jogOnce(GrblJogController::JogDirection direction)
+{
+    m_fake->commands.clear();
+    if (!m_engine->jog()->jog(GrblJogController::JogDirections(direction)))
+        return { };
+    // GRBL answered ok and was released at once: Idle again for the next one.
+    if (!QTest::qWaitFor([&] { return !m_fake->commands.isEmpty(); }, 2000))
+        return { };
+    m_engine->jog()->cancel();
+    QTest::qWait(20);
+    return m_fake->commands.first();
+}
+void TestProbingIntegration::configureJog(bool softLimits)
+{
+    for (const QByteArray line :
+         { QByteArray("$130=200.000"), QByteArray("$131=200.000"), QByteArray("$132=50.000"),
+           QByteArray("$22=1"), QByteArray(softLimits ? "$20=1" : "$20=0") }) {
+        QVERIFY(m_engine->settings()->parseItemData(line));
+    }
+}
+void TestProbingIntegration::jogKeepsHomingThroughProbeAlarm_data()
+{
+    QTest::addColumn<QByteArray>("alarm");
+    QTest::addColumn<double>("travelAfter");
+    // A failed probe (and a soft limit) stops under control: still homed,
+    // the jog stays 1 mm inside the envelope. Lost-position alarms, and the
+    // power-up lock (Alarm with no ALARM: line), need $H again: with soft
+    // limits off, a full-travel jog as before homing.
+    QTest::newRow("probe-no-contact") << QByteArray("ALARM:5") << 32.0;
+    QTest::newRow("probe-touching") << QByteArray("ALARM:4") << 32.0;
+    QTest::newRow("soft-limit") << QByteArray("ALARM:2") << 32.0;
+    QTest::newRow("hard-limit") << QByteArray("ALARM:1") << 50.0;
+    QTest::newRow("abort-in-motion") << QByteArray("ALARM:3") << 50.0;
+    QTest::newRow("homing-fail") << QByteArray("ALARM:9") << 50.0;
+    QTest::newRow("power-up-lock") << QByteArray() << 50.0;
+}
+// Find Z 0 that touches nothing raises ALARM:5. GRBL keeps the position, so
+// after $X the jog buttons must keep working without homing again.
+void TestProbingIntegration::jogKeepsHomingThroughProbeAlarm()
+{
+    QFETCH(QByteArray, alarm);
+    QFETCH(double, travelAfter);
+    using D = GrblJogController::JogDirection;
+    configureJog(false);
+    m_serial->sendCommand(QByteArray("$H"));
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$H"), 2000);
+    QTest::qWait(50); // Its ok.
+    auto *status = m_engine->grblStatus();
+    status->parseRawData("<Idle|MPos:-90.670,-78.918,-17.000|FS:0,0>\r\n");
+    auto line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -32), line.constData());
+
+    if (!alarm.isEmpty()) {
+        // As GRBL 1.1: a failed homing resets it and ALARM:3 comes from a
+        // reset, so the startup banner follows. A hard or soft limit waits
+        // for the host's reset instead (protocol.c); a probe failure neither.
+        const bool selfReset = alarm == "ALARM:3" || alarm == "ALARM:9";
+        const bool critical = alarm == "ALARM:1" || alarm == "ALARM:2";
+        m_fake->reply(alarm + "\r\n"
+                      + (selfReset ? "\r\nGrbl 1.1h ['$' for help]\r\n[MSG:'$H'|'$X' to unlock]\r\n"
+                             : critical ? "[MSG:Reset to continue]\r\n"
+                                        : ""));
+        QTRY_VERIFY_WITH_TIMEOUT(m_serial->alarmCode() != 0, 2000);
+        QTest::qWait(50);
+    }
+    status->parseRawData("<Alarm|MPos:-90.670,-78.918,-17.000|FS:0,0>\r\n");
+    // As in the field: the popup's reset (GRBL stays locked), then $X.
+    m_serial->clearAlarm();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount, alarm.isEmpty() ? 0 : 1, 2000);
+    m_engine->resetAlarm();
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$X"), 2000);
+    QTest::qWait(100); // The banner's $G refresh goes out before the jog.
+    status->parseRawData("<Idle|MPos:-90.670,-78.918,-17.000|FS:0,0>\r\n");
+    line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -travelAfter), line.constData());
+}
+// $20=1: GRBL refuses (error:15) any jog target outside [-travel, 0], homed
+// or not, so the buttons stay inside it even before $H.
+void TestProbingIntegration::jogStaysInsideSoftLimitsUnhomed()
+{
+    using D = GrblJogController::JogDirection;
+    configureJog(true);
+    auto *status = m_engine->grblStatus();
+    status->parseRawData("<Idle|MPos:-90.670,-78.918,-16.999|FS:0,0>\r\n");
+    auto line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -32.001), line.constData());
+    line = jogOnce(D::Front);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Y'), -120.082), line.constData());
+    line = jogOnce(D::Up);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), 15.999), line.constData());
+    // Soft limits off and not homed: the full travel, as before.
+    configureJog(false);
+    line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -50), line.constData());
+}
+void TestProbingIntegration::jogForgetsHomingAfterReboot_data()
+{
+    QTest::addColumn<bool>("rebootInAlarm");
+    // GRBL reboots (power, board reset) while already locked by ALARM:5: no
+    // state change, but a banner no reset of ours asked for.
+    QTest::newRow("reboot-while-in-alarm") << true;
+    // ALARM:5 unlocked before any Alarm report was polled, then a power-up
+    // lock with no banner seen: the ALARM:5 must not excuse that lock.
+    QTest::newRow("unlocked-before-poll") << false;
+}
+// A soft limit (ALARM:2) waits for the host's reset; a banner meanwhile is a
+// power-cycle, not GRBL's own reset, and loses the position.
+void TestProbingIntegration::jogForgetsHomingAfterRebootInLimitAlarm()
+{
+    using D = GrblJogController::JogDirection;
+    configureJog(false);
+    m_serial->sendCommand(QByteArray("$H"));
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$H"), 2000);
+    QTest::qWait(50);
+    auto *status = m_engine->grblStatus();
+    status->parseRawData("<Idle|MPos:0,0,-17.000|FS:0,0>\r\n");
+    m_fake->reply("ALARM:2\r\n[MSG:Reset to continue]\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(), 2, 2000);
+    status->parseRawData("<Alarm|MPos:0,0,-17.000|FS:0,0>\r\n");
+    m_fake->reply("\r\nGrbl 1.1h ['$' for help]\r\n[MSG:'$H'|'$X' to unlock]\r\n");
+    QTest::qWait(100);
+    status->parseRawData("<Alarm|MPos:0,0,0|FS:0,0>\r\n");
+    m_serial->clearAlarm();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount, 1, 2000);
+    m_engine->resetAlarm();
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$X"), 2000);
+    QTest::qWait(100);
+    status->parseRawData("<Idle|MPos:0,0,0|FS:0,0>\r\n");
+    const auto line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -50), line.constData());
+}
+void TestProbingIntegration::jogForgetsHomingAfterReboot()
+{
+    QFETCH(bool, rebootInAlarm);
+    using D = GrblJogController::JogDirection;
+    configureJog(false);
+    m_serial->sendCommand(QByteArray("$H"));
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$H"), 2000);
+    QTest::qWait(50);
+    auto *status = m_engine->grblStatus();
+    status->parseRawData("<Idle|MPos:0,0,-17.000|FS:0,0>\r\n");
+    auto line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -32), line.constData());
+
+    m_fake->reply("ALARM:5\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(), 5, 2000);
+    if (rebootInAlarm) {
+        status->parseRawData("<Alarm|MPos:0,0,-17.000|FS:0,0>\r\n");
+        m_fake->reply("\r\nGrbl 1.1h ['$' for help]\r\n[MSG:'$H'|'$X' to unlock]\r\n");
+        QTest::qWait(100);
+        status->parseRawData("<Alarm|MPos:0,0,0|FS:0,0>\r\n");
+    }
+    m_serial->clearAlarm(); // Our own reset: its banner is not a reboot.
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount, 1, 2000);
+    m_engine->resetAlarm();
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$X"), 2000);
+    QTest::qWait(100);
+    if (!rebootInAlarm) {
+        status->parseRawData("<Alarm|MPos:0,0,0|FS:0,0>\r\n"); // Power-up lock.
+        status->parseRawData("<Idle|MPos:0,0,0|FS:0,0>\r\n"); // $X'd.
+    }
+    status->parseRawData("<Idle|MPos:0,0,0|FS:0,0>\r\n");
+    // Not homed: the full travel ($20=0), not 49 mm inside an envelope
+    // measured from a power-up MPos 0.
+    line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -50), line.constData());
+}
+// Every state against every event: the whole table, so a change to one
+// transition is a deliberate change to this test.
+void TestProbingIntegration::machineReferenceTransitions_data()
+{
+    using S = MachineReference;
+    using E = MachineReferenceEvent;
+    QTest::addColumn<int>("from");
+    QTest::addColumn<int>("event");
+    QTest::addColumn<int>("to");
+    const S states[] = { S::NotHomed, S::Homed, S::AlarmAnnounced, S::HomedInAlarm };
+    const char *stateNames[] = { "not-homed", "homed", "announced", "in-alarm" };
+    const std::pair<E, const char *> events[] = {
+        { E::HomingDone,           "homing-done"    },
+        { E::Unlocked,             "unlocked"       },
+        { E::AlarmKeepsPosition,   "alarm-keeps"    },
+        { E::AlarmLosesPosition,   "alarm-loses"    },
+        { E::AlarmEntered,         "alarm-entered"  },
+        { E::NotInAlarm,           "not-in-alarm"   },
+        { E::Rebooted,             "rebooted"       },
+        { E::HomingSettingChanged, "homing-setting" },
+    };
+    // Rows: the states above; columns: the events above.
+    // clang-format off
+    const S table[4][8] = {
+        //  done      unlocked    keeps               loses        entered          not-in-alarm rebooted     setting
+        { S::Homed, S::NotHomed, S::NotHomed,       S::NotHomed, S::NotHomed,     S::NotHomed, S::NotHomed, S::NotHomed },
+        { S::Homed, S::Homed,    S::AlarmAnnounced, S::NotHomed, S::NotHomed,     S::Homed,    S::NotHomed, S::NotHomed },
+        { S::Homed, S::Homed,    S::AlarmAnnounced, S::NotHomed, S::HomedInAlarm, S::Homed,    S::NotHomed, S::NotHomed },
+        { S::Homed, S::Homed,    S::HomedInAlarm,   S::NotHomed, S::HomedInAlarm, S::Homed,    S::NotHomed, S::NotHomed },
+    };
+    // clang-format on
+    for (int i = 0; i < 4; ++i) {
+        for (int j = 0; j < 8; ++j) {
+            QTest::addRow("%s/%s", stateNames[i], events[j].second)
+                << int(states[i]) << int(events[j].first) << int(table[i][j]);
+        }
+    }
+}
+void TestProbingIntegration::machineReferenceTransitions()
+{
+    QFETCH(int, from);
+    QFETCH(int, event);
+    QFETCH(int, to);
+    QCOMPARE(int(nextMachineReference(MachineReference(from), MachineReferenceEvent(event))), to);
+    // Position-keeping codes: soft limit (held first) and probe failures.
+    for (int code = 0; code < 12; ++code)
+        QCOMPARE(alarmKeepsPosition(code), code == 2 || code == 4 || code == 5);
+}
+void TestProbingIntegration::jogKeepsHomingThroughOwnReset_data()
+{
+    QTest::addColumn<QByteArray>("before");
+    QTest::addColumn<double>("travelAfter");
+    // GRBL announces these resets of its own, which keep the position.
+    QTest::newRow("check-mode-off") << QByteArray("[MSG:Disabled]\r\n") << 32.0;
+    QTest::newRow("restore-defaults") << QByteArray("[MSG:Restoring defaults]\r\n") << 32.0;
+    // A banner with nothing before it is a reboot: MPos starts at 0.
+    QTest::newRow("unannounced") << QByteArray() << 50.0;
+}
+// A startup banner after GRBL's own announced reset is not a reboot.
+void TestProbingIntegration::jogKeepsHomingThroughOwnReset()
+{
+    QFETCH(QByteArray, before);
+    QFETCH(double, travelAfter);
+    using D = GrblJogController::JogDirection;
+    configureJog(false);
+    m_serial->sendCommand(QByteArray("$H"));
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$H"), 2000);
+    QTest::qWait(50);
+    m_fake->reply(before + "\r\nGrbl 1.1h ['$' for help]\r\n");
+    QTest::qWait(100); // The banner's $G refresh goes out before the jog.
+    m_engine->grblStatus()->parseRawData("<Idle|MPos:0,0,-17.000|FS:0,0>\r\n");
+    const auto line = jogOnce(D::Down);
+    QVERIFY2(TestSupport::near(TestSupport::word(line, 'Z'), -travelAfter), line.constData());
+}

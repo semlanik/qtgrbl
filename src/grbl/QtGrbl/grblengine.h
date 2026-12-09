@@ -70,6 +70,9 @@ public:
     void attach(GrblSerial *serialEngine);
     Q_INVOKABLE void start();
     Q_INVOKABLE void startProbing();
+    // Probes down at the current XY and sets the active WCS's Z zero there
+    // (GrblProbeController::beginFindZero()).
+    Q_INVOKABLE void findZero();
     Q_INVOKABLE void cancelOperation();
     GrblProbeController *probe() const { return m_probe.get(); }
     bool busy() const { return m_operation != Operation::None; }
@@ -128,9 +131,19 @@ signals:
     void grblStateChanged();
     // Every acknowledged line (ok or error), session or not.
     void commandAcknowledged(const QByteArray &command, bool success);
+    // Every ALARM:<code> line GRBL sends.
+    void alarmReceived(int code);
+    // GRBL started up without a reset of ours: its position is lost.
+    void controllerRebooted();
 
 private:
-    enum class Operation { None, StartProbe, StartFile, Probe, Stream, Finish };
+    enum class Operation { None, StartProbe, StartZero, StartFile, Probe, Stream, Finish };
+    // Reading $$, $G, $# and a status before a session's first line.
+    bool acquiringSnapshot() const
+    {
+        return m_operation == Operation::StartProbe || m_operation == Operation::StartZero
+            || m_operation == Operation::StartFile;
+    }
     void initStatusUpdates();
     void beginOperation(Operation operation);
     void prepareOperation();
@@ -139,6 +152,9 @@ private:
     void commandFinished(const QByteArray &command, bool success);
     void sendNextLine();
     void finishOperation();
+    // Ends the session without a stop: the controller left GRBL idle at
+    // clearance with its modes restored, having failed for `error`.
+    void endOperationWithError(const QString &error);
     void abortOperation(const QString &reason, bool controllerStopped = false);
     void startWatch();
     void watchResponse(const QByteArray &line);

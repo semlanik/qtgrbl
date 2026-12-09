@@ -8,6 +8,7 @@ add_subdirectory(probecontroller)
 add_subdirectory(compensation)
 add_subdirectory(probeview)
 add_subdirectory(statemachine)
+add_subdirectory(console)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_subdirectory(transport)
     # Local regression tests for the code review; not in the repository.

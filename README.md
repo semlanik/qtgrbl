@@ -25,7 +25,8 @@ Development and testing are done on Linux with GRBL 1.1h.
   surface in 3D, save and load maps, and optionally have G-code files
   compensated for the measured surface before they are streamed.
 - **Work log and command line.** Every command and reply, except status
-  reports, is logged with a timestamp. Raw GRBL commands can be typed directly.
+  reports, is logged with a timestamp and can be saved to a file. Raw GRBL
+  commands can be typed directly.
 - **Alarms and errors.** GRBL alarm and error codes are shown with their
   descriptions until they are cleared.
 - **Appearance.** Blueprint, dark and light themes; English, German and Russian

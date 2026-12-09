@@ -33,6 +33,7 @@
 #include <QScopeGuard>
 
 #include <algorithm>
+#include <utility>
 
 Q_STATIC_LOGGING_CATEGORY(JogTraces, "qtgbl.jog.traces")
 
@@ -72,13 +73,20 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
 {
     Q_ASSERT(settings != nullptr);
     Q_ASSERT(engine != nullptr);
-    // A jog requested while the previous one was still cancelling goes out
-    // once GRBL reports Idle; any other state (alarm, door...) drops it.
+    // Whether the machine position is still the homed one: see
+    // grblmachinereference.h for the events and transitions.
+    connect(engine, &GrblEngine::alarmReceived, this, [this](int code) {
+        updateReference(alarmKeepsPosition(code) ? MachineReferenceEvent::AlarmKeepsPosition
+                                                 : MachineReferenceEvent::AlarmLosesPosition);
+    });
+    connect(engine, &GrblEngine::controllerRebooted, this,
+            [this] { updateReference(MachineReferenceEvent::Rebooted); });
     connect(engine->grblStatus(), &GrblStatus::grblStateChanged, this, [this] {
-        // An alarm (lost position, or a reboot locked by $22): the machine
-        // must be homed again.
-        if (m_engine->grblStatus()->grblState() == GrblStatus::GrblState::Alarm)
-            m_homed = false;
+        updateReference(m_engine->grblStatus()->grblState() == GrblStatus::GrblState::Alarm
+                            ? MachineReferenceEvent::AlarmEntered
+                            : MachineReferenceEvent::NotInAlarm);
+        // A jog requested while the previous one was still cancelling goes
+        // out once GRBL reports Idle; any other state (alarm, door...) drops it.
         if (m_pendingJog.isEmpty())
             return;
         const auto state = m_engine->grblStatus()->grblState();
@@ -110,14 +118,17 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
             return;
         }
         case 13:
+        case 20:
         case 22: {
             const auto *setting = static_cast<const BoolSetting *>(settings->setting(code));
             const bool value = setting && setting->value;
             if (code == 22) {
                 // Changed, or cleared by a disconnect: home again.
                 if (m_homingEnabled != value)
-                    m_homed = false;
+                    updateReference(MachineReferenceEvent::HomingSettingChanged);
                 m_homingEnabled = value;
+            } else if (code == 20) {
+                m_softLimits = value;
             } else if (m_reportInches != value) {
                 m_reportInches = value;
                 emit reportInchesChanged();
@@ -163,14 +174,16 @@ bool GrblJogController::jog(JogDirections directions)
 
     const auto *status = m_engine->grblStatus();
     const auto mPos = status->mPos();
-    // How far an axis may move in direction sign: its travel, or with homing
-    // enabled the room left inside GRBL's envelope [-travel, 0] (MPos is
-    // reported in inches when $13 is set).
+    // How far an axis may move in direction sign: its travel, or the room
+    // left inside GRBL's envelope [-travel, 0] when homed, or whenever soft
+    // limits are on: GRBL then refuses any jog target outside it, homed or
+    // not (jog.c). MPos is reported in inches when $13 is set.
+    const bool envelope = m_softLimits || (m_homingEnabled && homed());
     const auto distance = [&](double upperLimit, double position, double sign) {
         const double travel = -upperLimit;
         if (!(travel > 0))
             return UnknownTravelStep;
-        if (!m_homingEnabled || !m_homed || !status->mPosKnown())
+        if (!envelope || !status->mPosKnown())
             return travel;
         const double mm = m_reportInches ? position * 25.4 : position;
         const double margin = envelopeMargin(travel);
@@ -268,8 +281,11 @@ void GrblJogController::send(const QByteArray &command)
 
 void GrblJogController::acknowledged(const QByteArray &command, bool success)
 {
+    // GRBL acknowledges $H when the cycle has ended.
     if (success && grblHomingLine(command))
-        m_homed = true; // GRBL acknowledges $H when the cycle has ended.
+        updateReference(MachineReferenceEvent::HomingDone);
+    else if (success && grblUnlockLine(command))
+        updateReference(MachineReferenceEvent::Unlocked);
     if (m_unackedJog.isEmpty() || command.trimmed() != m_unackedJog)
         return;
     m_unackedJog.clear();
@@ -297,6 +313,16 @@ bool GrblJogController::cancel()
     // Sent but not yet parsed: GRBL may drop this 0x85, so repeat it on the ok.
     m_cancelOnAck = !m_unackedJog.isEmpty();
     return true;
+}
+
+void GrblJogController::updateReference(MachineReferenceEvent event)
+{
+    const auto next = nextMachineReference(m_reference, event);
+    if (next != m_reference) {
+        qCDebug(JogTraces, "Machine reference %s -> %s on %s", name(m_reference), name(next),
+                name(event));
+    }
+    m_reference = next;
 }
 
 void GrblJogController::sendCancel()

@@ -31,6 +31,7 @@
 #include <QSerialPort>
 #include <QSerialPortInfo>
 #include <qloggingcategory.h>
+#include <utility>
 
 Q_STATIC_LOGGING_CATEGORY(SerialDumps, "qtgrbl.serial.dump")
 #define grblSerialDump(...) qCDebug(SerialDumps, __VA_ARGS__)
@@ -107,6 +108,12 @@ bool GrblSerial::connectPortName(const QString &name)
             grblSerialDump("[I] Buffer: %s", qPrintable(grblData));
             grblSerialDump("[I] Hex: %s", qPrintable(grblData.toHex()));
 
+            // GRBL resets itself (mc_reset(), then the banner) after these:
+            // that banner is no reboot.
+            if (grblData.startsWith("[MSG:Disabled]")
+                || grblData.startsWith("[MSG:Restoring defaults]")) {
+                m_bannerExpected = true;
+            }
             emit responseReceived(grblData);
             if (grblData.trimmed() == "ok") {
                 if (m_status == Status::Busy && !m_activeCommand.isEmpty()) {
@@ -119,6 +126,8 @@ bool GrblSerial::connectPortName(const QString &name)
                 continue;
             }
             if (grblData.startsWith("Grbl ")) {
+                if (!std::exchange(m_bannerExpected, false))
+                    emit controllerRebooted();
                 discardPendingCommands();
                 // A reset that follows an alarm (e.g. ALARM:3 after an abort
                 // during motion) leaves GRBL locked: keep the alarm until it
@@ -138,6 +147,14 @@ bool GrblSerial::connectPortName(const QString &name)
                           qPrintable(GrblAlarmCodeMapper::instance()->getDetails(alarmCode)));
                 setStatus(Status::Alarm);
                 setAlarmCode(alarmCode);
+                // A failed homing (6-9) resets GRBL (limits.c), and ALARM:3
+                // comes from a reset: a banner follows. A hard or soft limit
+                // (1, 2) does not: GRBL cancels its reset and waits for ours
+                // (protocol.c, "Reset to continue"), whose 0x18 expects the
+                // banner. Nor does a probe failure (4, 5), nor may codes of
+                // other firmware.
+                if (alarmCode == 3 || (alarmCode >= 6 && alarmCode <= 9))
+                    m_bannerExpected = true;
                 const auto command = m_activeCommand;
                 discardPendingCommands();
                 emit commandFinished(command, false);
@@ -192,6 +209,7 @@ void GrblSerial::disconnectPort()
     }
     discardPendingCommands();
     m_owner.clear();
+    m_bannerExpected = false;
     setStatus(Status::Unknown);
     // The conditions belonged to that connection; the popup closes with them.
     setErrorCode(0);
@@ -300,6 +318,7 @@ void GrblSerial::enqueue(QObject *owner, QByteArrayList commands, QtGrbl::Comman
                 discardPendingCommands();
                 if (m_status != Status::Alarm)
                     setStatus(Status::Unknown);
+                m_bannerExpected = true;
                 write(command);
                 return;
             }

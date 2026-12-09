@@ -25,7 +25,7 @@
 
 #pragma once
 
-#include <QFile>
+#include <QUrl>
 
 #include <list>
 
@@ -41,7 +41,6 @@ class GrblConsole : public UniversalListModel<GrblConsoleRecord>
     Q_OBJECT
     QML_SINGLETON
     Q_PROPERTY(bool noStatus READ noStatus WRITE setNoStatus NOTIFY noStatusChanged)
-    Q_PROPERTY(bool saveToFile READ saveToFile WRITE setSaveToFile NOTIFY saveToFileChanged)
     Q_PROPERTY(QString recentInput READ recentInput WRITE setUserInput NOTIFY recentInputChanged)
 public:
     GrblConsole(QObject *parent = nullptr);
@@ -53,16 +52,18 @@ public:
         return &instance;
     }
 
-    Q_INVOKABLE void save(const QString &filePath);
+    //! Writes the records the console holds, oldest first, one per line as
+    //! "<timestamp> <direction> <text>" (">" sent, "<" received); bytes
+    //! outside printable ASCII are written as \xNN.
+    //! Returns false if the file could not be written.
+    Q_INVOKABLE bool save(const QUrl &fileUrl) const;
+    QByteArray serialize() const;
     Q_INVOKABLE void clear();
     Q_INVOKABLE void sendCommand(const QString &command);
 
     void writeCommand(const QByteArray &buffer);
     void writeResponse(const QByteArray &buffer);
 
-    bool saveToFile() const { return m_logFile.isOpen(); }
-
-    void setSaveToFile(bool value);
     Q_INVOKABLE QString moveHistoryUp();
     Q_INVOKABLE QString moveHistoryDown();
 
@@ -77,7 +78,6 @@ public slots:
 signals:
     //! Do not use this method directly
     void sendCommand(const QString &command, QtGrbl::CommandPriority prio);
-    void saveToFileChanged();
 
     void recentInputChanged(QString recentInput);
 
@@ -88,8 +88,6 @@ private:
     static constexpr int TrimRecords = 500; // Dropped at once, oldest first.
     static constexpr size_t MaxHistory = 500;
     void addRecord(GrblConsoleRecord *record);
-    QFile m_logFile;
-    bool m_saveToFile;
     std::list<QString> m_inputHistory;
     std::list<QString>::const_iterator m_inputHistoryPointer;
     QString m_recentInput;

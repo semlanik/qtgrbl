@@ -125,13 +125,16 @@ Window {
                 objectName: "workZeroSection"
                 width: parent ? parent.width : 0
                 title: qsTr("Work zero")
+                // One row of three buttons, so the jog section below stays in
+                // view in a short window.
                 Item {
                     width: parent.width
                     height: Theme.controlHeight
+                    readonly property int third: Theme.snap(width / 3)
                     Button {
                         id: reset0Button
                         anchors.left: parent.left
-                        width: Theme.snap(parent.width / 2)
+                        width: parent.third
                         objectName: "reset0Button"
                         text: qsTr("Reset to 0")
                         StatePolicy.allowed: "idle"
@@ -140,13 +143,36 @@ Window {
                         }
                     }
                     Button {
+                        id: return0Button
                         x: reset0Button.width
-                        width: parent.width - reset0Button.width
+                        width: parent.third
                         objectName: "return0Button"
                         text: qsTr("Return to 0")
                         StatePolicy.allowed: "idle"
                         onClicked: {
                             GrblEngine.returnToZero();
+                        }
+                    }
+                    // Idle, and not while Start or a scan reads the machine
+                    // state (GRBL still reports Idle then). StatePolicy sets
+                    // enabled, so it sits on a wrapper.
+                    Item {
+                        x: return0Button.x + return0Button.width
+                        width: parent.width - x
+                        height: parent.height
+                        StatePolicy.allowed: "idle"
+                        Button {
+                            anchors.fill: parent
+                            objectName: "findZeroButton"
+                            text: qsTr("Find Z 0")
+                            enabled: !GrblEngine.busy
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 600
+                            ToolTip.text: qsTr("Probe down at most %1 mm here and set work Z = %2 at the contact (set in the probe dialog)")
+                                          .arg(GrblEngine.probe.zeroDistance).arg(GrblEngine.probe.plateThickness)
+                            onClicked: {
+                                GrblEngine.findZero();
+                            }
                         }
                     }
                 }
@@ -246,6 +272,7 @@ Window {
 
     ProbeDialog {
         id: probeControl
+        objectName: "probeDialog"
         x: Theme.snap((parent.width - width) / 2)
         y: Theme.snap((parent.height - height) / 2)
         contentHeight: Theme.snap(Math.min(560, parent.height - 4 * Theme.grid))

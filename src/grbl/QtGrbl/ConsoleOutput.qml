@@ -25,6 +25,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl
+import QtQuick.Dialogs
 
 import QtGrbl
 
@@ -34,18 +35,32 @@ import BlueprintTheme
 Column {
     id: root
     spacing: Theme.grid
+    FileDialog {
+        id: saveLogDialog
+        title: qsTr("Save work log")
+        acceptLabel: qsTr("Save")
+        defaultSuffix: "log"
+        fileMode: FileDialog.SaveFile
+        nameFilters: [ qsTr("Log files (*.log *.txt)"), qsTr("All files (*)") ]
+        onAccepted: {
+            saveFailed.visible = !GrblConsole.save(saveLogDialog.selectedFile)
+        }
+    }
     Row {
         spacing: Theme.grid
         Button {
             text: qsTr("Clear")
             onClicked: {
+                saveFailed.visible = false
                 GrblConsole.clear()
             }
         }
         Button {
             text: qsTr("Save to file…")
+            enabled: viewport.count > 0
             onClicked: {
-                // TODO: add log saving
+                saveFailed.visible = false
+                saveLogDialog.open()
             }
         }
         Switch {
@@ -55,6 +70,15 @@ Column {
                 viewport.positionViewAtEnd()
             }
         }
+    }
+    // Below the buttons: the row already fills the side panel's width.
+    Label {
+        id: saveFailed
+        visible: false
+        width: parent.width
+        wrapMode: Text.WordWrap
+        text: qsTr("Could not save the log")
+        color: Theme.redPencil
     }
     ListView {
         id: viewport
