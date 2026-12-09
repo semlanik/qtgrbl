@@ -151,7 +151,9 @@ bool GrblStatus::parseData()
     setGrblState(state);
     // Positions are recomputed from this report's fields and announced once.
     const auto oldMPos = m_mPos, oldWPos = m_wPos;
-    const bool oldKnown = m_wcoKnown, oldLastMPos = m_lastUpdateMPos;
+    const bool oldKnown = m_wcoKnown, oldLastMPos = m_lastUpdateMPos, oldPosKnown = m_posKnown;
+    if (fields.mPos || fields.wPos)
+        m_posKnown = true;
     if (fields.wco) {
         m_wCO = *fields.wco;
         m_wcoKnown = true;
@@ -168,7 +170,7 @@ bool GrblStatus::parseData()
     else
         m_mPos = m_wPos + m_wCO;
     if (!(m_mPos == oldMPos) || !(m_wPos == oldWPos) || m_wcoKnown != oldKnown
-        || m_lastUpdateMPos != oldLastMPos)
+        || m_lastUpdateMPos != oldLastMPos || m_posKnown != oldPosKnown)
         emit posChanged();
     if (fields.feed)
         setFeedSpeed(*fields.feed);
@@ -181,6 +183,7 @@ void GrblStatus::resetData()
     m_wPos = { };
     m_wCO = { };
     m_wcoKnown = false;
+    m_posKnown = false;
     m_lastUpdateMPos = false;
     setFeedSpeed(0);
     setGrblState(GrblState::Invalid);

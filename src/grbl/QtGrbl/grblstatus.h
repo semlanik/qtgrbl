@@ -133,8 +133,8 @@ public:
     GrblCoordinates mPos() const { return m_mPos; }
     GrblCoordinates wPos() const { return m_wPos; }
     qreal feedSpeed() const { return m_feedSpeed; }
-    bool mPosKnown() const { return isValid() && (m_lastUpdateMPos || m_wcoKnown); }
-    bool wPosKnown() const { return isValid() && (!m_lastUpdateMPos || m_wcoKnown); }
+    bool mPosKnown() const { return isValid() && m_posKnown && (m_lastUpdateMPos || m_wcoKnown); }
+    bool wPosKnown() const { return isValid() && m_posKnown && (!m_lastUpdateMPos || m_wcoKnown); }
 
     QString grblStateString() const;
     // Re-announces the state text after a language change.
@@ -175,6 +175,7 @@ private:
     qreal m_feedSpeed = 0.0;
     bool m_lastUpdateMPos = false;
     bool m_wcoKnown = false;
+    bool m_posKnown = false; // A report has carried a valid MPos or WPos.
     bool m_wasValid = false;
 };
 

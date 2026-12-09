@@ -29,7 +29,8 @@ with one `posChanged` per report. Position fields use X/Y/Z and ignore extra
 axes. Coordinates maintain `WPos = MPos - WCO` and `MPos = WPos + WCO`, using
 the last position type to recompute the other. GRBL sends `WCO` only every
 10-30 reports, so the derived position is flagged unknown (`mPosKnown`/
-`wPosKnown`) until a `WCO` arrives; `clear()` (via `resetData()`) forgets the
+`wPosKnown`) until a `WCO` arrives, and both stay unknown until some report
+carries a valid `MPos` or `WPos` (a malformed one keeps the last position); `clear()` (via `resetData()`) forgets the
 cached offset and positions. Integration tests cover these cases. Snapshot calculations for
 probing use explicit report-unit conversion; the UI status model displays the
 controller's report units.
