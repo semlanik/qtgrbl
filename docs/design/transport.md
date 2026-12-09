@@ -108,10 +108,14 @@ Reset or a disconnect disables it. Hardware faults
 and disconnects likewise abort the operation.
 
 On quit (`aboutToQuit`, before static destructors close the port)
-`GrblEngine::shutdown()` aborts any session, sends `!` if the machine may be
-moving (a session, a stop wait, or Run/Jog reported), waits up to 500 ms for it
-to be written and disconnects. It never resets: the hold keeps the position,
-but the spindle keeps running.
+`GrblEngine::shutdown()` aborts any session. If motion may be planned (session
+lines sent, not just the `$$`/`$G`/`$#` queries; a stop wait; or Run reported)
+it runs the hold-then-reset stop for up to 3 s: a held GRBL keeps the rest of
+the job planned, and a later Resume would run it. A hold that has not
+completed by then (still decelerating) is left without a reset, which would
+lose the position. A jog gets only `!`, which cancels it and flushes the
+planner. Then it waits up to 500 ms for the bytes to be written and
+disconnects. The spindle keeps running.
 
 Deadlines: the snapshot queries have 10 s. If one times out while GRBL still
 answers status, its newline was lost: the engine sends a bare newline

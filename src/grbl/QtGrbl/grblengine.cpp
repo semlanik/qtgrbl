@@ -36,6 +36,7 @@
 
 #include <QFile>
 #include <QRegularExpression>
+#include <QEventLoop>
 #include <QTimer>
 #include <QUrl>
 
@@ -48,6 +49,9 @@ constexpr int StatusUpdateInterval = 200;
 // A feed hold decelerates within seconds. Should GRBL never report the stop
 // (no status replies), reset anyway: the user asked for the motion to end.
 constexpr int StopTimeout = 10000;
+// Closing the app waits this long for a hold to complete, so it can reset
+// the held job out of GRBL's planner before the port closes.
+constexpr int ShutdownStopTimeout = 3000;
 // GRBL answers status requests while it runs, holds, dwells or waits for planner
 // space (protocol_execute_realtime() in its loops), so a running session hears
 // from it every StatusUpdateInterval. Silence this long means it has gone away.
@@ -158,17 +162,41 @@ void GrblEngine::shutdown()
     if (!m_serialEngine || !m_serialEngine->isConnected())
         return;
     const auto state = m_grblStatus->grblState();
-    const bool mayBeMoving = busy() || m_stopping || state == GrblStatus::GrblState::Run
-            || state == GrblStatus::GrblState::Jog;
+    // Planned motion a hold would leave queued in GRBL: sent session lines
+    // (not the $$/$G/$# queries before them), a console move, Return to 0.
+    const bool planned = (busy() && m_sessionCommands) || m_stopping
+            || state == GrblStatus::GrblState::Run;
     if (busy())
         abortOperation(tr("Application closing"));
-    const bool held = m_stopping; // A stop has sent its '!' already.
-    endStop(); // No reset: nobody is left to wait for the hold.
-    if (!m_serialEngine->isConnected())
-        return;
-    if (mayBeMoving && !held)
+    if (planned) {
+        if (!m_stopping) {
+            m_serialEngine->clearCommandQueue();
+            m_serialEngine->claim(this);
+            beginStop();
+        }
+        // A held GRBL keeps the rest of the job planned, and a later Resume
+        // would run it. Wait a little for the hold to complete, so the stop
+        // can reset it; still decelerating, leave it held: a reset now would
+        // lose the position.
+        QEventLoop wait;
+        QTimer deadline;
+        deadline.setSingleShot(true);
+        connect(&deadline, &QTimer::timeout, &wait, &QEventLoop::quit);
+        QTimer check;
+        connect(&check, &QTimer::timeout, &wait, [this, &wait] {
+            if (!m_stopping || !m_serialEngine || !m_serialEngine->isConnected())
+                wait.quit();
+        });
+        deadline.start(ShutdownStopTimeout);
+        check.start(20);
+        wait.exec();
+    } else if (state == GrblStatus::GrblState::Jog) {
+        // A hold cancels a jog and flushes the planner (protocol.c).
         m_serialEngine->sendCommand(QByteArray("!"), CommandPriority::Realtime);
-    m_serialEngine->flushAndDisconnect(500);
+    }
+    endStop(); // No reset now: nobody is left to wait for the hold.
+    if (m_serialEngine && m_serialEngine->isConnected())
+        m_serialEngine->flushAndDisconnect(500);
 }
 
 void GrblEngine::initStatusUpdates()
