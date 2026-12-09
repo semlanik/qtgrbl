@@ -397,7 +397,6 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 std::vector<double> breaks{ 0, 1 };
                 const auto grid = map.size();
                 const auto rect = map.rect();
-                std::vector<std::pair<int, double>> blended; // Lines to search.
                 for (int axis = 0; axis < 2; ++axis) {
                     const double delta = b[axis] - a[axis];
                     if (delta == 0)
@@ -588,14 +587,35 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 // two circles: find each where the side of the line changes.
                 if (!blended.empty()) {
                     std::vector<double> samples = cuts;
+                    // Sample the extrema of r(t) cos(theta) and r(t) sin(theta)
+                    // so a grazing excursion past a grid line cannot sit wholly
+                    // inside one sample interval with the same sign at both ends.
+                    const double shift = std::atan2(endRadius - radius,
+                                                    (radius + endRadius) * 0.5 * sweep);
+                    for (int k = 0; k < 4; ++k) {
+                        const double angle = shift + k * (Pi / 2);
+                        double travelled = clockwise ? startAngle - angle : angle - startAngle;
+                        travelled = std::fmod(travelled, 2 * Pi);
+                        if (travelled < 0)
+                            travelled += 2 * Pi;
+                        const double t = travelled / std::abs(sweep);
+                        if (t > 0 && t < 1)
+                            samples.push_back(t);
+                    }
                     std::sort(samples.begin(), samples.end());
+                    samples.erase(std::unique(samples.begin(), samples.end()), samples.end());
                     for (const auto &[axis, boundary] : blended) {
                         const auto side = [&](double t) { return arcPoint(t)[axis] - boundary; };
                         for (size_t i = 1; i < samples.size(); ++i) {
                             double a = samples[i - 1], b = samples[i];
                             double fa = side(a);
                             const double fb = side(b);
-                            if (fa == 0 || fb == 0 || (fa < 0) == (fb < 0))
+                            if (fa == 0) {
+                                if (a > 0 && a < 1)
+                                    cuts.push_back(a);
+                                continue;
+                            }
+                            if (fb == 0 || (fa < 0) == (fb < 0))
                                 continue;
                             for (int step = 0; step < 60 && b - a > 1e-15; ++step) {
                                 const double m = a + (b - a) / 2;
@@ -692,7 +712,8 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 }
                 minimumStep = std::max(minimumStep, feed * rawLength / 1e8);
             }
-            auto previousText = formatted(start);
+            const auto startText = formatted(start);
+            auto previousText = startText;
             for (size_t i = 0; i < points.size(); ++i) {
                 const auto &point = points[i];
                 const auto text = formatted(point);
@@ -715,6 +736,8 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                                || formatted(distinct.back()) == text)) {
                         distinct.pop_back();
                     }
+                    if (distinct.empty() && text == startText)
+                        continue;
                 }
                 distinct.push_back(point);
                 previousText = text;
