@@ -35,6 +35,10 @@ import BlueprintTheme
 // up to one cell's worth, and the tool marker uses the per-axis scale.
 Item {
     id: root
+    // A position beyond the travel (unhomed, or $130 too small) stays inside.
+    clip: true
+    // MPos in mm: GRBL reports inches with $13=1; the travel is always mm.
+    readonly property real positionScale: GrblEngine.jog.reportInches ? 25.4 : 1
     readonly property real travelX: Math.max(Math.abs(GrblEngine.jog.xUpperLimit), Math.abs(GrblEngine.jog.xLowerLimit))
     readonly property real travelY: Math.max(Math.abs(GrblEngine.jog.yUpperLimit), Math.abs(GrblEngine.jog.yLowerLimit))
     readonly property bool known: travelX > 0 && travelY > 0
@@ -146,9 +150,10 @@ Item {
         }
         // Tool position: a measured value, so it is not snapped.
         Item {
+            objectName: "toolMarker"
             visible: GrblEngine.grblStatus.mPosKnown
-            x: parent.width + GrblEngine.grblStatus.mPos.x * envelope.scaleX
-            y: -GrblEngine.grblStatus.mPos.y * envelope.scaleY
+            x: parent.width + GrblEngine.grblStatus.mPos.x * root.positionScale * envelope.scaleX
+            y: -GrblEngine.grblStatus.mPos.y * root.positionScale * envelope.scaleY
             Rectangle { x: -Theme.grid / 2; y: -Theme.grid / 2; width: Theme.grid; height: Theme.grid; radius: Theme.grid / 2; color: Theme.ink }
             Rectangle { x: -Theme.grid; y: 0; width: 2 * Theme.grid; height: Theme.line; color: Theme.ink }
             Rectangle { x: 0; y: -Theme.grid; width: Theme.line; height: 2 * Theme.grid; color: Theme.ink }

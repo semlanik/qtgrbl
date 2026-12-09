@@ -99,7 +99,13 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
         case 13:
         case 22: {
             const auto *setting = static_cast<const BoolSetting *>(settings->setting(code));
-            (code == 13 ? m_reportInches : m_homingEnabled) = setting && setting->value;
+            const bool value = setting && setting->value;
+            if (code == 22) {
+                m_homingEnabled = value;
+            } else if (m_reportInches != value) {
+                m_reportInches = value;
+                emit reportInchesChanged();
+            }
             return;
         }
         default:
@@ -109,7 +115,8 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
         if (setter) {
             qDebug() << "settingUpdated" << code;
             const auto *setting = static_cast<const FloatSetting *>(settings->setting(code));
-            if (!setting)
+            // No travel ($13x=0, or unknown) is no envelope, not a 1 mm one.
+            if (!setting || !(setting->value > 0))
                 (this->*setter)(0.0, 0.0);
             else
                 (this->*setter)(setting->value * -1.0, -1.0);

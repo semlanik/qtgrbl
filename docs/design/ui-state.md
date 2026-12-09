@@ -69,7 +69,9 @@ handshake, homing, door, sleep or check, where it does nothing). Resume covers h
 console covers idle, alarm and check so `$C` can be left again. Focus returns
 to the console when it moves to a control that edits no text, unless a modal
 popup is open; other text fields keep it. The central
-preview area shows `WorkEnvelopeView`. Each `SideToolbar` collapses with its
+preview area shows `WorkEnvelopeView`: the tool at MPos (times 25.4 when
+`jog.reportInches`, `$13`), clipped to the view; a zero or unknown travel
+shows no envelope. Each `SideToolbar` collapses with its
 `BookmarkTab` (on the panel's inner edge; `collapsed` gives the panel zero width,
 so the preview takes the space and the tab stays on the window edge).
 The main window is frameless (`Qt.FramelessWindowHint`): `WindowControls` draws
@@ -88,7 +90,8 @@ button jog runs until released and covers the axis travel (settings
 it stops 1 mm inside GRBL's envelope [-travel, 0], measured from the reported
 MPos (converted from inches when `$13` is set); an axis already at that edge
 does not move. "Jog to" sends absolute `$J=G21G53` machine coordinates; the
-envelope limits it shows are negative travel and -1. Setting 25 supplies feed
+envelope limits it shows are negative travel and -1 (both 0 when the travel
+is 0 or unknown). Setting 25 supplies feed
 directly (fallback 250). Direction flags reject opposing directions on one axis. The
 buttons follow the work-envelope view: Left/Right are −X/+X, Back/Front (the
 up/down arrows) are +Y/−Y, Up/Down are +Z/−Z. There is no per-axis inversion
