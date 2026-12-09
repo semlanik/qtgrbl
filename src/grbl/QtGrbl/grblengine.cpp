@@ -395,7 +395,7 @@ void GrblEngine::prepareOperation()
             return;
         }
     } else {
-        for (const auto &raw : program.split('\n')) {
+        for (const auto &raw : grblLines(program)) {
             // As GrblSerial will send it: no comments, no realtime bytes. Lines
             // holding only a comment receive no acknowledgement, so skip them.
             const auto line = grblLine(raw);

@@ -26,6 +26,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QList>
 #include <QMetaEnum>
 #include <QString>
 #include <string_view>
@@ -47,6 +48,15 @@ constexpr unsigned int GrblMaxCommandLineSize = 128 - 2; //Allow sending realtim
 // end of an unclosed comment, ";" to the end of the line), then drop those
 // bytes and other control characters. The result is trimmed, and empty for a
 // line that holds only a comment. Cleaning a clean line changes nothing.
+// Splits text into lines as GRBL does: '\r' and '\n' both end a line
+// (protocol.c). CRLF counts once, so line numbers match an editor's.
+inline QList<QByteArray> grblLines(QByteArray text)
+{
+    text.replace("\r\n", "\n");
+    text.replace('\r', '\n');
+    return text.split('\n');
+}
+
 inline QByteArray grblLine(const QByteArray &line)
 {
     QByteArray result;

@@ -24,6 +24,7 @@
  */
 
 #include "grblgcodecompensator.h"
+#include "qtgrblcommon.h"
 
 #include <QCoreApplication>
 
@@ -167,7 +168,7 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
     int motion = initial.motion, plane = initial.plane;
     bool ended = false;
     int lineNumber = 0;
-    for (const auto &raw : program.split('\n')) {
+    for (const auto &raw : grblLines(program)) {
         ++lineNumber;
         auto lineFail = [&](const QString &message) {
             return fail(QCoreApplication::translate("GCodeCompensator", "Line %1: %2")

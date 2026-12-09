@@ -15,6 +15,9 @@ when adapters come and go. C++ `connectPortName()` also permits local PTY simula
 | `Front` | Clean, append LF, prepend; reverse batches to preserve their order |
 | `Realtime` | Write the bytes immediately, without LF or waiting for ok |
 
+Text is split into lines with `grblLines()` as GRBL does: `\r` and `\n` both
+end a line (CRLF counts once). This applies to files, the compensator and
+queued console text, so a pasted multi-line entry becomes several lines.
 Queued lines are cleaned with `grblLine()` (`qtgrblcommon.h`): comments are
 removed as GRBL parses them, then `?`, `!`, `~`, control characters and bytes
 ≥ 0x80 are dropped, because GRBL acts on those anywhere in the stream (a `!`

@@ -265,6 +265,14 @@ void GrblSerial::enqueue(QObject *owner, QByteArrayList commands, QtGrbl::Comman
         return;
     }
 
+    // GRBL ends a line at '\r' or '\n': a pasted multi-line console entry is
+    // several lines, each awaiting its own ok.
+    if (prio != QtGrbl::CommandPriority::Realtime) {
+        QByteArrayList lines;
+        for (const auto &command : std::as_const(commands))
+            lines += grblLines(command);
+        commands = std::move(lines);
+    }
     if (prio == QtGrbl::CommandPriority::Front) {
         std::reverse(std::begin(commands), std::end(commands));
     }
