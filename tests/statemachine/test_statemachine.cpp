@@ -26,6 +26,7 @@
 #include "digitalnumberdisplay.h"
 #include "grblengine.h"
 #include "grbllanguage.h"
+#include "grblsettingsmodel.h"
 #include "grblstatus.h"
 #include "statepolicy.h"
 #include <QEvent>
@@ -194,6 +195,7 @@ private slots:
     void buttonPressSurvivesConsoleFocus();
     void consoleRegainsFocusAfterJog();
     void consoleStaysBehindDialogs();
+    void stepPulseFieldRefusesBelowThree();
     void messagePopupIsShared();
     void themeSelection();
     void languageSelection();
@@ -859,6 +861,55 @@ void TestStateMachine::consoleStaysBehindDialogs()
                                 .arg(escapeClosed)));
     // Closed, the dialog gives the keyboard back to the console.
     QTRY_VERIFY(console->hasActiveFocus());
+}
+// GRBL refuses $0 (step pulse) below 3 µs and the model drops such an edit:
+// the field must show it as unacceptable, not take it silently.
+void TestStateMachine::stepPulseFieldRefusesBelowThree()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    window->showNormal();
+    window->resize(1280, 800);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *model = QtGrbl::GrblEngine::instance()->settings();
+    model->parseItemData("$0=10");
+    model->parseItemData("$1=25");
+    const auto forget = qScopeGuard([model] { model->clear(); });
+    auto *settings = window->findChild<QObject *>("settingsDialog");
+    QVERIFY(settings);
+    QVERIFY(QMetaObject::invokeMethod(settings, "open"));
+    QTRY_VERIFY(settings->property("opened").toBool());
+    const auto close = qScopeGuard([&] { QMetaObject::invokeMethod(settings, "close"); });
+    QObject *stepPulse = nullptr, *other = nullptr;
+    // Delegates are in the dialog's visual tree, not its QObject tree.
+    std::function<void(QQuickItem *, QList<QQuickItem *> &)> collect =
+            [&collect](QQuickItem *item, QList<QQuickItem *> &items) {
+                items.append(item);
+                for (auto *child : item->childItems())
+                    collect(child, items);
+            };
+    QTRY_VERIFY([&] {
+        QList<QQuickItem *> items;
+        collect(settings->property("contentItem").value<QQuickItem *>(), items);
+        for (auto *item : items) {
+            if (!item->property("minimum").isValid())
+                continue;
+            if (item->property("name").toString().contains("Step pulse"))
+                stepPulse = item;
+            else
+                other = item;
+        }
+        return stepPulse && other;
+    }());
+    QCOMPARE(stepPulse->property("validator").value<QObject *>()->property("bottom").toInt(), 3);
+    QCOMPARE(other->property("validator").value<QObject *>()->property("bottom").toInt(), 0);
 }
 void TestStateMachine::bottomMargin()
 {

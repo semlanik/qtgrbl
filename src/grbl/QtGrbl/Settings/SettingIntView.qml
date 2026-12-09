@@ -25,6 +25,8 @@
 import QtQuick
 
 SettingUnitView {
+    // The lowest value GRBL accepts (3 µs for the $0 step pulse, settings.c).
+    property int minimum: 0
     // GRBL stores a byte; C locale, like the parser ("1.000" is not 1000).
-    validator: IntValidator { bottom: 0; top: 255; locale: "C" }
+    validator: IntValidator { bottom: minimum; top: 255; locale: "C" }
 }

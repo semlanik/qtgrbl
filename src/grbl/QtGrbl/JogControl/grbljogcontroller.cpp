@@ -31,6 +31,8 @@
 
 #include <QScopeGuard>
 
+#include <algorithm>
+
 Q_STATIC_LOGGING_CATEGORY(JogTraces, "qtgbl.jog.traces")
 
 namespace {
@@ -118,10 +120,13 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
             qDebug() << "settingUpdated" << code;
             const auto *setting = static_cast<const FloatSetting *>(settings->setting(code));
             // No travel ($13x=0, or unknown) is no envelope, not a 1 mm one.
-            if (!setting || !(setting->value > 0))
+            // Stay 1 mm off the home switch, or half a shorter travel: the
+            // envelope is never empty or inverted.
+            if (!setting || !(setting->value > 0)) {
                 (this->*setter)(0.0, 0.0);
-            else
-                (this->*setter)(setting->value * -1.0, -1.0);
+            } else {
+                (this->*setter)(setting->value * -1.0, -std::min(1.0, setting->value / 2));
+            }
         }
     });
 }

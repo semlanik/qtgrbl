@@ -87,6 +87,8 @@ Popup {
                     roleValue: GrblSettingsModel.Int
                     SettingIntView {
                         width: settingList.width
+                        // As GrblSettingsModel::setData() checks it.
+                        minimum: model.data.code === 0 ? 3 : 0
                         name: model.data.name
                         value: model.data.value
                         unit: model.data.unit

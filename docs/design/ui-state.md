@@ -102,7 +102,8 @@ button jog runs until released and covers the axis travel (settings
 it stops 1 mm inside GRBL's envelope [-travel, 0], measured from the reported
 MPos (converted from inches when `$13` is set); an axis already at that edge
 does not move. "Jog to" sends absolute `$J=G21G53` machine coordinates; the
-envelope limits it shows are negative travel and -1 (both 0 when the travel
+envelope limits it shows are negative travel and -1, or minus half a travel
+shorter than 2 mm (both 0 when the travel
 is 0 or unknown). Setting 25 supplies feed
 directly (fallback 250, also for `$25=0`: GRBL rejects F0). "Jog to" is
 refused, and its button disabled, until `jog.limitsKnown` (all of `$130`–`$132`
