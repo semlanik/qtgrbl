@@ -44,6 +44,24 @@ Window {
     width: 1280
     height: 800
     title: qsTr("QtGrbl")
+
+    // Typing goes to the console after a button click, but another text
+    // field (jog target, dialog) keeps its focus, and so does an open modal
+    // popup. Decide once the focus change has settled.
+    onActiveFocusItemChanged: Qt.callLater(root.reclaimConsoleFocus)
+    function reclaimConsoleFocus() {
+        if (consoleInput.activeFocus || !consoleInput.enabled)
+            return
+        const focused = root.activeFocusItem
+        if (focused !== null && focused.cursorPosition !== undefined)
+            return
+        const popups = Overlay.overlay ? Overlay.overlay.children : []
+        for (let i = 0; i < popups.length; ++i) {
+            if (popups[i].visible && popups[i].modal === true)
+                return
+        }
+        consoleInput.forceActiveFocus()
+    }
     color: Theme.paper
     // No system frame: the window controls, the move area and the resize
     // edges are drawn by the app (WindowControls, windowMoveArea, edge handles).
@@ -239,10 +257,6 @@ Window {
             objectName: "consoleInput"
             // Check mode ($C) is entered and left from the console.
             StatePolicy.allowed: "idle|alarm|check"
-            onActiveFocusChanged: {
-                forceActiveFocus()
-            }
-
             width: parent.width
             height: Theme.controlHeight
 

@@ -189,6 +189,7 @@ private slots:
     void queryableControllerReadsDuringConnect();
     void mainWindowPolicies_data();
     void mainWindowPolicies();
+    void consoleDoesNotStealFocus();
     void messagePopupIsShared();
     void themeSelection();
     void languageSelection();
@@ -628,6 +629,54 @@ void TestStateMachine::mainWindowPolicies()
     // Main emits unrelated pre-existing warnings (test-missing icons, layout
     // binding loops); this test checks policies only.
     warnings->clear();
+}
+// The console reclaims focus so typing reaches it after a button click, but
+// it must leave focus with another text field (jog targets, dialogs).
+void TestStateMachine::consoleDoesNotStealFocus()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    const QStringList states{ "connected", "idle" };
+    StatePolicyCollection::instance()->exitState("disconnected");
+    for (const auto &s : states)
+        StatePolicyCollection::instance()->enterState(s);
+    const auto leave = qScopeGuard([&] {
+        for (const auto &s : states)
+            StatePolicyCollection::instance()->exitState(s);
+    });
+    window->showNormal();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    auto *console = window->findChild<QQuickItem *>("consoleInput");
+    QVERIFY(console);
+    console->forceActiveFocus();
+    QTRY_VERIFY(console->hasActiveFocus());
+    QQuickItem *field = nullptr;
+    QQuickItem *button = nullptr;
+    for (auto *item : window->findChildren<QQuickItem *>()) {
+        if (!field && item->inherits("QQuickTextField") && item != console && item->isVisible()
+            && item->isEnabled())
+            field = item;
+        if (!button && item->inherits("QQuickAbstractButton") && item->isVisible()
+            && item->isEnabled())
+            button = item;
+    }
+    QVERIFY(field);
+    QVERIFY(button);
+    field->forceActiveFocus();
+    QTest::qWait(50);
+    QVERIFY2(field->hasActiveFocus(), "the console took focus from a text field");
+    QVERIFY(!console->hasActiveFocus());
+    // A control that edits no text gives focus back to the console.
+    button->forceActiveFocus();
+    QTRY_VERIFY(console->hasActiveFocus());
 }
 void TestStateMachine::bottomMargin()
 {
