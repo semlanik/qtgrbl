@@ -152,6 +152,9 @@ private:
     void commandFinished(const QByteArray &command, bool success);
     void sendNextLine();
     void finishOperation();
+    // Ends the session without a stop: the controller left GRBL idle at
+    // clearance with its modes restored, having failed for `error`.
+    void endOperationWithError(const QString &error);
     void abortOperation(const QString &reason, bool controllerStopped = false);
     void startWatch();
     void watchResponse(const QByteArray &line);

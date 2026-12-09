@@ -1435,12 +1435,22 @@
         <translation>Kein vollständiges Raster</translation>
     </message>
     <message>
+        <location line="+8"/>
+        <source>Z zero found: the grid scan probes its spot again first</source>
+        <translation>Z 0 gefunden: der Rasterscan tastet diese Stelle zuerst erneut an</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Run Find Z 0 before probing the grid</source>
+        <translation>Vor dem Rasterscan „Z 0 finden“ ausführen</translation>
+    </message>
+    <message>
         <location line="+31"/>
         <source>Probe grid</source>
         <translation>Raster abtasten</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
         <source>Find Z 0</source>
         <translation>Z 0 finden</translation>
     </message>
@@ -1518,13 +1528,13 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+105"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+106"/>
         <location line="+12"/>
         <source>Controller response timed out</source>
         <translation>Zeitüberschreitung bei der Controller-Antwort</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+23"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Die Karte ist im Speicher, aber das automatische Speichern ist fehlgeschlagen: %1</translation>
     </message>
@@ -1570,14 +1580,19 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+492"/>
+        <location line="+539"/>
         <source>Wait until the machine has stopped</source>
         <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
-        <location line="-488"/>
+        <location line="-535"/>
         <source>Select a G-code file first</source>
         <translation>Zuerst eine G-Code-Datei wählen</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Run Find Z 0 before probing the grid</source>
+        <translation>Vor dem Rasterscan „Z 0 finden“ ausführen</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -1595,7 +1610,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ein vollständiger Maschinenzustand im Zustand Bereit ist erforderlich</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+43"/>
         <source>Controller rejected a command: %1</source>
         <translation>Der Controller hat einen Befehl abgelehnt: %1</translation>
     </message>
@@ -1630,17 +1645,17 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="+260"/>
+        <location line="+277"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Command queue cleared</source>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+87"/>
+        <location line="+103"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>
@@ -1801,7 +1816,27 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ungültige Antastkonfiguration: endliche Grenzen, mindestens 2 Punkte pro Achse, positiver Vorschub und Sicherheitshöhe über der Tiefe sind erforderlich</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+57"/>
+        <source>Run Find Z 0 before probing the grid</source>
+        <translation>Vor dem Rasterscan „Z 0 finden“ ausführen</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>The work Z zero changed since Find Z 0; run Find Z 0 again</source>
+        <translation>Der Werkstück-Nullpunkt Z hat sich seit „Z 0 finden“ geändert; „Z 0 finden“ erneut ausführen</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Clearance must be above Z %1 mm and depth below Z -%1 mm: work Z 0 is the surface Find Z 0 touched</source>
+        <translation>Die Sicherheitshöhe muss über Z %1 mm und die Tiefe unter Z -%1 mm liegen: Werkstück-Z 0 ist die Fläche, die „Z 0 finden“ berührt hat</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Invalid Find Z 0 position</source>
+        <translation>Ungültige Position von „Z 0 finden“</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Clearance is below the current work Z; choose a higher clearance</source>
         <translation>Die Sicherheitshöhe liegt unter dem aktuellen Werkstück-Z; eine höhere wählen</translation>
     </message>
@@ -1811,7 +1846,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ungültiges Tastraster</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+23"/>
         <source>A complete, idle machine snapshot is required</source>
         <translation>Ein vollständiger Maschinenzustand im Zustand Bereit ist erforderlich</translation>
     </message>
@@ -1844,12 +1879,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ungültiges Ergebnis von „Z 0 finden“</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+34"/>
         <source>Probe travel time exceeds 24 hours</source>
         <translation>Die Antastdauer überschreitet 24 Stunden</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+28"/>
         <source>Controller interrupted probing: %1</source>
         <translation>Der Controller hat das Antasten unterbrochen: %1</translation>
     </message>
@@ -1859,20 +1894,20 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Antasten fehlgeschlagen oder doppeltes Ergebnis empfangen</translation>
     </message>
     <message>
-        <location line="-132"/>
-        <location line="+141"/>
+        <location line="-138"/>
+        <location line="+147"/>
         <source>Malformed probe coordinates</source>
         <translation>Fehlerhafte Tastkoordinaten</translation>
     </message>
     <message>
-        <location line="-132"/>
-        <location line="+143"/>
+        <location line="-138"/>
+        <location line="+149"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation>Das Tastergebnis liegt außerhalb der erwarteten Position oder des Wegs</translation>
     </message>
     <message>
-        <location line="-68"/>
-        <location line="+79"/>
+        <location line="-70"/>
+        <location line="+81"/>
         <source>Unexpected command acknowledgement during probing</source>
         <translation>Unerwartete Befehlsbestätigung beim Antasten</translation>
     </message>
@@ -1882,18 +1917,23 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Der Controller hat einen Tastbefehl abgelehnt</translation>
     </message>
     <message>
-        <location line="-137"/>
-        <location line="+170"/>
+        <location line="-143"/>
+        <location line="+176"/>
         <source>Probe acknowledged without a successful contact report</source>
         <translation>Tastbefehl ohne erfolgreiche Kontaktmeldung bestätigt</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+11"/>
+        <source>Z zero check failed: the Find Z 0 spot reads Z %1 mm instead of 0. Remove the probe plate if it is still in place, or run Find Z 0 again</source>
+        <translation>Prüfung von Z 0 fehlgeschlagen: die Stelle von „Z 0 finden“ ergibt Z %1 mm statt 0. Die Tastplatte entfernen, falls sie noch aufliegt, oder „Z 0 finden“ erneut ausführen</translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>Invalid probe height</source>
         <translation>Ungültige Tasthöhe</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+69"/>
         <source>A completed map and local file are required</source>
         <translation>Eine vollständige Karte und eine lokale Datei sind erforderlich</translation>
     </message>

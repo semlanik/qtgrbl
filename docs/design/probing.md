@@ -12,8 +12,9 @@ probe dialog configures an XY rectangle, columns/rows, absolute work-coordinate
 clearance/depth and probe feed. All UI/configuration distances are millimetres.
 Probe grid is available only in the `idle` UI state, like Start (not during
 the connection handshake), and stays disabled while any field is empty or incomplete (`Number("")`
-would be 0); the maximum segment field shows the controller's value again when
-it rejects an entry.
+would be 0) and until Find Z 0 has succeeded (`zeroFound`, see below); the
+maximum segment field shows the controller's value again when it rejects an
+entry.
 Choose clearance above the whole surface and depth below contact. Start with a
 stopped machine; scanning explicitly stops the spindle and leaves it stopped.
 
@@ -23,8 +24,8 @@ units independently of G20/G21 program units. Work offset includes the active
 G54–G59 offset, G92 and tool length. Invalid/incomplete snapshots abort before
 motion. Cancellation during a query preserves its outstanding acknowledgement.
 
-The controller sets G21/G90/G94, raises to clearance and scans rows in serpentine
-order. `G4 P0` barriers wait for retract/XY motion completion. Each `G38.2` owns
+The controller sets G21/G90/G94, raises to clearance, probes the Find Z 0
+spot once (the zero check below) and then scans rows in serpentine order. `G4 P0` barriers wait for retract/XY motion completion. Each `G38.2` owns
 exactly one successful `[PRB:machineXYZ:1]` report; the following `ok` commits its
 sample. Reports are converted into the captured work frame and checked against
 expected XY/travel. The tolerance is report rounding plus half a step per axis
@@ -71,6 +72,37 @@ GRBL sends ALARM:5 before its `[PRB:…:0]`, so the session ends on the alarm
 and sends no hold. The dialog keeps the plate thickness, distance and feed on
 every edit, so the toolbar button never probes with older values; the
 operation progress bar stays at 0 during Find Z 0.
+
+A successful run stores a `ZeroReference`: the active G54–G59, the zero's
+machine Z (contact − plate, which is the total Z offset now that G92 Z is 0)
+and the contact's machine XY; `zeroFound` turns true. The grid scan requires
+it. `begin()` compares it with the scan's fresh snapshot: another coordinate
+system, or a total Z offset off by more than `positionTolerance(2)`, means a
+G10/G92/G43.1 since (console, job, `$N` lines) or a soft reset, which clears
+G92 and the tool length offset (`gc_init()`). The scan is refused and the
+zero forgotten. Comparing offsets needs no command parsing.
+The engine forgets it where the offsets cannot show the change: disconnect, a
+reboot (`controllerRebooted`), an acknowledged `$H` (homing redefines machine
+coordinates) or `$100`–`$102` write (steps/mm rescale it), an `ALARM:` that
+loses position (all but 2, 4 and 5, as `alarmKeepsPosition()`), an `Alarm`
+report during a stop (its `ALARM:` line may be lost), `[MSG:Sleeping]`
+(steppers off, then an alarm lock with no `ALARM:` line) and
+`[MSG:Restoring defaults]` (`$RST`, whose banner is expected). "Reset to 0"
+and console G10/G92 are left to the offset comparison: a `G92 Z0` taken at
+the zero itself does not move it.
+Clearance must lie above, and depth below, ±(`ZeroCheckTolerance` +
+`positionTolerance(2)`): work Z 0 is the Find Z 0 surface, so rapids stay
+above what the check accepts and the check can reach it.
+The scan's first probe, at the Find Z 0 spot (in the current work frame), is
+the zero check: the surface there is work Z 0. Further than
+`ZeroCheckTolerance` (0.1 mm) plus `positionTolerance(2)`, the zero is stale
+(another bit, lost steps) or the plate is still in place. GRBL has stopped
+after that probe, so the scan ends without a hold or reset (which would clear
+G92 X/Y and the tool length offset): it retracts to clearance, restores the
+modes and ends with the error (`zeroCheckFailed`). Nothing is stored, and the
+zero is kept, since every scan checks it again.
+The check is not a map sample. The grid keeps its own origin: Find Z 0 need
+not run at work X0 Y0, and a warped board differs between the two spots.
 
 The new offset changes the total work offset, so `matches()` fails for a map
 probed against the old zero and Start refuses it until the grid is probed

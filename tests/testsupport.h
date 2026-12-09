@@ -67,6 +67,22 @@ inline double plane(double x, double y)
 {
     return 0.123456789012345 + 0.1 * x + 0.2 * y;
 }
+// Work X where plane() is 0 (at Y 0): a Find Z 0 there makes the scan's zero
+// check read Z 0 on every simulated surface that follows plane().
+inline constexpr double ZeroCheckX = -0.123456789012345 / 0.1;
+// As a successful Find Z 0 at work (ZeroCheckX, 0) leaves it, for a machine
+// whose total offset (WCS + G92 + TLO, mm) is `offset`.
+inline void foundZero(QtGrbl::GrblProbeController &probe, const QtGrbl::Numeric::Position &offset,
+                      int coordinateSystem = 54)
+{
+    probe.setZeroReference(
+            { coordinateSystem, offset[2], QPointF(ZeroCheckX + offset[0], offset[1]) });
+}
+inline void foundZero(QtGrbl::GrblProbeController &probe, const QtGrbl::MachineSnapshot &state)
+{
+    foundZero(probe, state.offset, state.coordinateSystem);
+}
+// Finds the zero first unless the test already did.
 inline bool completeScan(QtGrbl::GrblProbeController &probe, const QtGrbl::MachineSnapshot &state,
                          QByteArrayList *transcript = nullptr)
 {
@@ -75,6 +91,8 @@ inline bool completeScan(QtGrbl::GrblProbeController &probe, const QtGrbl::Machi
                                              &probe, [&](const QByteArray &command) {
                                                  requests.append(command);
                                              });
+    if (!probe.zeroFound())
+        foundZero(probe, state);
     bool started = probe.begin(state);
     double x = state.position[0], y = state.position[1];
     int next = 0;

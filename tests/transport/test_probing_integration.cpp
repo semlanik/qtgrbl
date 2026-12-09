@@ -227,8 +227,19 @@ private slots:
     void findZeroFailureSetsNoZero();
     void findZeroCancelHoldsThenResets();
     void findZeroRefusedWhileScanning();
+    void scanRefusedWithoutZero();
+    void zeroForgotten_data();
+    void zeroForgotten();
+    void zeroCheckFailureRetracts();
 
 private:
+    // The simulator's G54 is (10, -20, 30): a zero found at work
+    // (ZeroCheckX, 0), where its surface is Z 0, then Probe grid.
+    void startScan()
+    {
+        TestSupport::foundZero(*m_engine->probe(), QtGrbl::Numeric::Position{ 10, -20, 30 });
+        m_engine->startProbing();
+    }
     void jogLeft();
     QByteArray jogOnce(GrblJogController::JogDirection direction);
     void configureJog(bool softLimits);
@@ -260,12 +271,12 @@ void TestProbingIntegration::cleanup()
 void TestProbingIntegration::probeStoreCompensate()
 {
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    m_engine->startProbing();
+    startScan();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
     QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
     QVERIFY(m_engine->probe()->hasMap());
     QVERIFY(m_engine->probe()->enabled());
-    QCOMPARE(m_fake->probes, 6);
+    QCOMPARE(m_fake->probes, 7); // The zero check, then 3 x 2 grid points.
     QFile automatic(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
                     + "/heightmap.json");
     QVERIFY(automatic.open(QFile::ReadOnly));
@@ -300,7 +311,7 @@ void TestProbingIntegration::probeStoreCompensate()
 void TestProbingIntegration::contactWaitsForAcknowledgement()
 {
     m_fake->pauseProbe = true;
-    m_engine->startProbing();
+    startScan();
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->probes, 1, 5000);
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->probe()->busy(), 1000);
     const auto size = m_fake->commands.size();
@@ -315,7 +326,7 @@ void TestProbingIntegration::contactWaitsForAcknowledgement()
 void TestProbingIntegration::motionBarrierWaitsForCompletion()
 {
     m_fake->pauseBarrier = true;
-    m_engine->startProbing();
+    startScan();
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->barriers, 1, 1000);
     QTest::qWait(30);
     QCOMPARE(m_fake->probes, 0);
@@ -324,12 +335,12 @@ void TestProbingIntegration::motionBarrierWaitsForCompletion()
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
     m_fake->releaseBarrier();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
-    QCOMPARE(m_fake->probes, 6);
+    QCOMPARE(m_fake->probes, 7); // The zero check, then 3 x 2 grid points.
 }
 void TestProbingIntegration::abortFailureAndDisconnect()
 {
     m_fake->failProbe = true;
-    m_engine->startProbing();
+    startScan();
     QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(), 5000);
     QVERIFY(!m_engine->probe()->hasMap());
     QVERIFY(!m_engine->error().isEmpty());
@@ -343,13 +354,13 @@ void TestProbingIntegration::abortFailureAndDisconnect()
     QTRY_COMPARE_WITH_TIMEOUT(m_serial->status(), GrblSerial::Status::Idle, 1000);
     m_fake->failProbe = false;
     m_fake->pauseProbe = true;
-    m_engine->startProbing();
+    startScan();
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->probes, probes + 1, 5000);
     m_engine->cancelOperation();
     QVERIFY(!m_engine->busy());
     QVERIFY(!m_engine->probe()->hasMap());
     QTRY_COMPARE_WITH_TIMEOUT(m_serial->status(), GrblSerial::Status::Idle, 1000);
-    m_engine->startProbing();
+    startScan();
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->probe()->busy(), 5000);
     m_serial->disconnectPort();
     QVERIFY(!m_engine->busy());
@@ -358,7 +369,7 @@ void TestProbingIntegration::abortFailureAndDisconnect()
 void TestProbingIntegration::preflightRejectsBeforeMotion()
 {
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    m_engine->startProbing();
+    startScan();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
     QFile file(m_directory.filePath("bad.nc"));
     QVERIFY(file.open(QFile::WriteOnly));
@@ -383,7 +394,7 @@ void TestProbingIntegration::preflightRejectsBeforeMotion()
 void TestProbingIntegration::ownershipAndRealtime()
 {
     m_fake->respond = false;
-    m_engine->startProbing();
+    startScan();
     QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$$"), 1000);
     const auto count = m_fake->commands.size();
     m_serial->sendCommand(QByteArray("G0X999"));
@@ -661,6 +672,14 @@ void TestProbingIntegration::findZeroSetsWorkZero()
     QVERIFY(TestSupport::near(m_fake->position[2], 5)); // Back at the start.
     QCOMPARE(m_fake->resetCount, 0);
     QVERIFY(!m_engine->probe()->hasMap()); // No scan, no map, nothing saved.
+    // The zero the scan will check: G54 Z 33 (G92 and TLO are 0), at the
+    // contact's XY.
+    QVERIFY(m_engine->probe()->zeroFound());
+    const auto &reference = m_engine->probe()->zeroReference();
+    QCOMPARE(reference.coordinateSystem, 54);
+    QVERIFY(TestSupport::near(reference.machineZ, 33));
+    QVERIFY(TestSupport::near(reference.machineXY.x(), 10));
+    QVERIFY(TestSupport::near(reference.machineXY.y(), -20));
     // The session released the port.
     // (QTRY would evaluate acquire() again after it succeeds.)
     const bool released = m_serial->acquire(this);
@@ -716,7 +735,7 @@ void TestProbingIntegration::findZeroRefusedWhileScanning()
 {
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
     m_fake->pauseProbe = true;
-    m_engine->startProbing();
+    startScan();
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->probes, 1, 5000);
     m_engine->findZero();
     QVERIFY(m_engine->busy());
@@ -727,11 +746,121 @@ void TestProbingIntegration::findZeroRefusedWhileScanning()
     QVERIFY(m_engine->probe()->hasMap());
     QCOMPARE(m_fake->zeroProbes, 0);
     // Nor may one requested during the snapshot queries.
-    m_engine->startProbing();
+    startScan();
     m_engine->findZero();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 2, 5000);
     QCOMPARE(m_fake->zeroProbes, 0);
-    QCOMPARE(m_fake->probes, 12);
+    QCOMPARE(m_fake->probes, 14); // Two scans: a zero check and 6 grid points each.
+}
+
+// Probe grid without a found zero: refused at once, before any query.
+void TestProbingIntegration::scanRefusedWithoutZero()
+{
+    QVERIFY(m_engine->probe()->configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    QVERIFY(!m_engine->probe()->zeroFound());
+    m_engine->startProbing();
+    QVERIFY(!m_engine->busy());
+    QVERIFY2(m_engine->error().contains("Find Z 0"), qPrintable(m_engine->error()));
+    QTest::qWait(100);
+    QCOMPARE(m_fake->commands, QByteArrayList{ });
+    QCOMPARE(m_fake->resetCount, 0);
+    // With a zero whose offsets no longer match ($# reports G54 Z 30), the
+    // snapshot decides: refused before motion, and the zero is forgotten.
+    TestSupport::foundZero(*m_engine->probe(), QtGrbl::Numeric::Position{ 10, -20, 31 });
+    m_engine->startProbing();
+    QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(), 5000);
+    QVERIFY2(m_engine->error().contains("changed"), qPrintable(m_engine->error()));
+    QVERIFY(!m_engine->probe()->zeroFound());
+    QCOMPARE(m_fake->probes, 0);
+    for (const auto &line : m_fake->commands)
+        QVERIFY2(!line.startsWith("G0") && !line.startsWith("G21"), line.constData());
+}
+void TestProbingIntegration::zeroForgotten_data()
+{
+    QTest::addColumn<QString>("event");
+    QTest::addColumn<bool>("kept");
+    // Alarms that keep GRBL's position keep the zero: a failed probe, a soft
+    // limit (held before the alarm).
+    QTest::newRow("probe-alarm") << "ALARM:5" << true;
+    QTest::newRow("soft-limit") << "ALARM:2" << true;
+    QTest::newRow("hard-limit") << "ALARM:1" << false;
+    QTest::newRow("reset-in-motion") << "ALARM:3" << false;
+    QTest::newRow("reboot") << "reboot" << false;
+    QTest::newRow("unlock") << "$X" << true;
+    QTest::newRow("homing") << "$H" << false; // Redefines the machine position.
+    QTest::newRow("steps-per-mm") << "$102=800" << false; // Rescales it.
+    QTest::newRow("other-setting") << "$110=500" << true;
+    QTest::newRow("sleep") << "[MSG:Sleeping]" << false; // Steppers off.
+    QTest::newRow("restore-defaults") << "[MSG:Restoring defaults]" << false;
+    // G92 at the current Z: the next scan's snapshot shows whether the zero
+    // moved; at the zero itself it did not.
+    QTest::newRow("reset-to-zero") << "resetToZero" << true;
+    QTest::newRow("disconnect") << "disconnect" << false;
+}
+void TestProbingIntegration::zeroForgotten()
+{
+    QFETCH(QString, event);
+    QFETCH(bool, kept);
+    TestSupport::foundZero(*m_engine->probe(), QtGrbl::Numeric::Position{ 10, -20, 30 });
+    QSignalSpy changed(m_engine->probe(), &GrblProbeController::zeroFoundChanged);
+    if (event.startsWith("ALARM:")) {
+        m_fake->reply(event.toLatin1() + "\r\n");
+        QTRY_COMPARE_WITH_TIMEOUT(m_serial->alarmCode(), event.mid(6).toInt(), 2000);
+    } else if (event == "reboot") {
+        m_fake->reply("\r\nGrbl 1.1h ['$' for help]\r\n");
+    } else if (event.startsWith('[')) {
+        m_fake->reply(event.toLatin1() + "\r\n");
+    } else if (event.startsWith('$')) {
+        m_serial->sendCommand(event.toLatin1());
+        QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains(event.toLatin1()), 2000);
+    } else if (event == "resetToZero") {
+        m_engine->resetToZero();
+    } else {
+        m_serial->disconnectPort();
+    }
+    if (kept) {
+        QTest::qWait(200);
+        QVERIFY(m_engine->probe()->zeroFound());
+        QCOMPARE(changed.size(), 0);
+    } else {
+        QTRY_VERIFY_WITH_TIMEOUT(!m_engine->probe()->zeroFound(), 2000);
+    }
+}
+
+// A failed zero check ends the scan cleanly: GRBL already stopped after the
+// probe, so it goes back to clearance and its modes, with no feed hold or
+// reset (which would clear G92 X/Y and the tool length offset). The zero is
+// kept; once the spot reads 0 the scan runs.
+void TestProbingIntegration::zeroCheckFailureRetracts()
+{
+    QVERIFY(m_engine->probe()->configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    // Find Z 0 at work (0, 0): the simulated surface reads Z 0.123 there.
+    m_engine->probe()->setZeroReference({ 54, 30, QPointF(10, -20) });
+    m_engine->startProbing();
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->probes == 1 && !m_engine->busy(), 5000);
+    QVERIFY2(m_engine->error().contains("Z zero check failed"), qPrintable(m_engine->error()));
+    QCOMPARE(complete.size(), 0);
+    QVERIFY(!m_engine->probe()->hasMap());
+    QVERIFY(m_engine->probe()->zeroFound());
+    QTest::qWait(200);
+    QCOMPARE(m_fake->resetCount, 0);
+    QCOMPARE(m_fake->feedHolds, 0);
+    QVERIFY(TestSupport::near(m_fake->position[2], 5)); // Back at clearance.
+    const auto probe = m_fake->commands.indexOf("G38.2 Z-2.000000 F100.000000");
+    QVERIFY(probe > 0);
+    QCOMPARE(m_fake->commands.value(probe + 1), QByteArray("G0 Z5.000000"));
+    QCOMPARE(m_fake->commands.value(probe + 2), QByteArray("G4 P0"));
+    QCOMPARE(m_fake->commands.value(probe + 3), QByteArray("G21 G90 G94 G17 G0 F120.000000"));
+    // The port is free again.
+    const bool released = m_serial->acquire(this);
+    QVERIFY(released);
+    m_serial->release(this);
+    // A spot that reads Z 0: the scan completes.
+    startScan();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY(m_engine->probe()->hasMap());
+    QCOMPARE(m_fake->probes, 1 + 7);
 }
 
 QByteArray TestProbingIntegration::jogOnce(GrblJogController::JogDirection direction)

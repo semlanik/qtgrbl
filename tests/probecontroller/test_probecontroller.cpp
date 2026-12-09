@@ -71,6 +71,14 @@ private slots:
     void findZeroRejectsBadContact_data();
     void findZeroRejectsBadContact();
     void findZeroIsExclusive();
+    void scanNeedsFoundZero();
+    void scanRefusesChangedZero_data();
+    void scanRefusesChangedZero();
+    void scanChecksZeroFirst_data();
+    void scanChecksZeroFirst();
+    void scanNeedsRoomAroundZero_data();
+    void scanNeedsRoomAroundZero();
+    void zeroCheckFollowsMachineXY();
 };
 
 namespace {
@@ -291,10 +299,12 @@ void TestProbeController::scanAndPersistence()
         for (const auto &line : transcript)
             if (line.startsWith("G0 X"))
                 positions.append(line);
-        QCOMPARE(positions.size(), 6);
-        QVERIFY(positions[0].contains("X0.000000 Y0.000000"));
-        QVERIFY(positions[3].contains("X2.000000 Y1.000000"));
-        QVERIFY(positions[5].contains("X0.000000 Y1.000000"));
+        // The Find Z 0 spot first, then the grid.
+        QCOMPARE(positions.size(), 7);
+        QVERIFY2(positions[0].contains("X-1.234568 Y0.000000"), positions[0].constData());
+        QVERIFY(positions[1].contains("X0.000000 Y0.000000"));
+        QVERIFY(positions[4].contains("X2.000000 Y1.000000"));
+        QVERIFY(positions[6].contains("X0.000000 Y1.000000"));
         QVERIFY(TestSupport::near(probe.referenceZ(), 0));
         QVERIFY(TestSupport::near(probe.translate(0.5, 0.25, -0.1), TestSupport::plane(0, 0),
                                   1e-12));
@@ -351,6 +361,7 @@ void TestProbeController::probeFailure()
     QByteArray last;
     connect(&probe, &QtGrbl::GrblProbeController::commandRequested, this,
             [&](const QByteArray &line) { last = line; });
+    TestSupport::foundZero(probe, TestSupport::snapshot());
     QVERIFY(probe.begin(TestSupport::snapshot()));
     probe.receiveResponse("[PRB:10,20,30:0]"); // Stale $# result outside pending probe: ignored.
     QVERIFY(probe.busy());
@@ -374,6 +385,7 @@ void TestProbeController::configurationAndCancellation()
     QVERIFY(!probe.configure(0, 0, 1, 1, 2, 2, 5, -1, std::numeric_limits<double>::infinity()));
     QVERIFY(probe.configure(0, 0, 1, 1, 2, 2, 5, -1, 100));
     QSignalSpy commands(&probe, &QtGrbl::GrblProbeController::commandRequested);
+    TestSupport::foundZero(probe, TestSupport::snapshot());
     QVERIFY(probe.begin(TestSupport::snapshot()));
     probe.setGridSize({ 7, 8 });
     QCOMPARE(probe.gridSize(), (QtGrbl::GridSize{ 2, 2 }));
@@ -539,6 +551,14 @@ void TestProbeController::findZeroSetsWorkZ()
     // A soft reset clears G92: the zero must not move.
     QVERIFY(TestSupport::near(g92, 0, 1e-5));
     QVERIFY(TestSupport::near(hitMm - wcs - tloMm, plate, 1e-5));
+    // What a scan later compares its snapshot with: the total Z offset GRBL
+    // reports now (WCS + G92 + TLO), the frame and the contact's XY.
+    QVERIFY(probe.zeroFound());
+    const auto &reference = probe.zeroReference();
+    QCOMPARE(reference.coordinateSystem, 54);
+    QVERIFY(TestSupport::near(reference.machineZ, wcs + g92 + tloMm, 1e-5));
+    QVERIFY(TestSupport::near(reference.machineXY.x(), state.position[0] + state.offset[0], 1e-9));
+    QVERIFY(TestSupport::near(reference.machineXY.y(), state.position[1] + state.offset[1], 1e-9));
 }
 // Find Z 0 is not a scan: the stored map, its progress and compensation stay
 // as they were, on success and on failure. (A changed offset then fails
@@ -567,6 +587,14 @@ void TestProbeController::findZeroKeepsMap()
     QCOMPARE(probe.progress(), 1.0);
     QCOMPARE(mapChanged.size(), 0);
     QCOMPARE(progress.size(), 0);
+    // The failed run kept the first one's zero: contact -6, no plate.
+    QVERIFY(probe.zeroFound());
+    QVERIFY(TestSupport::near(probe.zeroReference().machineZ, -6));
+    // That zero is not the one this snapshot reports (G54 Z 30.125): refused,
+    // and forgotten.
+    QVERIFY(!probe.begin(TestSupport::snapshot()));
+    QVERIFY(!probe.zeroFound());
+    QVERIFY(probe.error().contains("changed"));
     // A scan still works afterwards.
     QVERIFY(TestSupport::completeScan(probe, TestSupport::snapshot()));
 }
@@ -661,6 +689,7 @@ void TestProbeController::findZeroIsExclusive()
     QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
     QVERIFY(probe.beginFindZero(zeroSnapshot(-4)));
     QVERIFY(probe.findingZero());
+    TestSupport::foundZero(probe, TestSupport::snapshot());
     QVERIFY(!probe.begin(TestSupport::snapshot()));
     QVERIFY(!probe.beginFindZero(zeroSnapshot(-4)));
     probe.setPlateThickness(3);
@@ -682,6 +711,192 @@ void TestProbeController::findZeroIsExclusive()
     probe.setZeroDistance(0);
     QCOMPARE(probe.plateThickness(), 0.0);
     QCOMPARE(probe.zeroDistance(), 10.0);
+}
+
+// Clearance and depth are work Z: without a found zero the scan is refused
+// before any command.
+void TestProbeController::scanNeedsFoundZero()
+{
+    QtGrbl::GrblProbeController probe;
+    QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    QSignalSpy commands(&probe, &QtGrbl::GrblProbeController::commandRequested);
+    QSignalSpy zeroFound(&probe, &QtGrbl::GrblProbeController::zeroFoundChanged);
+    QVERIFY(!probe.zeroFound());
+    QVERIFY(!probe.begin(TestSupport::snapshot()));
+    QVERIFY(!probe.busy());
+    QCOMPARE(commands.size(), 0);
+    QVERIFY(probe.error().contains("Find Z 0"));
+    TestSupport::foundZero(probe, TestSupport::snapshot());
+    QVERIFY(probe.zeroFound());
+    QCOMPARE(zeroFound.size(), 1);
+    probe.forgetZero();
+    QVERIFY(!probe.zeroFound());
+    QCOMPARE(zeroFound.size(), 2);
+    probe.forgetZero(); // Already forgotten: no signal.
+    QCOMPARE(zeroFound.size(), 2);
+    QVERIFY(!probe.begin(TestSupport::snapshot()));
+    QVERIFY(TestSupport::completeScan(probe, TestSupport::snapshot()));
+}
+void TestProbeController::scanRefusesChangedZero_data()
+{
+    QTest::addColumn<int>("coordinateSystem");
+    QTest::addColumn<double>("zShift"); // Reference machine Z minus the snapshot's offset.
+    QTest::addColumn<bool>("accepted");
+    QTest::newRow("same") << 54 << 0.0 << true;
+    QTest::newRow("report-rounding") << 54 << 0.0015 << true;
+    // G10/G92/G43.1 since, or a reset that cleared G92 or the tool length.
+    QTest::newRow("offset-moved") << 54 << 0.05 << false;
+    QTest::newRow("offset-moved-down") << 54 << -1.0 << false;
+    QTest::newRow("other-frame") << 55 << 0.0 << false;
+}
+void TestProbeController::scanRefusesChangedZero()
+{
+    QFETCH(int, coordinateSystem);
+    QFETCH(double, zShift);
+    QFETCH(bool, accepted);
+    QtGrbl::GrblProbeController probe;
+    QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    const auto state = TestSupport::snapshot();
+    auto offset = state.offset;
+    offset[2] += zShift;
+    TestSupport::foundZero(probe, offset, coordinateSystem);
+    QSignalSpy commands(&probe, &QtGrbl::GrblProbeController::commandRequested);
+    QCOMPARE(probe.begin(state), accepted);
+    QCOMPARE(probe.busy(), accepted);
+    QCOMPARE(probe.zeroFound(), accepted); // A stale zero is forgotten.
+    if (accepted) {
+        probe.abort("done");
+    } else {
+        QCOMPARE(commands.size(), 0);
+        QVERIFY(probe.error().contains("changed"));
+    }
+}
+// The scan probes the Find Z 0 spot before the grid: within 0.1 mm (plus
+// rounding) of work Z 0 it goes on, further it aborts with nothing stored.
+void TestProbeController::scanChecksZeroFirst_data()
+{
+    QTest::addColumn<double>("checkZ"); // Work Z the spot reads.
+    QTest::addColumn<bool>("accepted");
+    QTest::newRow("on-zero") << 0.0 << true;
+    QTest::newRow("within-up") << 0.09 << true;
+    QTest::newRow("within-down") << -0.1 << true;
+    QTest::newRow("plate-left-in-place") << 1.5 << false;
+    QTest::newRow("too-high") << 0.15 << false;
+    QTest::newRow("too-low") << -0.15 << false;
+}
+void TestProbeController::scanChecksZeroFirst()
+{
+    QFETCH(double, checkZ);
+    QFETCH(bool, accepted);
+    QtGrbl::GrblProbeController probe;
+    QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    const auto state = TestSupport::snapshot();
+    // A Find Z 0 at work (7, 3), outside the grid.
+    probe.setZeroReference({ 54, state.offset[2],
+                             QPointF(7 + state.offset[0], 3 + state.offset[1]) });
+    QByteArrayList requests;
+    connect(&probe, &QtGrbl::GrblProbeController::commandRequested, this,
+            [&](const QByteArray &command) { requests.append(command); });
+    QSignalSpy aborted(&probe, &QtGrbl::GrblProbeController::abortRequested);
+    QSignalSpy failed(&probe, &QtGrbl::GrblProbeController::zeroCheckFailed);
+    QVERIFY(probe.begin(state));
+    double x = state.position[0], y = state.position[1];
+    int probes = 0;
+    for (int next = 0; probe.busy() && next < requests.size() && next < 1000; ++next) {
+        const auto command = requests[next];
+        if (command.startsWith("G0 X")) {
+            x = TestSupport::word(command, 'X');
+            y = TestSupport::word(command, 'Y');
+        }
+        if (command.startsWith("G38.2")) {
+            const double z = probes++ == 0 ? checkZ : TestSupport::plane(x, y);
+            probe.receiveResponse("[PRB:" + TestSupport::number(x + state.offset[0]) + ","
+                                  + TestSupport::number(y + state.offset[1]) + ","
+                                  + TestSupport::number(z + state.offset[2]) + ":1]");
+        }
+        probe.commandFinished(command, true);
+    }
+    // Raise to clearance first, then the spot, at clearance.
+    QCOMPARE(requests.value(0), QByteArray("G21 G90 G94 M5"));
+    QCOMPARE(requests.value(1), QByteArray("G0 Z5.000000"));
+    QCOMPARE(requests.value(2), QByteArray("G4 P0"));
+    QCOMPARE(requests.value(3), QByteArray("G0 X7.000000 Y3.000000"));
+    QCOMPARE(requests.value(5), QByteArray("G38.2 Z-2.000000 F100.000000"));
+    QVERIFY(!probe.busy());
+    QCOMPARE(probe.hasMap(), accepted);
+    if (accepted) {
+        QCOMPARE(probes, 7); // The check, then 3 x 2 grid points.
+        QCOMPARE(probe.progress(), 1.0);
+        // The check is not a sample: the map holds the surface only.
+        QVERIFY(TestSupport::near(probe.map().value(0, 0), TestSupport::plane(0, 0), 1e-9));
+        QCOMPARE(failed.size(), 0);
+    } else {
+        QCOMPARE(probes, 1); // No grid point is probed.
+        QCOMPARE(probe.progress(), 0.0);
+        QVERIFY2(probe.error().contains("Z zero check failed"), qPrintable(probe.error()));
+        QVERIFY(probe.zeroFound()); // Checked again on the next scan.
+        // GRBL is stopped after the probe: back to clearance and the modes,
+        // with no abort (whose stop would reset GRBL and clear G92/TLO).
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(requests.mid(6), (QByteArrayList{ "G0 Z5.000000", "G4 P0",
+                                                    state.restoreModes() }));
+    }
+    QCOMPARE(aborted.size(), 0);
+}
+// Work Z 0 is the Find Z 0 surface: clearance must lie above what the check
+// accepts and depth below it, or rapids cross the surface and the check
+// cannot reach it.
+void TestProbeController::scanNeedsRoomAroundZero_data()
+{
+    QTest::addColumn<double>("clearance");
+    QTest::addColumn<double>("depth");
+    QTest::addColumn<bool>("accepted");
+    QTest::newRow("room") << 0.2 << -0.2 << true;
+    QTest::newRow("clearance-at-zero") << 0.0 << -2.0 << false;
+    QTest::newRow("clearance-within-check") << 0.1 << -2.0 << false;
+    QTest::newRow("depth-at-zero") << 5.0 << 0.0 << false;
+    QTest::newRow("depth-within-check") << 5.0 << -0.1 << false;
+    QTest::newRow("clearance-below-zero") << -1.0 << -2.0 << false;
+}
+void TestProbeController::scanNeedsRoomAroundZero()
+{
+    QFETCH(double, clearance);
+    QFETCH(double, depth);
+    QFETCH(bool, accepted);
+    QtGrbl::GrblProbeController probe;
+    QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, clearance, depth, 100));
+    const auto state = TestSupport::snapshot({ 0, 0, -2 });
+    TestSupport::foundZero(probe, state);
+    QSignalSpy commands(&probe, &QtGrbl::GrblProbeController::commandRequested);
+    QCOMPARE(probe.begin(state), accepted);
+    if (!accepted) {
+        QCOMPARE(commands.size(), 0);
+        QVERIFY2(probe.error().contains("Clearance must be above"), qPrintable(probe.error()));
+    }
+    probe.abort("done");
+}
+// The spot is kept in machine coordinates: after an XY re-zero (G92 X/Y,
+// G10 L20 X/Y) the check still probes where Find Z 0 touched.
+void TestProbeController::zeroCheckFollowsMachineXY()
+{
+    QtGrbl::GrblProbeController probe;
+    QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    const auto state = TestSupport::snapshot();
+    // Find Z 0 touched at work (7, 3) when the XY offset was 5 mm and 2 mm
+    // larger than now.
+    probe.setZeroReference({ 54, state.offset[2],
+                             QPointF(7 + state.offset[0] + 5, 3 + state.offset[1] + 2) });
+    QByteArrayList requests;
+    connect(&probe, &QtGrbl::GrblProbeController::commandRequested, this,
+            [&](const QByteArray &command) { requests.append(command); });
+    QVERIFY(probe.begin(state));
+    for (int next = 0; next < requests.size() && !requests.last().startsWith("G0 X"); ++next)
+        probe.commandFinished(requests[next], true);
+    QCOMPARE(requests.last(), QByteArray("G0 X12.000000 Y5.000000"));
+    probe.abort("done");
+    // A non-finite reference is no zero.
+    probe.setZeroReference({ 54, std::numeric_limits<double>::quiet_NaN(), QPointF() });
+    QVERIFY(!probe.zeroFound());
 }
 
 QTEST_MAIN(TestProbeController)

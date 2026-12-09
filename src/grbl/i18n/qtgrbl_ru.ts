@@ -1435,12 +1435,22 @@
         <translation>Нет готовой сетки</translation>
     </message>
     <message>
+        <location line="+8"/>
+        <source>Z zero found: the grid scan probes its spot again first</source>
+        <translation>Z 0 найден: перед сеткой его точка измеряется повторно</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Run Find Z 0 before probing the grid</source>
+        <translation>Перед измерением сетки выполните «Найти Z 0»</translation>
+    </message>
+    <message>
         <location line="+31"/>
         <source>Probe grid</source>
         <translation>Измерить сетку</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
         <source>Find Z 0</source>
         <translation>Найти Z 0</translation>
     </message>
@@ -1518,13 +1528,13 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+105"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+106"/>
         <location line="+12"/>
         <source>Controller response timed out</source>
         <translation>Истекло время ожидания ответа контроллера</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+23"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Карта есть в памяти, но автосохранение не удалось: %1</translation>
     </message>
@@ -1570,14 +1580,19 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+492"/>
+        <location line="+539"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="-488"/>
+        <location line="-535"/>
         <source>Select a G-code file first</source>
         <translation>Сначала выберите файл G-кода</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Run Find Z 0 before probing the grid</source>
+        <translation>Перед измерением сетки выполните «Найти Z 0»</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -1595,7 +1610,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Требуется полный снимок состояния станка в ожидании</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+43"/>
         <source>Controller rejected a command: %1</source>
         <translation>Контроллер отклонил команду: %1</translation>
     </message>
@@ -1630,17 +1645,17 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="+260"/>
+        <location line="+277"/>
         <source>Serial port disconnected</source>
         <translation>Последовательный порт отключён</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Command queue cleared</source>
         <translation>Очередь команд очищена</translation>
     </message>
     <message>
-        <location line="+87"/>
+        <location line="+103"/>
         <source>Operation stopped</source>
         <translation>Операция остановлена</translation>
     </message>
@@ -1801,7 +1816,27 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Неверные параметры измерения: нужны конечные границы, от 2 точек по каждой оси, положительная подача и безопасная высота выше глубины</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+57"/>
+        <source>Run Find Z 0 before probing the grid</source>
+        <translation>Перед измерением сетки выполните «Найти Z 0»</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>The work Z zero changed since Find Z 0; run Find Z 0 again</source>
+        <translation>Рабочий Z 0 изменился после «Найти Z 0»; выполните «Найти Z 0» снова</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Clearance must be above Z %1 mm and depth below Z -%1 mm: work Z 0 is the surface Find Z 0 touched</source>
+        <translation>Безопасная высота должна быть выше Z %1 мм, а глубина ниже Z -%1 мм: рабочий Z 0 — поверхность, которой коснулся «Найти Z 0»</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Invalid Find Z 0 position</source>
+        <translation>Некорректная точка «Найти Z 0»</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Clearance is below the current work Z; choose a higher clearance</source>
         <translation>Безопасная высота ниже текущего рабочего Z; выберите выше</translation>
     </message>
@@ -1811,7 +1846,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Неверная сетка измерений</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+23"/>
         <source>A complete, idle machine snapshot is required</source>
         <translation>Требуется полный снимок состояния станка в ожидании</translation>
     </message>
@@ -1844,12 +1879,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Недопустимый результат «Найти Z 0»</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+34"/>
         <source>Probe travel time exceeds 24 hours</source>
         <translation>Время измерения превышает 24 часа</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+28"/>
         <source>Controller interrupted probing: %1</source>
         <translation>Контроллер прервал измерение: %1</translation>
     </message>
@@ -1859,20 +1894,20 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Измерение не удалось или получен повторный результат</translation>
     </message>
     <message>
-        <location line="-132"/>
-        <location line="+141"/>
+        <location line="-138"/>
+        <location line="+147"/>
         <source>Malformed probe coordinates</source>
         <translation>Некорректные координаты щупа</translation>
     </message>
     <message>
-        <location line="-132"/>
-        <location line="+143"/>
+        <location line="-138"/>
+        <location line="+149"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation>Результат измерения вне ожидаемой позиции или хода</translation>
     </message>
     <message>
-        <location line="-68"/>
-        <location line="+79"/>
+        <location line="-70"/>
+        <location line="+81"/>
         <source>Unexpected command acknowledgement during probing</source>
         <translation>Неожиданное подтверждение команды во время измерения</translation>
     </message>
@@ -1882,18 +1917,23 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Контроллер отклонил команду щупа</translation>
     </message>
     <message>
-        <location line="-137"/>
-        <location line="+170"/>
+        <location line="-143"/>
+        <location line="+176"/>
         <source>Probe acknowledged without a successful contact report</source>
         <translation>Команда щупа подтверждена без отчёта о касании</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+11"/>
+        <source>Z zero check failed: the Find Z 0 spot reads Z %1 mm instead of 0. Remove the probe plate if it is still in place, or run Find Z 0 again</source>
+        <translation>Проверка Z 0 не пройдена: в точке «Найти Z 0» измерено Z %1 мм вместо 0. Уберите пластину щупа, если она ещё лежит, или выполните «Найти Z 0» снова</translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>Invalid probe height</source>
         <translation>Неверная измеренная высота</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+69"/>
         <source>A completed map and local file are required</source>
         <translation>Нужны готовая карта и локальный файл</translation>
     </message>

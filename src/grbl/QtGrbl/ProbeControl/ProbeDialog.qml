@@ -181,6 +181,15 @@ Popup {
                         Layout.columnSpan: 3
                         text: root.probe.hasMap ? qsTr("Complete grid available") : qsTr("No completed grid")
                     }
+                    Label {
+                        objectName: "probeZeroState"
+                        Layout.columnSpan: 3
+                        Layout.maximumWidth: 360
+                        wrapMode: Text.WordWrap
+                        text: root.probe.zeroFound
+                              ? qsTr("Z zero found: the grid scan probes its spot again first")
+                              : qsTr("Run Find Z 0 before probing the grid")
+                    }
                 }
                 ProbeView {
                     objectName: "probeView"
@@ -212,7 +221,9 @@ Popup {
                     anchors.fill: parent
                     text: qsTr("Probe grid")
                     objectName: "probeGridButton"
+                    // Clearance and depth are work Z: only against a found zero.
                     enabled: GrblSerial.isConnected && !GrblEngine.busy && root.fieldsValid
+                             && root.probe.zeroFound
                     onClicked: {
                         if (!root.fieldsValid)
                             return

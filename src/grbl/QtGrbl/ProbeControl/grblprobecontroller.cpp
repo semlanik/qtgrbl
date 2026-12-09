@@ -191,12 +191,59 @@ double GrblProbeController::translate(double x, double y, double z) const
     const double corrected = z + m_map.interpolateBilinear(x, y) - m_referenceZ;
     return std::isfinite(corrected) ? corrected : std::numeric_limits<double>::quiet_NaN();
 }
+void GrblProbeController::setZeroReference(const ZeroReference &reference)
+{
+    if (!std::isfinite(reference.machineZ) || !std::isfinite(reference.machineXY.x())
+        || !std::isfinite(reference.machineXY.y())) {
+        forgetZero();
+        return;
+    }
+    m_zeroReference = reference;
+    if (!std::exchange(m_zeroFound, true))
+        emit zeroFoundChanged();
+}
+void GrblProbeController::forgetZero()
+{
+    if (std::exchange(m_zeroFound, false))
+        emit zeroFoundChanged();
+}
 bool GrblProbeController::begin(const MachineSnapshot &context)
 {
     if (busy() || !context.ready()
         || !configure(m_rect.x(), m_rect.y(), m_rect.width(), m_rect.height(), m_size.columns,
                       m_size.rows, m_safeZ, m_probeDepth, m_feedRate))
         return false;
+    // Clearance and depth are work Z: they mean something only against a
+    // zero found on this surface.
+    if (!m_zeroFound) {
+        setError(tr("Run Find Z 0 before probing the grid"));
+        return false;
+    }
+    // A G10/G92/G43.1 from the console, a job or a startup line, another
+    // G54-G59, or a reset (it clears G92 and the tool length offset) moved
+    // the zero since: compare the offsets GRBL reports now.
+    if (context.coordinateSystem != m_zeroReference.coordinateSystem
+        || !(std::abs(context.offset[2] - m_zeroReference.machineZ)
+             <= context.positionTolerance(2))) {
+        forgetZero();
+        setError(tr("The work Z zero changed since Find Z 0; run Find Z 0 again"));
+        return false;
+    }
+    // Work Z 0 is the Find Z 0 surface: rapids must stay above what the
+    // check accepts, and the check must be able to reach down to it.
+    const double margin = ZeroCheckTolerance + context.positionTolerance(2);
+    if (!(m_safeZ > margin) || !(m_probeDepth < -margin)) {
+        setError(tr("Clearance must be above Z %1 mm and depth below Z -%1 mm: work Z 0 is "
+                    "the surface Find Z 0 touched")
+                     .arg(margin, 0, 'f', 3));
+        return false;
+    }
+    const QPointF check(m_zeroReference.machineXY.x() - context.offset[0],
+                        m_zeroReference.machineXY.y() - context.offset[1]);
+    if (Numeric::format(check.x()).isEmpty() || Numeric::format(check.y()).isEmpty()) {
+        setError(tr("Invalid Find Z 0 position"));
+        return false;
+    }
     // Raising to clearance must never start by moving down into the workpiece.
     if (context.position[2] > m_safeZ + context.positionTolerance(2)) {
         setError(tr("Clearance is below the current work Z; choose a higher clearance"));
@@ -209,6 +256,9 @@ bool GrblProbeController::begin(const MachineSnapshot &context)
     invalidate();
     m_context = context;
     m_samples = 0;
+    m_checkingZero = true;
+    m_checkFailure.clear();
+    m_zeroCheckPosition = check;
     m_busy = true;
     m_receivedProbe = false;
     m_held = m_deadlinePaused = false;
@@ -351,6 +401,10 @@ void GrblProbeController::zeroFinished()
     case Phase::ZeroRestore:
         m_findingZero = false;
         m_busy = false;
+        // G92 Z is 0 now (ZeroWcs), so the total Z offset is the zero's
+        // machine Z: WCS (contact - TLO - plate) + TLO.
+        setZeroReference({ m_context.coordinateSystem, m_zeroHit[2] - m_plateThickness,
+                           QPointF(m_zeroHit[0], m_zeroHit[1]) });
         emit busyChanged();
         emit zeroSet();
         break;
@@ -380,6 +434,8 @@ void GrblProbeController::request(const QByteArray &command, Phase phase)
 }
 QPointF GrblProbeController::scanPosition() const
 {
+    if (m_checkingZero)
+        return m_zeroCheckPosition;
     const int row = m_samples / m_size.columns;
     const int offset = m_samples % m_size.columns;
     return m_scan.position(row % 2 ? m_size.columns - 1 - offset : offset, row);
@@ -455,7 +511,7 @@ void GrblProbeController::commandFinished(const QByteArray &command, bool succes
         request("G4 P0", Phase::RetractReady);
         break;
     case Phase::RetractReady:
-        if (m_samples == m_size.columns * m_size.rows) {
+        if (!m_checkFailure.isEmpty() || m_samples == m_size.columns * m_size.rows) {
             request(m_context.restoreModes(), Phase::Restore);
         } else {
             const auto p = scanPosition();
@@ -476,6 +532,23 @@ void GrblProbeController::commandFinished(const QByteArray &command, bool succes
             abort(tr("Probe acknowledged without a successful contact report"));
             return;
         }
+        if (m_checkingZero) {
+            // The surface under the Find Z 0 spot is work Z 0. Off by more,
+            // the zero is stale (another bit, lost steps) or the plate is
+            // still in place. Nothing goes into the map.
+            // GRBL has stopped and acknowledged the probe: no hold or
+            // reset (which would clear G92 and the tool length offset), just
+            // back to clearance and the modes as they were.
+            if (!(std::abs(m_probeZ) <= ZeroCheckTolerance + m_context.positionTolerance(2))) {
+                m_checkFailure = tr("Z zero check failed: the Find Z 0 spot reads Z %1 mm "
+                                    "instead of 0. Remove the probe plate if it is still in "
+                                    "place, or run Find Z 0 again")
+                                         .arg(m_probeZ, 0, 'f', 3);
+            }
+            m_checkingZero = false;
+            retract();
+            break;
+        }
         const int row = m_samples / m_size.columns, offset = m_samples % m_size.columns;
         if (!m_scan.setVertexHeight(row % 2 ? m_size.columns - 1 - offset : offset, row,
                                     m_probeZ)) {
@@ -488,6 +561,14 @@ void GrblProbeController::commandFinished(const QByteArray &command, bool succes
         break;
     }
     case Phase::Restore:
+        if (!m_checkFailure.isEmpty()) {
+            m_busy = false;
+            m_scan.clear();
+            setError(std::exchange(m_checkFailure, { }));
+            emit busyChanged();
+            emit zeroCheckFailed();
+            break;
+        }
         m_map = std::move(m_scan);
         m_referenceZ = 0;
         m_mapContext = m_context;
@@ -523,6 +604,8 @@ void GrblProbeController::abort(const QString &reason)
     }
     m_timeout.stop();
     m_held = m_deadlinePaused = false;
+    m_checkingZero = false;
+    m_checkFailure.clear();
     m_pending.clear();
     m_busy = false;
     // Find Z 0 leaves the map, its progress and compensation as they were.

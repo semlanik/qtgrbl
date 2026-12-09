@@ -28,6 +28,7 @@
 #include "grblheightmap.h"
 #include "grblmachinesnapshot.h"
 #include <QObject>
+#include <QPointF>
 #include <QTimer>
 #include <QUrl>
 #include <QtQmlIntegration>
@@ -57,7 +58,22 @@ class GrblProbeController : public QObject
     Q_PROPERTY(double zeroDistance READ zeroDistance WRITE setZeroDistance
                    NOTIFY configurationChanged)
     Q_PROPERTY(bool findingZero READ findingZero NOTIFY busyChanged)
+    // A Find Z 0 succeeded and nothing since has made its zero stale; the
+    // grid scan requires it (begin()).
+    Q_PROPERTY(bool zeroFound READ zeroFound NOTIFY zeroFoundChanged)
 public:
+    // What a successful Find Z 0 left, in machine coordinates (mm): the
+    // active coordinate system, the machine Z of the new work Z 0 (contact
+    // minus plate thickness, with G92 Z at 0) and the contact's XY.
+    struct ZeroReference
+    {
+        int coordinateSystem = 54;
+        double machineZ = 0;
+        QPointF machineXY;
+    };
+    // The scan re-probes the Find Z 0 spot first and aborts if it reads
+    // further than this (plus report and step rounding) from work Z 0.
+    static constexpr double ZeroCheckTolerance = 0.1;
     explicit GrblProbeController(QObject *parent = nullptr);
     QRectF dimentions() const { return m_rect; }
     void setDimentions(const QRectF &rect);
@@ -87,6 +103,14 @@ public:
     void setPlateThickness(double value);
     void setZeroDistance(double value);
     bool findingZero() const { return m_findingZero; }
+    bool zeroFound() const { return m_zeroFound; }
+    const ZeroReference &zeroReference() const { return m_zeroReference; }
+    // Set by a successful Find Z 0; tests use it to start from a known zero.
+    // A non-finite reference forgets the zero instead.
+    void setZeroReference(const ZeroReference &reference);
+    // The position or the offsets may have changed: disconnect, reboot,
+    // homing, an alarm that loses position, "Reset to 0".
+    void forgetZero();
     // Starts Find Z 0 at the current XY. Leaves the height map, its progress
     // and compensation alone; the new offset makes matches() fail for a map
     // probed against the old one.
@@ -94,6 +118,9 @@ public:
     const HeightMap &map() const { return m_map; }
     double referenceZ() const { return m_referenceZ; }
     bool matches(const MachineSnapshot &context) const;
+    // Requires zeroFound(), a snapshot whose coordinate system and total Z
+    // offset still match it, clearance above and depth below the check's
+    // tolerance; probes the Find Z 0 spot before the grid.
     bool begin(const MachineSnapshot &context);
     void receiveResponse(const QByteArray &response);
     void commandFinished(const QByteArray &command, bool success);
@@ -122,6 +149,10 @@ signals:
     void abortRequested();
     void completed();
     void zeroSet(); // Find Z 0 completed: the active WCS holds the new Z zero.
+    void zeroFoundChanged();
+    // The scan's zero check failed; the machine is back at clearance with its
+    // modes restored, no reset needed. error() says why; no map was made.
+    void zeroCheckFailed();
 
 private:
     enum class Phase {
@@ -144,7 +175,7 @@ private:
     bool zeroContact(const QByteArray &line);
     void request(const QByteArray &command, Phase phase);
     void retract();
-    QPointF scanPosition() const;
+    QPointF scanPosition() const; // The Find Z 0 spot while checking, else the grid point.
     void invalidate();
     void resetProgress();
     HeightMap m_map, m_scan;
@@ -154,6 +185,11 @@ private:
     double m_safeZ = 5, m_probeDepth = -1, m_feedRate = 100, m_maximumSegmentLength = 1;
     double m_plateThickness = 0, m_zeroDistance = 10;
     bool m_findingZero = false;
+    bool m_zeroFound = false;
+    bool m_checkingZero = false; // The scan's first probe, at the Find Z 0 spot.
+    QString m_checkFailure; // Set when that check fails: retract, restore, then stop.
+    ZeroReference m_zeroReference;
+    QPointF m_zeroCheckPosition; // Work XY of the Find Z 0 spot for this scan.
     double m_zeroTravel = 0; // This run's probe distance, after the soft-limit clamp.
     Numeric::Position m_zeroStart{ }, m_zeroHit{ }; // Machine coordinates, mm.
     double m_referenceZ = 0, m_probeZ = 0;

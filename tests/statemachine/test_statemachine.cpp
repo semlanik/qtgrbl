@@ -1035,6 +1035,19 @@ void TestStateMachine::findZeroControls()
     auto *plate = find(content, "zeroPlateThickness");
     auto *distance = find(content, "zeroDistance");
     QVERIFY(dialogButton && plate && distance);
+    // Probe grid waits for Find Z 0, and the dialog says so.
+    auto *zeroState = find(content, "probeZeroState");
+    auto *gridButton = find(content, "probeGridButton");
+    QVERIFY(zeroState && gridButton);
+    QVERIFY(!probe->zeroFound());
+    QVERIFY2(zeroState->property("text").toString().contains("Run Find Z 0"),
+             qPrintable(zeroState->property("text").toString()));
+    QVERIFY(!gridButton->isEnabled());
+    probe->setZeroReference({ 54, 0, QPointF() });
+    QTRY_VERIFY(zeroState->property("text").toString().contains("Z zero found"));
+    QVERIFY(!gridButton->isEnabled()); // Still not connected.
+    probe->forgetZero();
+    QTRY_VERIFY(zeroState->property("text").toString().contains("Run Find Z 0"));
     QCOMPARE(plate->property("text").toString(), QString("0"));
     QCOMPARE(distance->property("text").toString(), QString("10"));
     QVERIFY(!dialogButton->isEnabled()); // Not connected.
