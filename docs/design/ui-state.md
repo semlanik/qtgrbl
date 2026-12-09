@@ -124,5 +124,6 @@ release) withdraws it, drops any `$J=` still in the transport queue (behind a
 line awaiting its `ok`, e.g. a G4 dwell that reports Idle), and sends `0x85`.
 GRBL enters Jog only when it parses the `$J=` line and drops a `0x85` that
 arrives earlier, so a release before the jog's `ok` sends `0x85` again on that
-`ok` (the engine's `commandAcknowledged`). A press in that short window is
-refused rather than flushed by the repeated cancel.
+`ok` (the engine's `commandAcknowledged`). A press in that short window waits
+and goes out after the repeated cancel (GRBL parses no line until a cancel has
+ended); a release withdraws it.
