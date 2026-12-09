@@ -341,7 +341,9 @@ void TestProbeController::g20AndReportScaleIndependence()
     QVERIFY(snapshot.restoreModes().contains("G20"));
     QVERIFY(snapshot.restoreModes().contains("F3.937008"));
     const auto zeroFeed = TestSupport::snapshot({ 0, 0, 5 }, false, "G0 G54 G17 G21 G90 G94", 0);
-    QVERIFY(zeroFeed.restoreModes().contains("F0.000000"));
+    // No feed: no F word (F0 is no feed), and never G1, which GRBL rejects then.
+    QVERIFY(!zeroFeed.restoreModes().contains(" F"));
+    QVERIFY(zeroFeed.restoreModes().endsWith(" G0"));
 }
 void TestProbeController::g21WithInchReports()
 {

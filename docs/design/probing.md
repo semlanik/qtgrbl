@@ -28,7 +28,10 @@ sample. Reports are converted into the captured work frame and checked against
 expected XY/travel. The tolerance is report rounding plus half a step per axis
 (`$100`–`$102` from the `$$` snapshot), since GRBL moves to whole steps. Missing, duplicate, malformed or failed reports abort. Final
 retraction completes before restoring units/distance/feed/plane. Prior arc/probe modes
-restore as G0 because bare G2/G3/G38.x cannot be restored without moving.
+restore as G0 because bare G2/G3/G38.x cannot be restored without moving. G1
+without a positive feed (F0, or G93 after its block) also restores as G0 with
+no F: GRBL rejects G1 without a feed (error:22). The compensator's final
+restore does the same.
 
 Each command has a deadline: G38.2 gets its travel time plus 15 s, other
 commands 300 s. It pauses while GRBL reports `Hold` or `Door`

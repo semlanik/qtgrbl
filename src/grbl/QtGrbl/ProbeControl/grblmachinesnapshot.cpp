@@ -158,10 +158,15 @@ bool MachineSnapshot::ready() const
 }
 QByteArray MachineSnapshot::restoreModes() const
 {
-    return (unitScale == 1 ? QByteArray("G21") : QByteArray("G20"))
+    // GRBL rejects G1 without a positive feed (error:22), and F0 is no feed:
+    // without one, restore G0 (the scan's own moves left GRBL in G0 anyway).
+    const bool hasFeed = feed > 0;
+    const int restoredMotion = motion == 2 || motion == 3 || motion >= 380 || !hasFeed ? 0 : motion;
+    QByteArray line = (unitScale == 1 ? QByteArray("G21") : QByteArray("G20"))
         + (incremental ? " G91" : " G90") + (inverseTime ? " G93" : " G94") + " G"
-        + QByteArray::number(plane) + " G"
-        + QByteArray::number(motion == 2 || motion == 3 || motion >= 380 ? 0 : motion) + " F"
-        + Numeric::format(inverseTime ? feed : feed / unitScale);
+        + QByteArray::number(plane) + " G" + QByteArray::number(restoredMotion);
+    if (hasFeed)
+        line += " F" + Numeric::format(inverseTime ? feed : feed / unitScale);
+    return line;
 }
 } // namespace QtGrbl

@@ -678,7 +678,11 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
         QByteArray restore = (unit == 1 ? QByteArray("G21") : QByteArray("G20"))
             + (incremental ? " G91" : " G90") + (inverse ? " G93" : " G94") + " G"
             + QByteArray::number(plane)
-            + ((motion == 2 || motion == 3) ? QByteArray{ } : " G" + QByteArray::number(motion));
+            // G1 needs a positive feed on GRBL (error:22); without one (G93
+            // zeroes it after each block) restore G0.
+            + ((motion == 2 || motion == 3)
+                       ? QByteArray{ }
+                       : " G" + QByteArray::number(motion == 1 && !(feed > 0) ? 0 : motion));
         if (feed > 0)
             restore += " F" + Numeric::format(inverse ? feed : feed / unit);
         if (!append(restore))
