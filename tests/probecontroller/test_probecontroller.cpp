@@ -51,6 +51,7 @@ class TestProbeController : public QObject
 {
     Q_OBJECT
 private slots:
+    void scanCompletionAdoptsItsGrid();
     void testHeigtMap_data();
     void testHeigtMap();
     void boundsAndMissingSamples();
@@ -108,16 +109,16 @@ struct ZeroRun
 };
 // Acknowledges every request; the G38.2 reports contact at machine Z hitZ
 // (or the given report instead).
-ZeroRun runFindZero(QtGrbl::GrblProbeController &probe, const QtGrbl::MachineSnapshot &state,
+ZeroRun runFindZero(TestSupport::ProbeHarness &probe, const QtGrbl::MachineSnapshot &state,
                     double hitZ, const QByteArray &report = { }, bool acknowledgeProbe = true)
 {
     ZeroRun run;
     QByteArrayList requests;
-    const auto requested = QObject::connect(&probe, &QtGrbl::GrblProbeController::commandRequested,
+    const auto requested = QObject::connect(probe.session(), &QtGrbl::GrblProbeSession::commandRequested,
                                             &probe, [&](const QByteArray &command) {
                                                 requests.append(command);
                                             });
-    const auto done = QObject::connect(&probe, &QtGrbl::GrblProbeController::zeroSet, &probe,
+    const auto done = QObject::connect(probe.session(), &QtGrbl::GrblProbeSession::zeroSet, &probe,
                                        [&] { run.zeroSet = true; });
     probe.beginFindZero(state);
     for (int next = 0; probe.busy() && next < requests.size() && next < 100; ++next) {
@@ -286,7 +287,7 @@ void TestProbeController::scanAndPersistence()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     for (bool inches : { false, true }) {
-        QtGrbl::GrblProbeController probe;
+        TestSupport::ProbeHarness probe;
         QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
         const auto context = TestSupport::snapshot({ 0, 0, 5 }, inches);
         QByteArrayList transcript;
@@ -317,7 +318,7 @@ void TestProbeController::scanAndPersistence()
         QVERIFY(!probe.matches(changed));
         const auto url = QUrl::fromLocalFile(directory.filePath(inches ? "inch.json" : "mm.json"));
         QVERIFY(probe.save(url));
-        QtGrbl::GrblProbeController loaded;
+        TestSupport::ProbeHarness loaded;
         QVERIFY(loaded.load(url));
         QVERIFY(loaded.hasMap());
         QVERIFY(!loaded.enabled());
@@ -357,9 +358,9 @@ void TestProbeController::probeFailure()
 {
     QFETCH(QByteArray, report);
     QFETCH(bool, acknowledge);
-    QtGrbl::GrblProbeController probe;
+    TestSupport::ProbeHarness probe;
     QByteArray last;
-    connect(&probe, &QtGrbl::GrblProbeController::commandRequested, this,
+    connect(probe.session(), &QtGrbl::GrblProbeSession::commandRequested, this,
             [&](const QByteArray &line) { last = line; });
     TestSupport::foundZero(probe, TestSupport::snapshot());
     QVERIFY(probe.begin(TestSupport::snapshot()));
@@ -379,12 +380,12 @@ void TestProbeController::probeFailure()
 }
 void TestProbeController::configurationAndCancellation()
 {
-    QtGrbl::GrblProbeController probe;
+    TestSupport::ProbeHarness probe;
     QVERIFY(!probe.configure(0, 0, 1, 1, 2, 2, 0, 1, 100));
     QVERIFY(!probe.configure(0, 0, 1e-9, 1, 2, 2, 5, -1, 100));
     QVERIFY(!probe.configure(0, 0, 1, 1, 2, 2, 5, -1, std::numeric_limits<double>::infinity()));
     QVERIFY(probe.configure(0, 0, 1, 1, 2, 2, 5, -1, 100));
-    QSignalSpy commands(&probe, &QtGrbl::GrblProbeController::commandRequested);
+    QSignalSpy commands(probe.session(), &QtGrbl::GrblProbeSession::commandRequested);
     TestSupport::foundZero(probe, TestSupport::snapshot());
     QVERIFY(probe.begin(TestSupport::snapshot()));
     probe.setGridSize({ 7, 8 });
@@ -513,7 +514,7 @@ void TestProbeController::findZeroSetsWorkZ()
     QFETCH(double, tlo);
     QFETCH(bool, inches);
     QFETCH(double, plate);
-    QtGrbl::GrblProbeController probe;
+    TestSupport::ProbeHarness probe;
     probe.setPlateThickness(plate);
     probe.setZeroDistance(12);
     probe.setFeedRate(80);
@@ -565,7 +566,7 @@ void TestProbeController::findZeroSetsWorkZ()
 // matches(), so Start refuses a map probed against the old zero.)
 void TestProbeController::findZeroKeepsMap()
 {
-    QtGrbl::GrblProbeController probe;
+    TestSupport::ProbeHarness probe;
     QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
     QVERIFY(TestSupport::completeScan(probe, TestSupport::snapshot()));
     QVERIFY(probe.enabled());
@@ -576,7 +577,7 @@ void TestProbeController::findZeroKeepsMap()
     QVERIFY(probe.hasMap());
     QVERIFY(probe.enabled());
     QCOMPARE(probe.progress(), 1.0);
-    QSignalSpy aborted(&probe, &QtGrbl::GrblProbeController::abortRequested);
+    QSignalSpy aborted(probe.session(), &QtGrbl::GrblProbeSession::abortRequested);
     runFindZero(probe, zeroSnapshot(-4), -6, "ALARM:5");
     QCOMPARE(aborted.size(), 1);
     QVERIFY(!probe.busy());
@@ -602,7 +603,7 @@ void TestProbeController::findZeroKeepsMap()
 // target below -$132 with ALARM:2 and a reset: the distance stops short.
 void TestProbeController::findZeroSoftLimits()
 {
-    QtGrbl::GrblProbeController probe;
+    TestSupport::ProbeHarness probe;
     probe.setZeroDistance(10);
     auto run = runFindZero(probe, zeroSnapshot(-35, 0, 0, false, true, 40), -38);
     QVERIFY2(run.zeroSet, qPrintable(probe.error()));
@@ -614,7 +615,7 @@ void TestProbeController::findZeroSoftLimits()
     run = runFindZero(probe, zeroSnapshot(-35, 0, 0, false, true, 0), -38);
     QCOMPARE(run.transcript.value(1), QByteArray("G91 G38.2 Z-10.000000 F100.000000"));
     // At the limit: refused before any command.
-    QSignalSpy commands(&probe, &QtGrbl::GrblProbeController::commandRequested);
+    QSignalSpy commands(probe.session(), &QtGrbl::GrblProbeSession::commandRequested);
     QVERIFY(!probe.beginFindZero(zeroSnapshot(-40, 0, 0, false, true, 40)));
     QVERIFY(!probe.busy());
     QVERIFY(!probe.error().isEmpty());
@@ -669,7 +670,7 @@ void TestProbeController::findZeroRejectsBadContact()
 {
     QFETCH(QByteArray, report);
     QFETCH(bool, acknowledge);
-    QtGrbl::GrblProbeController probe;
+    TestSupport::ProbeHarness probe;
     probe.setZeroDistance(10);
     const auto state = zeroSnapshot(-4);
     const auto run = runFindZero(probe, state, -6,
@@ -685,7 +686,7 @@ void TestProbeController::findZeroRejectsBadContact()
 }
 void TestProbeController::findZeroIsExclusive()
 {
-    QtGrbl::GrblProbeController probe;
+    TestSupport::ProbeHarness probe;
     QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
     QVERIFY(probe.beginFindZero(zeroSnapshot(-4)));
     QVERIFY(probe.findingZero());
@@ -698,7 +699,7 @@ void TestProbeController::findZeroIsExclusive()
     QCOMPARE(probe.zeroDistance(), 10.0);
     probe.abort("cancelled");
     QVERIFY(!probe.findingZero());
-    QSignalSpy commands(&probe, &QtGrbl::GrblProbeController::commandRequested);
+    QSignalSpy commands(probe.session(), &QtGrbl::GrblProbeSession::commandRequested);
     probe.commandFinished("G21 G90 G94 M5", true); // Its late ok changes nothing.
     QCOMPARE(commands.size(), 0);
     // A scan does not become a Find Z 0 either.
@@ -717,9 +718,9 @@ void TestProbeController::findZeroIsExclusive()
 // before any command.
 void TestProbeController::scanNeedsFoundZero()
 {
-    QtGrbl::GrblProbeController probe;
+    TestSupport::ProbeHarness probe;
     QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
-    QSignalSpy commands(&probe, &QtGrbl::GrblProbeController::commandRequested);
+    QSignalSpy commands(probe.session(), &QtGrbl::GrblProbeSession::commandRequested);
     QSignalSpy zeroFound(&probe, &QtGrbl::GrblProbeController::zeroFoundChanged);
     QVERIFY(!probe.zeroFound());
     QVERIFY(!probe.begin(TestSupport::snapshot()));
@@ -754,13 +755,13 @@ void TestProbeController::scanRefusesChangedZero()
     QFETCH(int, coordinateSystem);
     QFETCH(double, zShift);
     QFETCH(bool, accepted);
-    QtGrbl::GrblProbeController probe;
+    TestSupport::ProbeHarness probe;
     QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
     const auto state = TestSupport::snapshot();
     auto offset = state.offset;
     offset[2] += zShift;
     TestSupport::foundZero(probe, offset, coordinateSystem);
-    QSignalSpy commands(&probe, &QtGrbl::GrblProbeController::commandRequested);
+    QSignalSpy commands(probe.session(), &QtGrbl::GrblProbeSession::commandRequested);
     QCOMPARE(probe.begin(state), accepted);
     QCOMPARE(probe.busy(), accepted);
     QCOMPARE(probe.zeroFound(), accepted); // A stale zero is forgotten.
@@ -788,17 +789,17 @@ void TestProbeController::scanChecksZeroFirst()
 {
     QFETCH(double, checkZ);
     QFETCH(bool, accepted);
-    QtGrbl::GrblProbeController probe;
+    TestSupport::ProbeHarness probe;
     QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
     const auto state = TestSupport::snapshot();
     // A Find Z 0 at work (7, 3), outside the grid.
     probe.setZeroReference({ 54, state.offset[2],
                              QPointF(7 + state.offset[0], 3 + state.offset[1]) });
     QByteArrayList requests;
-    connect(&probe, &QtGrbl::GrblProbeController::commandRequested, this,
+    connect(probe.session(), &QtGrbl::GrblProbeSession::commandRequested, this,
             [&](const QByteArray &command) { requests.append(command); });
-    QSignalSpy aborted(&probe, &QtGrbl::GrblProbeController::abortRequested);
-    QSignalSpy failed(&probe, &QtGrbl::GrblProbeController::zeroCheckFailed);
+    QSignalSpy aborted(probe.session(), &QtGrbl::GrblProbeSession::abortRequested);
+    QSignalSpy failed(probe.session(), &QtGrbl::GrblProbeSession::zeroCheckFailed);
     QVERIFY(probe.begin(state));
     double x = state.position[0], y = state.position[1];
     int probes = 0;
@@ -863,11 +864,11 @@ void TestProbeController::scanNeedsRoomAroundZero()
     QFETCH(double, clearance);
     QFETCH(double, depth);
     QFETCH(bool, accepted);
-    QtGrbl::GrblProbeController probe;
+    TestSupport::ProbeHarness probe;
     QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, clearance, depth, 100));
     const auto state = TestSupport::snapshot({ 0, 0, -2 });
     TestSupport::foundZero(probe, state);
-    QSignalSpy commands(&probe, &QtGrbl::GrblProbeController::commandRequested);
+    QSignalSpy commands(probe.session(), &QtGrbl::GrblProbeSession::commandRequested);
     QCOMPARE(probe.begin(state), accepted);
     if (!accepted) {
         QCOMPARE(commands.size(), 0);
@@ -879,7 +880,7 @@ void TestProbeController::scanNeedsRoomAroundZero()
 // G10 L20 X/Y) the check still probes where Find Z 0 touched.
 void TestProbeController::zeroCheckFollowsMachineXY()
 {
-    QtGrbl::GrblProbeController probe;
+    TestSupport::ProbeHarness probe;
     QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
     const auto state = TestSupport::snapshot();
     // Find Z 0 touched at work (7, 3) when the XY offset was 5 mm and 2 mm
@@ -887,7 +888,7 @@ void TestProbeController::zeroCheckFollowsMachineXY()
     probe.setZeroReference({ 54, state.offset[2],
                              QPointF(7 + state.offset[0] + 5, 3 + state.offset[1] + 2) });
     QByteArrayList requests;
-    connect(&probe, &QtGrbl::GrblProbeController::commandRequested, this,
+    connect(probe.session(), &QtGrbl::GrblProbeSession::commandRequested, this,
             [&](const QByteArray &command) { requests.append(command); });
     QVERIFY(probe.begin(state));
     for (int next = 0; next < requests.size() && !requests.last().startsWith("G0 X"); ++next)
@@ -897,6 +898,31 @@ void TestProbeController::zeroCheckFollowsMachineXY()
     // A non-finite reference is no zero.
     probe.setZeroReference({ 54, std::numeric_limits<double>::quiet_NaN(), QPointF() });
     QVERIFY(!probe.zeroFound());
+}
+
+// The session scans the grid it was started with. A grid changed here before
+// the facade heard the scan had started gives way to the map's.
+void TestProbeController::scanCompletionAdoptsItsGrid()
+{
+    TestSupport::ProbeHarness probe;
+    QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    QtGrbl::StoredHeightMap stored;
+    QVERIFY(stored.map.setRect({ 0, 0, 4, 3 }));
+    QVERIFY(stored.map.setSize({ 5, 4 }));
+    QSignalSpy grid(&probe, &QtGrbl::GrblProbeController::gridSizeChanged);
+    QSignalSpy dimensions(&probe, &QtGrbl::GrblProbeController::dimentionsChanged);
+    emit probe.session()->scanCompleted(stored);
+    QVERIFY(probe.gridSize() == QtGrbl::GridSize({ 5, 4 }));
+    QCOMPARE(probe.dimentions(), QRectF(0, 0, 4, 3));
+    QCOMPARE(grid.size(), 1);
+    QCOMPARE(dimensions.size(), 1);
+
+    // Only the grid differs: the area is not announced again.
+    QVERIFY(stored.map.setSize({ 3, 3 }));
+    emit probe.session()->scanCompleted(stored);
+    QVERIFY(probe.gridSize() == QtGrbl::GridSize({ 3, 3 }));
+    QCOMPARE(grid.size(), 2);
+    QCOMPARE(dimensions.size(), 1);
 }
 
 QTEST_MAIN(TestProbeController)

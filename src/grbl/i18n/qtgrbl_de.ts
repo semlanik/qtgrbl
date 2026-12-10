@@ -1445,7 +1445,7 @@
         <translation>Vor dem Rasterscan „Z 0 finden“ ausführen</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+36"/>
         <source>Probe grid</source>
         <translation>Raster abtasten</translation>
     </message>
@@ -1526,66 +1526,46 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
 </context>
 <context>
-    <name>QtGrbl::GrblEngine</name>
+    <name>QtGrbl::GrblController</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+106"/>
+        <location filename="../QtGrbl/grblcontroller.cpp" line="+102"/>
         <location line="+12"/>
         <source>Controller response timed out</source>
         <translation>Zeitüberschreitung bei der Controller-Antwort</translation>
     </message>
     <message>
-        <location line="+23"/>
-        <source>Map is available in memory but automatic saving failed: %1</source>
-        <translation>Die Karte ist im Speicher, aber das automatische Speichern ist fehlgeschlagen: %1</translation>
-    </message>
-    <message>
-        <location line="+13"/>
+        <location line="+39"/>
         <source>Engine shutting down</source>
         <translation>Wird beendet</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+60"/>
         <source>Application closing</source>
         <translation>Anwendung wird beendet</translation>
     </message>
     <message>
-        <location line="+43"/>
-        <source>Wait for the current operation before selecting a file</source>
-        <translation>Vor der Dateiauswahl den laufenden Vorgang abwarten</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>File not found: %1</source>
-        <translation>Datei nicht gefunden: %1</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Unable to open file %1: %2</source>
-        <translation>Datei %1 kann nicht geöffnet werden: %2</translation>
-    </message>
-    <message>
-        <location line="+27"/>
+        <location line="+37"/>
         <source>Settings can only be applied while the machine is idle</source>
         <translation>Einstellungen können nur übernommen werden, wenn die Maschine im Leerlauf ist</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+34"/>
         <source>Operation cancelled</source>
         <translation>Vorgang abgebrochen</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+18"/>
         <source>An operation is already active</source>
         <translation>Es läuft bereits ein Vorgang</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+539"/>
+        <location line="+472"/>
         <source>Wait until the machine has stopped</source>
         <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
-        <location line="-535"/>
+        <location line="-468"/>
         <source>Select a G-code file first</source>
         <translation>Zuerst eine G-Code-Datei wählen</translation>
     </message>
@@ -1600,7 +1580,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zuerst mit einem bereiten Controller mit leerer Befehlswarteschlange verbinden</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+22"/>
         <source>Controller interrupted the operation: %1</source>
         <translation>Der Controller hat den Vorgang unterbrochen: %1</translation>
     </message>
@@ -1610,12 +1590,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ein vollständiger Maschinenzustand im Zustand Bereit ist erforderlich</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+39"/>
         <source>Controller rejected a command: %1</source>
         <translation>Der Controller hat einen Befehl abgelehnt: %1</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Unexpected acknowledgement while acquiring machine state</source>
         <translation>Unerwartete Bestätigung beim Lesen des Maschinenzustands</translation>
     </message>
@@ -1625,12 +1605,13 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Unerwartete Bestätigung beim Senden des Programms</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+31"/>
         <source>G-code file is too large or cannot be rewound</source>
         <translation>Die G-Code-Datei ist zu groß oder kann nicht zurückgespult werden</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="-4"/>
+        <location line="+9"/>
         <source>Unable to read G-code file</source>
         <translation>G-Code-Datei kann nicht gelesen werden</translation>
     </message>
@@ -1640,35 +1621,58 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Die gespeicherte Karte gehört zu einer anderen Nullpunktverschiebung; erneut abtasten oder das passende Koordinatensystem wählen</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+30"/>
         <source>G-code line/output size limit exceeded</source>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="+277"/>
+        <location line="-311"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Command queue cleared</source>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+103"/>
+        <location line="+607"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+17"/>
         <source>Controller reset</source>
         <translation>Controller zurückgesetzt</translation>
     </message>
 </context>
 <context>
+    <name>QtGrbl::GrblEngine</name>
+    <message>
+        <location filename="../QtGrbl/grblengine.cpp" line="+90"/>
+        <source>Map is available in memory but automatic saving failed: %1</source>
+        <translation>Die Karte ist im Speicher, aber das automatische Speichern ist fehlgeschlagen: %1</translation>
+    </message>
+    <message>
+        <location line="+60"/>
+        <source>Wait for the current operation before selecting a file</source>
+        <translation>Vor der Dateiauswahl den laufenden Vorgang abwarten</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>File not found: %1</source>
+        <translation>Datei nicht gefunden: %1</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Unable to open file %1: %2</source>
+        <translation>Datei %1 kann nicht geöffnet werden: %2</translation>
+    </message>
+</context>
+<context>
     <name>QtGrbl::GrblGCodeState</name>
     <message>
-        <location filename="../QtGrbl/grblgcodestate.cpp" line="+399"/>
+        <location filename="../QtGrbl/grblgcodestate.cpp" line="+403"/>
         <source>rapid</source>
         <translation>Eilgang</translation>
     </message>
@@ -1796,12 +1800,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblProbeController</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+42"/>
-        <source>Probe command timed out</source>
-        <translation>Zeitüberschreitung beim Tastbefehl</translation>
-    </message>
-    <message>
-        <location line="+46"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+145"/>
         <source>Map dimensions must be finite and positive</source>
         <translation>Kartenabmessungen müssen endlich und positiv sein</translation>
     </message>
@@ -1811,12 +1810,50 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Das Raster braucht mindestens 2×2 Punkte und höchstens eine Million Messungen</translation>
     </message>
     <message>
+        <location line="+59"/>
+        <source>Invalid probing configuration: finite bounds, 2+ points per axis, positive feed, and clearance above depth are required</source>
+        <translation>Ungültige Antastkonfiguration: endliche Grenzen, mindestens 2 Punkte pro Achse, positiver Vorschub und Sicherheitshöhe über der Tiefe sind erforderlich</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>A completed map and local file are required</source>
+        <translation>Eine vollständige Karte und eine lokale Datei sind erforderlich</translation>
+    </message>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+75"/>
+        <source>Unable to save height map: %1</source>
+        <translation>Höhenkarte kann nicht gespeichert werden: %1</translation>
+    </message>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+14"/>
+        <source>A local map file is required</source>
+        <translation>Eine lokale Kartendatei ist erforderlich</translation>
+    </message>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+10"/>
+        <source>Unable to read map file or file too large</source>
+        <translation>Kartendatei nicht lesbar oder zu groß</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Invalid/incomplete height-map file</source>
+        <translation>Ungültige oder unvollständige Höhenkartendatei</translation>
+    </message>
+</context>
+<context>
+    <name>QtGrbl::GrblProbeSession</name>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+66"/>
+        <source>Probe command timed out</source>
+        <translation>Zeitüberschreitung beim Tastbefehl</translation>
+    </message>
+    <message>
         <location line="+61"/>
         <source>Invalid probing configuration: finite bounds, 2+ points per axis, positive feed, and clearance above depth are required</source>
         <translation>Ungültige Antastkonfiguration: endliche Grenzen, mindestens 2 Punkte pro Achse, positiver Vorschub und Sicherheitshöhe über der Tiefe sind erforderlich</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+7"/>
         <source>Run Find Z 0 before probing the grid</source>
         <translation>Vor dem Rasterscan „Z 0 finden“ ausführen</translation>
     </message>
@@ -1841,12 +1878,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Die Sicherheitshöhe liegt unter dem aktuellen Werkstück-Z; eine höhere wählen</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Invalid scan grid</source>
         <translation>Ungültiges Tastraster</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+25"/>
         <source>A complete, idle machine snapshot is required</source>
         <translation>Ein vollständiger Maschinenzustand im Zustand Bereit ist erforderlich</translation>
     </message>
@@ -1874,40 +1911,40 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Invalid Find Z 0 result</source>
         <translation>Ungültiges Ergebnis von „Z 0 finden“</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+35"/>
         <source>Probe travel time exceeds 24 hours</source>
         <translation>Die Antastdauer überschreitet 24 Stunden</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+29"/>
         <source>Controller interrupted probing: %1</source>
         <translation>Der Controller hat das Antasten unterbrochen: %1</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Probe failed or duplicate result received</source>
         <translation>Antasten fehlgeschlagen oder doppeltes Ergebnis empfangen</translation>
     </message>
     <message>
-        <location line="-138"/>
-        <location line="+147"/>
+        <location line="-143"/>
+        <location line="+152"/>
         <source>Malformed probe coordinates</source>
         <translation>Fehlerhafte Tastkoordinaten</translation>
     </message>
     <message>
-        <location line="-138"/>
-        <location line="+149"/>
+        <location line="-143"/>
+        <location line="+155"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation>Das Tastergebnis liegt außerhalb der erwarteten Position oder des Wegs</translation>
     </message>
     <message>
-        <location line="-70"/>
-        <location line="+81"/>
+        <location line="-75"/>
+        <location line="+87"/>
         <source>Unexpected command acknowledgement during probing</source>
         <translation>Unerwartete Befehlsbestätigung beim Antasten</translation>
     </message>
@@ -1917,8 +1954,8 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Der Controller hat einen Tastbefehl abgelehnt</translation>
     </message>
     <message>
-        <location line="-143"/>
-        <location line="+176"/>
+        <location line="-149"/>
+        <location line="+184"/>
         <source>Probe acknowledged without a successful contact report</source>
         <translation>Tastbefehl ohne erfolgreiche Kontaktmeldung bestätigt</translation>
     </message>
@@ -1928,40 +1965,15 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Prüfung von Z 0 fehlgeschlagen: die Stelle von „Z 0 finden“ ergibt Z %1 mm statt 0. Die Tastplatte entfernen, falls sie noch aufliegt, oder „Z 0 finden“ erneut ausführen</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Invalid probe height</source>
         <translation>Ungültige Tasthöhe</translation>
-    </message>
-    <message>
-        <location line="+69"/>
-        <source>A completed map and local file are required</source>
-        <translation>Eine vollständige Karte und eine lokale Datei sind erforderlich</translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>Unable to save height map: %1</source>
-        <translation>Höhenkarte kann nicht gespeichert werden: %1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>A local map file is required</source>
-        <translation>Eine lokale Kartendatei ist erforderlich</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Unable to read map file or file too large</source>
-        <translation>Kartendatei nicht lesbar oder zu groß</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Invalid/incomplete height-map file</source>
-        <translation>Ungültige oder unvollständige Höhenkartendatei</translation>
     </message>
 </context>
 <context>
     <name>QtGrbl::GrblStatus</name>
     <message>
-        <location filename="../QtGrbl/grblstatus.cpp" line="+258"/>
+        <location filename="../QtGrbl/grblstatus.cpp" line="+265"/>
         <source>Idle</source>
         <translation>Bereit</translation>
     </message>

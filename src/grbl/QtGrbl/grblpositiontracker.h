@@ -33,23 +33,20 @@
 namespace QtGrbl {
 
 class GrblResponse;
-class GrblSettingsModel;
-class GrblStatus;
 
 // Decides, in one place, what the controller's events mean for positions:
 // - whether the machine is homed (jogs may run to the envelope's margins),
 //   following grblmachinereference.h;
 // - when a position measured earlier (the found Z zero) no longer holds;
 // - when the height map may no longer apply to the work (compensation off).
-// The engine feeds it what GRBL reports and acknowledges; the jog and probe
-// controllers act on its answers. Owned by GrblEngine.
+// It reads only what GRBL sends (status reports, $22 in $$ replies) and what
+// it acknowledges, so it runs beside the transport. Owned by GrblController.
 class GrblPositionTracker : public QObject
 {
     Q_OBJECT
 
 public:
-    GrblPositionTracker(GrblStatus *status, GrblSettingsModel *settings,
-                        QObject *parent = nullptr);
+    explicit GrblPositionTracker(QObject *parent = nullptr);
 
     MachineReference reference() const { return m_reference; }
     // A $H was acknowledged and nothing since lost the position.
@@ -57,13 +54,14 @@ public:
     // $22: homing is available.
     bool homingEnabled() const { return m_homingEnabled; }
 
-    // Every line from GRBL: alarms, banners, sleep and $RST messages.
+    // Every line from GRBL: status reports, $22, alarms, banners, sleep and
+    // $RST messages.
     void receiveReply(const GrblResponse &reply);
     // Every acknowledged line: $H, $X and steps/mm writes.
     void commandAcknowledged(const QByteArray &command, bool success);
     // A startup banner no reset asked for: GRBL restarted, MPos is 0 again.
     void controllerRebooted();
-    // Another controller may answer next.
+    // Another controller may answer next; its state and $22 are unknown.
     void disconnected();
     // A stop found GRBL in Alarm: its ALARM: line may have been lost.
     void alarmDuringStop();
@@ -74,6 +72,8 @@ public:
     void userReset();
 
 signals:
+    // homed() or homingEnabled() changed.
+    void referenceChanged();
     // Positions measured before (the found Z zero) no longer hold: the
     // machine position or its scale may have changed.
     void positionLost();
@@ -84,8 +84,11 @@ signals:
 
 private:
     void update(MachineReferenceEvent event);
+    bool apply(MachineReferenceEvent event); // True if homed() changed.
+    void setHomingEnabled(bool enabled);
 
     MachineReference m_reference = MachineReference::NotHomed;
+    QByteArray m_state; // The last reported state name; empty when unknown.
     bool m_homingEnabled = false;
     bool m_expectOwnBanner = false;
 };

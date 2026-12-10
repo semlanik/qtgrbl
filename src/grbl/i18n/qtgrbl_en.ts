@@ -1445,7 +1445,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+36"/>
         <source>Probe grid</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1525,66 +1525,46 @@ Drag to rotate · Scroll to zoom</source>
     </message>
 </context>
 <context>
-    <name>QtGrbl::GrblEngine</name>
+    <name>QtGrbl::GrblController</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+106"/>
+        <location filename="../QtGrbl/grblcontroller.cpp" line="+102"/>
         <location line="+12"/>
         <source>Controller response timed out</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
-        <source>Map is available in memory but automatic saving failed: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+13"/>
+        <location line="+39"/>
         <source>Engine shutting down</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+60"/>
         <source>Application closing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+43"/>
-        <source>Wait for the current operation before selecting a file</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>File not found: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Unable to open file %1: %2</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+27"/>
+        <location line="+37"/>
         <source>Settings can only be applied while the machine is idle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+34"/>
         <source>Operation cancelled</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+18"/>
         <source>An operation is already active</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+539"/>
+        <location line="+472"/>
         <source>Wait until the machine has stopped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-535"/>
+        <location line="-468"/>
         <source>Select a G-code file first</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1599,7 +1579,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+22"/>
         <source>Controller interrupted the operation: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1609,12 +1589,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+39"/>
         <source>Controller rejected a command: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Unexpected acknowledgement while acquiring machine state</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1624,12 +1604,13 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+31"/>
         <source>G-code file is too large or cannot be rewound</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="-4"/>
+        <location line="+9"/>
         <source>Unable to read G-code file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1639,35 +1620,58 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+30"/>
         <source>G-code line/output size limit exceeded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+277"/>
+        <location line="-311"/>
         <source>Serial port disconnected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Command queue cleared</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+103"/>
+        <location line="+607"/>
         <source>Operation stopped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+17"/>
         <source>Controller reset</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>QtGrbl::GrblEngine</name>
+    <message>
+        <location filename="../QtGrbl/grblengine.cpp" line="+90"/>
+        <source>Map is available in memory but automatic saving failed: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+60"/>
+        <source>Wait for the current operation before selecting a file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>File not found: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Unable to open file %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
     <name>QtGrbl::GrblGCodeState</name>
     <message>
-        <location filename="../QtGrbl/grblgcodestate.cpp" line="+399"/>
+        <location filename="../QtGrbl/grblgcodestate.cpp" line="+403"/>
         <source>rapid</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1795,12 +1799,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblProbeController</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+42"/>
-        <source>Probe command timed out</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+46"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+145"/>
         <source>Map dimensions must be finite and positive</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1810,12 +1809,50 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+59"/>
+        <source>Invalid probing configuration: finite bounds, 2+ points per axis, positive feed, and clearance above depth are required</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>A completed map and local file are required</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+75"/>
+        <source>Unable to save height map: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+14"/>
+        <source>A local map file is required</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+10"/>
+        <source>Unable to read map file or file too large</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Invalid/incomplete height-map file</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>QtGrbl::GrblProbeSession</name>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+66"/>
+        <source>Probe command timed out</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+61"/>
         <source>Invalid probing configuration: finite bounds, 2+ points per axis, positive feed, and clearance above depth are required</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+7"/>
         <source>Run Find Z 0 before probing the grid</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1840,12 +1877,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Invalid scan grid</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+25"/>
         <source>A complete, idle machine snapshot is required</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1873,40 +1910,40 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Invalid Find Z 0 result</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+35"/>
         <source>Probe travel time exceeds 24 hours</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+29"/>
         <source>Controller interrupted probing: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Probe failed or duplicate result received</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-138"/>
-        <location line="+147"/>
+        <location line="-143"/>
+        <location line="+152"/>
         <source>Malformed probe coordinates</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-138"/>
-        <location line="+149"/>
+        <location line="-143"/>
+        <location line="+155"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-70"/>
-        <location line="+81"/>
+        <location line="-75"/>
+        <location line="+87"/>
         <source>Unexpected command acknowledgement during probing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1916,8 +1953,8 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-143"/>
-        <location line="+176"/>
+        <location line="-149"/>
+        <location line="+184"/>
         <source>Probe acknowledged without a successful contact report</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1927,40 +1964,15 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Invalid probe height</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+69"/>
-        <source>A completed map and local file are required</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>Unable to save height map: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>A local map file is required</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Unable to read map file or file too large</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Invalid/incomplete height-map file</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
     <name>QtGrbl::GrblStatus</name>
     <message>
-        <location filename="../QtGrbl/grblstatus.cpp" line="+258"/>
+        <location filename="../QtGrbl/grblstatus.cpp" line="+265"/>
         <source>Idle</source>
         <translation type="unfinished"></translation>
     </message>

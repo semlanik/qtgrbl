@@ -25,26 +25,35 @@
 
 #pragma once
 
+#include <QAbstractListModel>
+#include <QDateTime>
 #include <QUrl>
 
+#include <deque>
 #include <list>
 
 #include "grblconsolerecord.h"
 #include "qmlsingletonebase.h"
 #include "qtgrblcommon.h"
-#include "universallistmodel.h"
 
 namespace QtGrbl {
 
-class GrblConsole : public UniversalListModel<GrblConsoleRecord>
+class GrblConsole : public QAbstractListModel
 {
     Q_OBJECT
-    QML_SINGLETON
+    Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(bool noStatus READ noStatus WRITE setNoStatus NOTIFY noStatusChanged)
     Q_PROPERTY(QString recentInput READ recentInput WRITE setUserInput NOTIFY recentInputChanged)
 public:
+    enum Role { TypeRole = Qt::UserRole + 1, TimestampRole, LogRole };
+
     GrblConsole(QObject *parent = nullptr);
-    virtual ~GrblConsole() = default;
+    ~GrblConsole() override = default;
+
+    int rowCount(const QModelIndex &parent = { }) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+    int count() const { return int(m_records.size()); }
 
     static GrblConsole *instance()
     {
@@ -79,6 +88,7 @@ signals:
     //! Do not use this method directly
     void sendCommand(const QString &command, QtGrbl::CommandPriority prio);
 
+    void countChanged();
     void recentInputChanged(QString recentInput);
 
     void noStatusChanged(bool noStatus);
@@ -87,7 +97,14 @@ private:
     static constexpr int MaxRecords = 5000;
     static constexpr int TrimRecords = 500; // Dropped at once, oldest first.
     static constexpr size_t MaxHistory = 500;
-    void addRecord(GrblConsoleRecord *record);
+    struct Record
+    {
+        GrblConsoleRecord::Type type;
+        QDateTime timestamp;
+        QString log;
+    };
+    void addRecord(GrblConsoleRecord::Type type, const QByteArray &buffer);
+    std::deque<Record> m_records;
     std::list<QString> m_inputHistory;
     std::list<QString>::const_iterator m_inputHistoryPointer;
     QString m_recentInput;

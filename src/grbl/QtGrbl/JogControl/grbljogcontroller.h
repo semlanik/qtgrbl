@@ -25,7 +25,6 @@
 
 #pragma once
 
-#include <QElapsedTimer>
 #include <QObject>
 #include <QtQmlIntegration>
 
@@ -117,9 +116,6 @@ signals:
 private:
     bool jogImpl(qreal x, qreal y, qreal z);
     bool jogImpl(const QByteArray &command);
-    void sendCancel();
-    void send(const QByteArray &command);
-    void acknowledged(const QByteArray &command, bool success);
 
     qreal m_xUpperLimit = 0.0;
     qreal m_xLowerLimit = 0.0;
@@ -129,12 +125,6 @@ private:
     qreal m_zLowerLimit = 0.0;
     qreal m_feedRate = 250.0; // DefaultFeedRate in the .cpp
     GrblEngine *m_engine = nullptr;
-    QByteArray m_pendingJog; // Waits for the previous jog's cancel to complete.
-    // The last $J= sent, until GRBL acknowledges it; GRBL enters Jog only when
-    // it parses the line, and drops a 0x85 that arrives before then.
-    QByteArray m_unackedJog;
-    QElapsedTimer m_unackedSince;
-    bool m_cancelOnAck = false;
     // $20: GRBL refuses (error:15) a jog whose target leaves [-travel, 0],
     // homed or not.
     bool m_softLimits = false;

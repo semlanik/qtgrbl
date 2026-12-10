@@ -26,8 +26,6 @@
 #include "grblpositiontracker.h"
 
 #include "grblresponse.h"
-#include "grblsettingsmodel.h"
-#include "grblstatus.h"
 #include "qtgrblcommon.h"
 
 #include <QLoggingCategory>
@@ -39,32 +37,34 @@ Q_STATIC_LOGGING_CATEGORY(PositionTraces, "qtgrbl.position.traces")
 
 namespace QtGrbl {
 
-GrblPositionTracker::GrblPositionTracker(GrblStatus *status, GrblSettingsModel *settings,
-                                         QObject *parent)
-    : QObject(parent)
-{
-    Q_ASSERT(status != nullptr);
-    Q_ASSERT(settings != nullptr);
-    connect(status, &GrblStatus::grblStateChanged, this, [this, status] {
-        update(status->grblState() == GrblStatus::GrblState::Alarm
-                   ? MachineReferenceEvent::AlarmEntered
-                   : MachineReferenceEvent::NotInAlarm);
-    });
-    connect(settings, &GrblSettingsModel::settingUpdated, this, [this, settings](int code) {
-        if (code != 22)
-            return;
-        const auto *setting = static_cast<const BoolSetting *>(settings->setting(code));
-        const bool value = setting && setting->value;
-        // Changed, or cleared by a disconnect: home again.
-        if (m_homingEnabled != value)
-            update(MachineReferenceEvent::HomingSettingChanged);
-        m_homingEnabled = value;
-    });
-}
+GrblPositionTracker::GrblPositionTracker(QObject *parent) : QObject(parent) { }
 
 void GrblPositionTracker::receiveReply(const GrblResponse &reply)
 {
     switch (reply.kind()) {
+    case GrblResponse::Kind::Status: {
+        // Entering Alarm, or any other state change (leaving it).
+        const auto state = reply.stateName().toByteArray();
+        if (state != m_state) {
+            m_state = state;
+            update(state == "Alarm" ? MachineReferenceEvent::AlarmEntered
+                                    : MachineReferenceEvent::NotInAlarm);
+        }
+        break;
+    }
+    case GrblResponse::Kind::Setting: {
+        // $22=<0|1> from $$: homing enabled. A change asks for homing again.
+        const auto line = reply.line();
+        if (line.startsWith("$22=")) {
+            bool ok = false;
+            const int value = line.mid(4).toInt(&ok);
+            // GRBL reports the flag as 0 or 1 (report.c); like the settings
+            // model, ignore anything else.
+            if (ok && (value == 0 || value == 1))
+                setHomingEnabled(value == 1);
+        }
+        break;
+    }
     case GrblResponse::Kind::Banner:
         // After the engine's own hold-then-reset the position survived. Any
         // other reset may have hit a moving machine.
@@ -126,6 +126,10 @@ void GrblPositionTracker::controllerRebooted()
 void GrblPositionTracker::disconnected()
 {
     m_expectOwnBanner = false;
+    // The models clear: no state is reported and $22 is unknown.
+    if (!std::exchange(m_state, { }).isEmpty())
+        update(MachineReferenceEvent::NotInAlarm);
+    setHomingEnabled(false);
     emit compensationLost();
     emit positionLost();
 }
@@ -147,14 +151,31 @@ void GrblPositionTracker::userReset()
     emit compensationLost();
 }
 
+void GrblPositionTracker::setHomingEnabled(bool enabled)
+{
+    if (m_homingEnabled == enabled)
+        return;
+    m_homingEnabled = enabled;
+    apply(MachineReferenceEvent::HomingSettingChanged);
+    emit referenceChanged(); // homingEnabled() changed, homed() perhaps too.
+}
+
 void GrblPositionTracker::update(MachineReferenceEvent event)
 {
+    if (apply(event))
+        emit referenceChanged();
+}
+
+bool GrblPositionTracker::apply(MachineReferenceEvent event)
+{
     const auto next = nextMachineReference(m_reference, event);
-    if (next != m_reference) {
-        qCDebug(PositionTraces, "Machine reference %s -> %s on %s", name(m_reference), name(next),
-                name(event));
-    }
+    if (next == m_reference)
+        return false;
+    qCDebug(PositionTraces, "Machine reference %s -> %s on %s", name(m_reference), name(next),
+            name(event));
+    const bool wasHomed = homed();
     m_reference = next;
+    return homed() != wasHomed;
 }
 
 } // namespace QtGrbl

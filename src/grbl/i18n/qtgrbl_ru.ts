@@ -1445,7 +1445,7 @@
         <translation>Перед измерением сетки выполните «Найти Z 0»</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+36"/>
         <source>Probe grid</source>
         <translation>Измерить сетку</translation>
     </message>
@@ -1526,66 +1526,46 @@ Drag to rotate · Scroll to zoom</source>
     </message>
 </context>
 <context>
-    <name>QtGrbl::GrblEngine</name>
+    <name>QtGrbl::GrblController</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+106"/>
+        <location filename="../QtGrbl/grblcontroller.cpp" line="+102"/>
         <location line="+12"/>
         <source>Controller response timed out</source>
         <translation>Истекло время ожидания ответа контроллера</translation>
     </message>
     <message>
-        <location line="+23"/>
-        <source>Map is available in memory but automatic saving failed: %1</source>
-        <translation>Карта есть в памяти, но автосохранение не удалось: %1</translation>
-    </message>
-    <message>
-        <location line="+13"/>
+        <location line="+39"/>
         <source>Engine shutting down</source>
         <translation>Завершение работы</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+60"/>
         <source>Application closing</source>
         <translation>Приложение закрывается</translation>
     </message>
     <message>
-        <location line="+43"/>
-        <source>Wait for the current operation before selecting a file</source>
-        <translation>Дождитесь завершения текущей операции перед выбором файла</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>File not found: %1</source>
-        <translation>Файл не найден: %1</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Unable to open file %1: %2</source>
-        <translation>Не удалось открыть файл %1: %2</translation>
-    </message>
-    <message>
-        <location line="+27"/>
+        <location line="+37"/>
         <source>Settings can only be applied while the machine is idle</source>
         <translation>Настройки можно применить, только когда станок простаивает</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+34"/>
         <source>Operation cancelled</source>
         <translation>Операция отменена</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+18"/>
         <source>An operation is already active</source>
         <translation>Операция уже выполняется</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+539"/>
+        <location line="+472"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="-535"/>
+        <location line="-468"/>
         <source>Select a G-code file first</source>
         <translation>Сначала выберите файл G-кода</translation>
     </message>
@@ -1600,7 +1580,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Сначала подключитесь к контроллеру в ожидании с пустой очередью команд</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+22"/>
         <source>Controller interrupted the operation: %1</source>
         <translation>Контроллер прервал операцию: %1</translation>
     </message>
@@ -1610,12 +1590,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Требуется полный снимок состояния станка в ожидании</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+39"/>
         <source>Controller rejected a command: %1</source>
         <translation>Контроллер отклонил команду: %1</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Unexpected acknowledgement while acquiring machine state</source>
         <translation>Неожиданное подтверждение при чтении состояния станка</translation>
     </message>
@@ -1625,12 +1605,13 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Неожиданное подтверждение при передаче программы</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+31"/>
         <source>G-code file is too large or cannot be rewound</source>
         <translation>Файл G-кода слишком большой или не перематывается</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="-4"/>
+        <location line="+9"/>
         <source>Unable to read G-code file</source>
         <translation>Не удалось прочитать файл G-кода</translation>
     </message>
@@ -1640,35 +1621,58 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Сохранённая карта относится к другому рабочему смещению; измерьте заново или выберите соответствующую систему координат</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+30"/>
         <source>G-code line/output size limit exceeded</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="+277"/>
+        <location line="-311"/>
         <source>Serial port disconnected</source>
         <translation>Последовательный порт отключён</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Command queue cleared</source>
         <translation>Очередь команд очищена</translation>
     </message>
     <message>
-        <location line="+103"/>
+        <location line="+607"/>
         <source>Operation stopped</source>
         <translation>Операция остановлена</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+17"/>
         <source>Controller reset</source>
         <translation>Контроллер сброшен</translation>
     </message>
 </context>
 <context>
+    <name>QtGrbl::GrblEngine</name>
+    <message>
+        <location filename="../QtGrbl/grblengine.cpp" line="+90"/>
+        <source>Map is available in memory but automatic saving failed: %1</source>
+        <translation>Карта есть в памяти, но автосохранение не удалось: %1</translation>
+    </message>
+    <message>
+        <location line="+60"/>
+        <source>Wait for the current operation before selecting a file</source>
+        <translation>Дождитесь завершения текущей операции перед выбором файла</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>File not found: %1</source>
+        <translation>Файл не найден: %1</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Unable to open file %1: %2</source>
+        <translation>Не удалось открыть файл %1: %2</translation>
+    </message>
+</context>
+<context>
     <name>QtGrbl::GrblGCodeState</name>
     <message>
-        <location filename="../QtGrbl/grblgcodestate.cpp" line="+399"/>
+        <location filename="../QtGrbl/grblgcodestate.cpp" line="+403"/>
         <source>rapid</source>
         <translation>ускоренно</translation>
     </message>
@@ -1796,12 +1800,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblProbeController</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+42"/>
-        <source>Probe command timed out</source>
-        <translation>Истекло время команды щупа</translation>
-    </message>
-    <message>
-        <location line="+46"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+145"/>
         <source>Map dimensions must be finite and positive</source>
         <translation>Размеры карты должны быть конечными и положительными</translation>
     </message>
@@ -1811,12 +1810,50 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Сетке нужно не меньше 2×2 точек и не больше миллиона измерений</translation>
     </message>
     <message>
+        <location line="+59"/>
+        <source>Invalid probing configuration: finite bounds, 2+ points per axis, positive feed, and clearance above depth are required</source>
+        <translation>Неверные параметры измерения: нужны конечные границы, от 2 точек по каждой оси, положительная подача и безопасная высота выше глубины</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>A completed map and local file are required</source>
+        <translation>Нужны готовая карта и локальный файл</translation>
+    </message>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+75"/>
+        <source>Unable to save height map: %1</source>
+        <translation>Не удалось сохранить карту высот: %1</translation>
+    </message>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+14"/>
+        <source>A local map file is required</source>
+        <translation>Нужен локальный файл карты</translation>
+    </message>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+10"/>
+        <source>Unable to read map file or file too large</source>
+        <translation>Не удалось прочитать файл карты, или он слишком большой</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Invalid/incomplete height-map file</source>
+        <translation>Неверный или неполный файл карты высот</translation>
+    </message>
+</context>
+<context>
+    <name>QtGrbl::GrblProbeSession</name>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+66"/>
+        <source>Probe command timed out</source>
+        <translation>Истекло время команды щупа</translation>
+    </message>
+    <message>
         <location line="+61"/>
         <source>Invalid probing configuration: finite bounds, 2+ points per axis, positive feed, and clearance above depth are required</source>
         <translation>Неверные параметры измерения: нужны конечные границы, от 2 точек по каждой оси, положительная подача и безопасная высота выше глубины</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+7"/>
         <source>Run Find Z 0 before probing the grid</source>
         <translation>Перед измерением сетки выполните «Найти Z 0»</translation>
     </message>
@@ -1841,12 +1878,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Безопасная высота ниже текущего рабочего Z; выберите выше</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Invalid scan grid</source>
         <translation>Неверная сетка измерений</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+25"/>
         <source>A complete, idle machine snapshot is required</source>
         <translation>Требуется полный снимок состояния станка в ожидании</translation>
     </message>
@@ -1874,40 +1911,40 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Invalid Find Z 0 result</source>
         <translation>Недопустимый результат «Найти Z 0»</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+35"/>
         <source>Probe travel time exceeds 24 hours</source>
         <translation>Время измерения превышает 24 часа</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+29"/>
         <source>Controller interrupted probing: %1</source>
         <translation>Контроллер прервал измерение: %1</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Probe failed or duplicate result received</source>
         <translation>Измерение не удалось или получен повторный результат</translation>
     </message>
     <message>
-        <location line="-138"/>
-        <location line="+147"/>
+        <location line="-143"/>
+        <location line="+152"/>
         <source>Malformed probe coordinates</source>
         <translation>Некорректные координаты щупа</translation>
     </message>
     <message>
-        <location line="-138"/>
-        <location line="+149"/>
+        <location line="-143"/>
+        <location line="+155"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation>Результат измерения вне ожидаемой позиции или хода</translation>
     </message>
     <message>
-        <location line="-70"/>
-        <location line="+81"/>
+        <location line="-75"/>
+        <location line="+87"/>
         <source>Unexpected command acknowledgement during probing</source>
         <translation>Неожиданное подтверждение команды во время измерения</translation>
     </message>
@@ -1917,8 +1954,8 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Контроллер отклонил команду щупа</translation>
     </message>
     <message>
-        <location line="-143"/>
-        <location line="+176"/>
+        <location line="-149"/>
+        <location line="+184"/>
         <source>Probe acknowledged without a successful contact report</source>
         <translation>Команда щупа подтверждена без отчёта о касании</translation>
     </message>
@@ -1928,40 +1965,15 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Проверка Z 0 не пройдена: в точке «Найти Z 0» измерено Z %1 мм вместо 0. Уберите пластину щупа, если она ещё лежит, или выполните «Найти Z 0» снова</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Invalid probe height</source>
         <translation>Неверная измеренная высота</translation>
-    </message>
-    <message>
-        <location line="+69"/>
-        <source>A completed map and local file are required</source>
-        <translation>Нужны готовая карта и локальный файл</translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>Unable to save height map: %1</source>
-        <translation>Не удалось сохранить карту высот: %1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>A local map file is required</source>
-        <translation>Нужен локальный файл карты</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Unable to read map file or file too large</source>
-        <translation>Не удалось прочитать файл карты, или он слишком большой</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Invalid/incomplete height-map file</source>
-        <translation>Неверный или неполный файл карты высот</translation>
     </message>
 </context>
 <context>
     <name>QtGrbl::GrblStatus</name>
     <message>
-        <location filename="../QtGrbl/grblstatus.cpp" line="+258"/>
+        <location filename="../QtGrbl/grblstatus.cpp" line="+265"/>
         <source>Idle</source>
         <translation>Ожидание</translation>
     </message>

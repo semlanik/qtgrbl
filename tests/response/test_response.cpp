@@ -25,9 +25,6 @@
 
 #include "grblpositiontracker.h"
 #include "grblresponse.h"
-#include "grblsettingsmodel.h"
-#include "grblstatus.h"
-#include "pausabletimer.h"
 
 #include <QSignalSpy>
 #include <QtTest>
@@ -46,12 +43,11 @@ private slots:
     void status();
     void message();
 
-    void pausableTimer();
-
     void trackerHoming();
     void trackerAlarmKeepingPosition();
     void trackerAlarmLosingPosition();
     void trackerHomingSetting();
+    void trackerStateChanges();
     void trackerResets();
     void trackerPositionEvents();
 };
@@ -135,48 +131,10 @@ void ResponseTest::message()
     QVERIFY(GrblResponse("[GC:G0 G54]").message().isEmpty());
 }
 
-// Paused, a deadline does not run; resumed, it starts the full interval
-// again. One stopped (or fired) meanwhile stays stopped.
-void ResponseTest::pausableTimer()
-{
-    PausableTimer timer;
-    int fired = 0;
-    QObject context;
-    timer.onTimeout(&context, [&fired] { ++fired; });
-    timer.start(10000);
-    QVERIFY(timer.isActive());
-    timer.setPaused(true);
-    QVERIFY(timer.isPaused());
-    QVERIFY(!timer.isActive());
-    timer.setPaused(false);
-    QVERIFY(timer.isActive());
-    QVERIFY(timer.remainingTime() > 9000);
-
-    timer.setPaused(true);
-    timer.start(20000); // Armed for the resume, not running.
-    QVERIFY(!timer.isActive());
-    timer.setPaused(false);
-    QVERIFY(timer.isActive());
-    QCOMPARE(timer.interval(), 20000);
-
-    timer.setPaused(true);
-    timer.stop();
-    timer.setPaused(false);
-    QVERIFY(!timer.isActive());
-
-    timer.start(1);
-    QTRY_COMPARE(fired, 1);
-    timer.setPaused(true);
-    timer.setPaused(false);
-    QVERIFY(!timer.isActive()); // It fired: nothing to resume.
-}
-
 namespace {
 struct Machine
 {
-    GrblStatus status;
-    GrblSettingsModel settings;
-    GrblPositionTracker tracker{ &status, &settings };
+    GrblPositionTracker tracker;
     QSignalSpy lost{ &tracker, &GrblPositionTracker::positionLost };
     QSignalSpy homing{ &tracker, &GrblPositionTracker::homingCompleted };
     QSignalSpy compensation{ &tracker, &GrblPositionTracker::compensationLost };
@@ -184,11 +142,11 @@ struct Machine
     void report(const QByteArray &line) { tracker.receiveReply(GrblResponse(line)); }
     void state(const QByteArray &state)
     {
-        status.parseRawData("<" + state + "|MPos:0.000,0.000,0.000|FS:0,0>");
+        report("<" + state + "|MPos:0.000,0.000,0.000|FS:0,0>\r\n");
     }
     void home()
     {
-        settings.parseItemData("$22=1");
+        report("$22=1\r\n");
         tracker.commandAcknowledged("$H", true);
         state("Idle");
     }
@@ -264,13 +222,44 @@ void ResponseTest::trackerHomingSetting()
     Machine m;
     m.home();
     m.clearSpies();
-    m.settings.parseItemData("$22=1"); // Unchanged.
+    QSignalSpy changed{ &m.tracker, &GrblPositionTracker::referenceChanged };
+    m.report("$22=1"); // Unchanged.
     QVERIFY(m.tracker.homed());
-    m.settings.parseItemData("$22=0");
+    QCOMPARE(changed.size(), 0);
+    // GRBL reports the flag as 0 or 1: anything else is ignored.
+    m.report("$22=2");
+    m.report("$22=-1");
+    m.report("$22=x");
+    QVERIFY(m.tracker.homingEnabled());
+    QCOMPARE(changed.size(), 0);
+    m.report("$22=0");
+    QCOMPARE(changed.size(), 1); // Both homed and homingEnabled changed: one signal.
     QVERIFY(!m.tracker.homed());
     QVERIFY(!m.tracker.homingEnabled());
     QCOMPARE(m.lost.size(), 0);
     QCOMPARE(m.compensation.size(), 0);
+
+    // A disconnect forgets $22 (the settings are cleared) and with it homing.
+    m.home();
+    QVERIFY(m.tracker.homed());
+    m.tracker.disconnected();
+    QVERIFY(!m.tracker.homed());
+    QVERIFY(!m.tracker.homingEnabled());
+}
+
+// Leaving the Alarm state (any other report) ends an alarm that kept the
+// position, as before.
+void ResponseTest::trackerStateChanges()
+{
+    Machine m;
+    m.home();
+    m.report("ALARM:2");
+    m.state("Alarm");
+    QCOMPARE(m.tracker.reference(), MachineReference::HomedInAlarm);
+    m.state("Alarm"); // Unchanged state: no event.
+    QCOMPARE(m.tracker.reference(), MachineReference::HomedInAlarm);
+    m.state("Idle");
+    QCOMPARE(m.tracker.reference(), MachineReference::Homed);
 }
 
 // The banner after the engine's own stop keeps compensation; any other reset

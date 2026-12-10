@@ -44,8 +44,6 @@ qt_add_resources(qtgrbl res
 )
 
 qt_add_library(QtGrblCommon SHARED
-    universallistmodel.cpp universallistmodel.h
-    universallistmodelbase.cpp
     grblabstractdatamodel.cpp grblabstractdatamodel.h
     qtgrblcommon.h
     qtgrblcommon.cpp

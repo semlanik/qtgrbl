@@ -1,0 +1,197 @@
+/*
+ * MIT License
+ *
+ * Copyright (c) 2026 Alexey Edelev <semlanik@gmail.com>
+ *
+ * This file is part of QtGrbl project https://github.com/semlanik/qtgrbl
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy of this
+ * software and associated documentation files (the "Software"), to deal in the Software
+ * without restriction, including without limitation the rights to use, copy, modify,
+ * merge, publish, distribute, sublicense, and/or sell copies of the Software, and
+ * to permit persons to whom the Software is furnished to do so, subject to the following
+ * conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all copies
+ * or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+ * PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+ * FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+ * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ * DEALINGS IN THE SOFTWARE.
+ */
+
+#pragma once
+
+#include "grblheightmap.h"
+#include "grblheightmapstore.h"
+#include "grblmachinesnapshot.h"
+#include "grblresponse.h"
+
+#include <QObject>
+#include <QTimer>
+#include <QPointF>
+#include <QRectF>
+
+namespace QtGrbl {
+
+// What a successful Find Z 0 left, in machine coordinates (mm): the active
+// coordinate system, the machine Z of the new work Z 0 (contact minus plate
+// thickness, with G92 Z at 0) and the contact's XY.
+struct ProbeZeroReference
+{
+    int coordinateSystem = 54;
+    double machineZ = 0;
+    QPointF machineXY;
+};
+
+// The probing configuration a session runs with: GrblProbeController's
+// values, copied when the operation starts.
+struct ProbeSettings
+{
+    QRectF rect{ 0, 0, 10, 10 };
+    GridSize size{ 3, 3 };
+    double safeZ = 5, probeDepth = -1, feedRate = 100;
+    double plateThickness = 0, zeroDistance = 10;
+    // A grid scan can run with these: finite bounds, 2+ points per axis, a
+    // positive feed and clearance above depth.
+    bool valid() const;
+};
+
+// Whether a map probed against mapContext applies to a machine in context:
+// the same coordinate system, report units and offsets.
+bool probeContextMatches(const MachineSnapshot &mapContext, const MachineSnapshot &context);
+
+// Runs probing against GRBL: the grid scan (which checks the found zero
+// first) and Find Z 0, one command at a time, with their deadlines. It also
+// holds what those runs leave that later commands depend on: the found Z
+// zero and the height map that compensates jobs. It lives beside the
+// transport (GrblController); GrblProbeController shows its state in QML and
+// asks it for changes.
+class GrblProbeSession : public QObject
+{
+    Q_OBJECT
+public:
+    // The scan re-probes the Find Z 0 spot first and aborts if it reads
+    // further than this (plus report and step rounding) from work Z 0.
+    static constexpr double ZeroCheckTolerance = 0.1;
+
+    explicit GrblProbeSession(QObject *parent = nullptr);
+
+    bool busy() const { return m_session != Session::None; }
+    bool findingZero() const { return m_session == Session::FindZero; }
+    QString error() const { return m_error; }
+    int samples() const { return m_samples; }
+
+    bool zeroFound() const { return m_zeroFound; }
+    const ProbeZeroReference &zeroReference() const { return m_zeroReference; }
+    // A non-finite reference forgets the zero instead.
+    void setZeroReference(const ProbeZeroReference &reference);
+    // The position or the offsets may have changed: disconnect, reboot,
+    // homing, an alarm that loses position.
+    void forgetZero();
+
+    // The map jobs are compensated with, while compensating().
+    bool compensating() const { return m_compensating; }
+    const StoredHeightMap &compensation() const { return m_compensation; }
+    // Off at any time; on only with a valid map and no session running.
+    void setCompensation(bool enabled, const QtGrbl::StoredHeightMap &map = { });
+    bool compensationMatches(const MachineSnapshot &context) const
+    {
+        return m_compensating && probeContextMatches(m_compensation.context, context);
+    }
+
+    // Requires zeroFound(), a snapshot whose coordinate system and total Z
+    // offset still match it, clearance above and depth below the check's
+    // tolerance; probes the Find Z 0 spot before the grid. Turns
+    // compensation off: the map it makes replaces the old one.
+    bool begin(const ProbeSettings &settings, const MachineSnapshot &context);
+    // Starts Find Z 0 at the current XY. Leaves the height map and
+    // compensation alone; the new offset makes compensationMatches() fail
+    // for a map probed against the old one.
+    bool beginFindZero(const ProbeSettings &settings, const MachineSnapshot &context);
+    void receiveResponse(const GrblResponse &reply);
+    void receiveResponse(const QByteArray &response) { receiveResponse(GrblResponse(response)); }
+    void commandFinished(const QByteArray &command, bool success);
+    void abort(const QString &reason);
+    // A status report shows GRBL held (feed hold, safety door), where nothing
+    // completes: the command deadline starts over.
+    void holdReported();
+
+signals:
+    void commandRequested(const QByteArray &command);
+    void abortRequested();
+    // The scan finished: scanCompleted() came first, and compensation is on.
+    void completed();
+    void zeroSet(); // Find Z 0 completed: the active WCS holds the new Z zero.
+    // The scan's zero check failed; the machine is back at clearance with its
+    // modes restored, no reset needed. error() says why; no map was made.
+    void zeroCheckFailed();
+
+    // State for GrblProbeController.
+    void busyChanged(bool busy, bool findingZero);
+    void samplesChanged(int samples);
+    void errorChanged(const QString &error);
+    void scanStarted(); // The old map is dropped.
+    void scanCompleted(const QtGrbl::StoredHeightMap &map);
+    void zeroReferenceChanged(bool found, const QtGrbl::ProbeZeroReference &reference);
+    void compensationChanged(bool enabled);
+
+private:
+    // What the session is doing. A grid scan first probes the Find Z 0
+    // spot (ZeroCheck), then the grid (Scan); a failed check retracts and
+    // restores the modes still in ZeroCheck.
+    enum class Session : uint8_t { None, ZeroCheck, Scan, FindZero };
+    enum class Phase {
+        Setup,
+        Retract,
+        RetractReady,
+        Position,
+        ProbeReady,
+        Probe,
+        Restore,
+        ZeroSetup,
+        ZeroProbe,
+        ZeroRetract,
+        ZeroRetractReady,
+        ZeroWcs,
+        ZeroG92,
+        ZeroRestore
+    };
+    void setError(const QString &error);
+    void setSamples(int samples);
+    void setSession(Session session);
+    void zeroFinished(); // Advances Find Z 0 after an ok.
+    bool zeroContact(const QByteArray &line);
+    void request(const QByteArray &command, Phase phase);
+    void retract();
+    QPointF scanPosition() const; // The Find Z 0 spot while checking, else the grid point.
+    // Ends the session; busy() turns false (busyChanged() is the caller's).
+    void endSession();
+
+    ProbeSettings m_settings;
+    HeightMap m_scan;
+    MachineSnapshot m_context;
+    Session m_session = Session::None;
+    bool m_zeroFound = false;
+    QString m_checkFailure; // Set when the zero check fails: retract, restore, then stop.
+    ProbeZeroReference m_zeroReference;
+    QPointF m_zeroCheckPosition; // Work XY of the Find Z 0 spot for this scan.
+    double m_zeroTravel = 0; // This run's probe distance, after the soft-limit clamp.
+    Numeric::Position m_zeroStart{ }, m_zeroHit{ }; // Machine coordinates, mm.
+    double m_probeZ = 0;
+    bool m_receivedProbe = false;
+    int m_samples = 0;
+    Phase m_phase = Phase::Setup;
+    QByteArray m_pending;
+    QString m_error;
+    // The pending command's deadline, restarted by each held report
+    // (holdReported()). A child: it moves with the session.
+    QTimer m_timeout;
+    StoredHeightMap m_compensation;
+    bool m_compensating = false;
+};
+
+} // namespace QtGrbl

@@ -14,6 +14,9 @@ connecting / connected -> disconnecting -> disconnected
 
 `disconnected` refreshes ports and invalidates engine status/modal data.
 `openPort` calls `serial.connectPort()` and follows `isConnectedChanged`.
+`serial` is `GrblConnection`: the port opens in the hardware thread, and of
+a quick Connect, Cancel, Connect only the last request's outcome is announced
+(every attempt is answered, a failed one too).
 `readStatus` polls status. A controller that was not reset on open may be busy:
 Hold/Door/Sleep suspend GRBL's line processing, Home blocks it and Run rejects
 `$$`. Then the machine connects at once with `queriesDeferred`, and `$$`/`$G` run on
@@ -117,9 +120,10 @@ a reboot (a startup banner no 0x18 of ours asked for, even while already in
 Alarm) clears it. These rules are one explicit state (`MachineReference` in
 `JogControl/grblmachinereference.h`: NotHomed, Homed, AlarmAnnounced,
 HomedInAlarm) moved by `nextMachineReference()`, whose whole state × event
-table `machineReferenceTransitions` tests. The engine's `GrblPositionTracker`
-holds that state and `$22`, fed by replies, acknowledgements, status and
-settings; the jog controller only reads `homed()` and `homingEnabled()`.
+table `machineReferenceTransitions` tests. The controller's `GrblPositionTracker`
+holds that state and `$22`, fed by replies (status state names, `$22=` lines)
+and acknowledgements; the jog controller reads the engine's mirrors `homed()`
+and `homingEnabled()`.
 The margin is 1 mm, or a quarter of a travel shorter than 4 mm. It is measured from the reported
 MPos (converted from inches when `$13` is set); an axis already at that edge
 does not move. "Jog to" sends absolute `$J=G21G53` machine coordinates; the
@@ -133,9 +137,11 @@ up/down arrows) are +Y/−Y, Up/Down are +Z/−Z. There is no per-axis inversion
 setting yet.
 
 The jog panel permits both idle and jog, keeping pressed-button handling
-available while the machine jogs. `jogImpl()` permits Idle or Jog machine states.
+available while the machine jogs. `jogImpl()` permits Idle or Jog machine states
+as last shown and hands the line to `GrblEngine::sendJog()`; timing is
+`GrblJogSequencer`'s, in the hardware thread, which checks the state again.
 Targets are millimetres, so the jog selects G21; GRBL restores modal units after.
-The controller uses its owning engine. If already jogging, it sends realtime
+If already jogging, the sequencer sends realtime
 `0x85` and keeps the new jog until GRBL reports Idle: GRBL flushes its planner
 when the cancel completes (`plan_reset()`), which would drop a jog accepted
 before then. Any other state drops the waiting jog, and `cancel()` (button
@@ -143,6 +149,8 @@ release) withdraws it, drops any `$J=` still in the transport queue (behind a
 line awaiting its `ok`, e.g. a G4 dwell that reports Idle), and sends `0x85`.
 GRBL enters Jog only when it parses the `$J=` line and drops a `0x85` that
 arrives earlier, so a release before the jog's `ok` sends `0x85` again on that
-`ok` (the engine's `commandAcknowledged`). A press in that short window waits
+`ok`. A press in that short window waits
 and goes out after the repeated cancel (GRBL parses no line until a cancel has
-ended); a release withdraws it.
+ended); a release withdraws it. A hold, stop, reset, reboot or disconnect
+forgets a waiting jog: GRBL ends a held jog in Idle, and the first status
+after a reset's banner is Idle, where it would otherwise go out.

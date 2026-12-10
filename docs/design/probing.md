@@ -1,11 +1,15 @@
 # Probing and compensation
 
-Sources: `src/grbl/QtGrbl/ProbeControl/`, `grblengine.{h,cpp}` and the related
+Sources: `src/grbl/QtGrbl/ProbeControl/`, `grblcontroller.{h,cpp}` and the related
 test suites described in [build and checks](build-and-checks.md).
 
 ## Workflow and coordinate frame
 
-`GrblEngine.probe` owns configuration, scan progress and completed maps. Progress
+`GrblEngine.probe` (`GrblProbeController`, GUI thread) owns configuration and
+completed maps, and mirrors progress, the found zero and the compensation
+switch from `GrblProbeSession` (hardware thread), which runs the session and
+holds its own copy of the active map. Turning compensation on sends the map
+along; a finished scan comes back as a value (`scanCompleted`). Progress
 returns to 0 whenever the map is dropped (a grid change, a new scan) or a scan
 is cancelled; a loaded map shows 100 %. The
 probe dialog configures an XY rectangle, columns/rows, absolute work-coordinate
@@ -38,8 +42,8 @@ without a feed (error:22). G0 and G80 are kept. The compensator's final
 restore does the same.
 
 Each command has a deadline: G38.2 gets its travel time plus 15 s, other
-commands 300 s. It pauses while GRBL reports `Hold` or `Door`
-(`GrblProbeController::setHeld`), and the engine's 30 s silence watchdog also
+commands 300 s. Each status report of `Hold` or `Door` restarts it
+(`GrblProbeSession::holdReported`), and the controller's 30 s silence watchdog also
 applies (see the transport note).
 
 A map becomes usable only after the entire scan and restoration succeed.
@@ -52,7 +56,7 @@ once it has stopped (see the transport note).
 `GrblEngine::findZero()` (the Work zero section's **Find Z 0** and the probe
 dialog's) runs a probe session like a scan: same ownership, snapshot, deadlines,
 hold handling, and hold-then-reset stop on Cancel. It never touches the map, its
-progress or the compensation switch. `GrblProbeController::beginFindZero()` sends
+progress or the compensation switch. `GrblProbeSession::beginFindZero()` sends
 `G21 G90 G94 M5`, then `G91 G38.2 Z-<distance> F<probe feed>`: relative, since
 the old zero may be anything. With soft limits (`$20=1`, `$132` known) the
 distance stops short of machine Z -`$132`, because GRBL checks a probe's target
@@ -81,7 +85,7 @@ system, or a total Z offset off by more than `positionTolerance(2)`, means a
 G10/G92/G43.1 since (console, job, `$N` lines) or a soft reset, which clears
 G92 and the tool length offset (`gc_init()`). The scan is refused and the
 zero forgotten. Comparing offsets needs no command parsing.
-`GrblPositionTracker` (engine-owned) forgets it where the offsets cannot show
+`GrblPositionTracker` (controller-owned) forgets it where the offsets cannot show
 the change, through `positionLost`/`homingCompleted`: disconnect, a
 reboot (`controllerRebooted`), an acknowledged `$H` (homing redefines machine
 coordinates) or `$100`–`$102` write (steps/mm rescale it), an `ALARM:` that

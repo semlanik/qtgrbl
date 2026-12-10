@@ -26,27 +26,23 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QQueue>
 #include <QSerialPort>
-#include <QStringList>
 #include <memory>
 
 #include "grblresponse.h"
-#include "qmlsingletonebase.h"
 #include "qtgrblcommon.h"
 
 namespace QtGrbl {
 
+// The serial port and its line queue: one line in flight, each paired with its
+// ok/error, realtime bytes at once, and ownership for sessions and stops. It
+// may run in its own thread with GrblController; its signals carry values, so
+// GrblConnection (the port for QML) and the console follow it from the GUI.
 class GrblSerial : public QObject
 {
     Q_OBJECT
-    QML_SINGLETON
-    Q_PROPERTY(QStringList portList READ portList NOTIFY portListChanged)
-    Q_PROPERTY(int selectedPort READ selectedPort WRITE setSelectedPort NOTIFY selectedPortChanged)
-    Q_PROPERTY(Status status READ status NOTIFY statusChanged)
-    Q_PROPERTY(bool isConnected READ isConnected NOTIFY isConnectedChanged)
-    Q_PROPERTY(int errorCode READ errorCode NOTIFY errorCodeChanged)
-    Q_PROPERTY(int alarmCode READ alarmCode NOTIFY alarmCodeChanged)
 public:
     enum class Status : uint8_t {
         Unknown, //! Not connected
@@ -66,18 +62,17 @@ public:
         return &instance;
     }
 
-    Q_INVOKABLE void updatePortList();
-    Q_INVOKABLE void connectPort();
-    Q_INVOKABLE void connectPort(int portIndex);
-    Q_INVOKABLE void disconnectPort();
+    void disconnectPort();
     // Waits up to msecs for written bytes to leave, then disconnects.
     void flushAndDisconnect(int msecs);
-    Q_INVOKABLE void clearError();
-    Q_INVOKABLE void clearAlarm();
+    void clearError();
+    void clearAlarm();
     // Ask GRBL for the reply the active command still awaits (see .cpp).
     void resync();
 
     void clearCommandQueue();
+    // An attempt to open emits isConnectedChanged() either way, so a failure
+    // is seen too.
     bool connectPortName(const QString &name);
     bool acquire(QObject *owner);
     // Ownership whatever the state, for a stop: only realtime bytes from
@@ -97,17 +92,14 @@ public:
     void sendCommand(QByteArrayList commands,
                      QtGrbl::CommandPriority prio = QtGrbl::CommandPriority::Back);
 
-    QStringList portList() const { return m_portList; }
     Status status() const { return m_status; }
     bool isConnected() const;
     int errorCode() const { return m_errorCode; };
     int alarmCode() const { return m_alarmCode; }
-    int selectedPort() const { return m_selectedPort; }
 
     void setStatus(Status status);
     void setErrorCode(int code);
     void setAlarmCode(int code);
-    void setSelectedPort(int selectedPort);
 
 signals:
     // Every line from GRBL, as received (the console logs these).
@@ -118,13 +110,11 @@ signals:
     void queueCleared();
     void commandSent(const QByteArray &command);
 
-    void portListChanged();
-    void statusChanged();
-    void isConnectedChanged();
-    void selectedPortChanged(int selectedPort);
-    void errorCodeChanged();
-
-    void alarmCodeChanged();
+    void statusChanged(QtGrbl::GrblSerial::Status status);
+    // Also after a failed attempt to connect, with the value unchanged.
+    void isConnectedChanged(bool connected);
+    void errorCodeChanged(int code);
+    void alarmCodeChanged(int code);
     // A startup banner no reset of ours asked for: GRBL rebooted (power,
     // board reset, or the port opening), so its machine position is lost.
     void controllerRebooted();
@@ -137,27 +127,17 @@ private:
     void enqueue(QObject *owner, QByteArrayList commands, QtGrbl::CommandPriority priority);
     void onError(QSerialPort::SerialPortError error);
 
-    QStringList m_portList;
     Status m_status = Status::Unknown; // Sending status
 
     std::unique_ptr<QSerialPort> m_port;
     QQueue<QByteArray> m_queue; // Pending messages queue
     QByteArray m_activeCommand;
-    int m_selectedPort = -1;
     int m_errorCode = 0;
     int m_alarmCode = 0;
     // A reset is under way whose startup banner has not arrived: our 0x18,
     // or one GRBL makes itself (after ALARM:3/6-9, $C off or $RST).
     bool m_bannerExpected = false;
     QPointer<QObject> m_owner;
-};
-
-class QmlGrblSerial : public QmlSingletoneBase<GrblSerial>
-{
-    Q_GADGET
-    QML_FOREIGN(GrblSerial)
-    QML_SINGLETON
-    QML_NAMED_ELEMENT(GrblSerial)
 };
 
 } // namespace QtGrbl

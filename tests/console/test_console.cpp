@@ -82,6 +82,52 @@ private slots:
         QVERIFY2(lines[2].endsWith(u" < ok\\x0Dok"_s), qPrintable(lines[2]));
     }
 
+    // The QML delegate reads the roles type, timestamp and log.
+    void exposesRecordsAsRoles()
+    {
+        auto *console = GrblConsole::instance();
+        QSignalSpy countSpy(console, &GrblConsole::countChanged);
+        console->writeCommand("G0 X1\n");
+        console->writeResponse("ok\r\n");
+        QCOMPARE(console->rowCount(), 2);
+        QCOMPARE(console->count(), 2);
+        QCOMPARE(countSpy.count(), 2);
+
+        const auto roles = console->roleNames();
+        QCOMPARE(roles.value(GrblConsole::TypeRole), QByteArray("type"));
+        QCOMPARE(roles.value(GrblConsole::TimestampRole), QByteArray("timestamp"));
+        QCOMPARE(roles.value(GrblConsole::LogRole), QByteArray("log"));
+
+        const auto first = console->index(0);
+        QCOMPARE(first.data(GrblConsole::TypeRole).toInt(), int(GrblConsoleRecord::Command));
+        QVERIFY(first.data(GrblConsole::TimestampRole).toDateTime().isValid());
+        QCOMPARE(first.data(GrblConsole::LogRole).toString(), u"G0 X1\n"_s);
+        QCOMPARE(console->index(1).data(GrblConsole::TypeRole).toInt(),
+                 int(GrblConsoleRecord::Response));
+        QVERIFY(!console->index(2).data(GrblConsole::LogRole).isValid());
+
+        console->clear();
+        QCOMPARE(console->rowCount(), 0);
+        QCOMPARE(countSpy.count(), 3);
+    }
+
+    // The newest 5000 records are kept; the oldest 500 go at once.
+    void dropsOldestRecordsAtLimit()
+    {
+        auto *console = GrblConsole::instance();
+        for (int i = 0; i < 5000; ++i)
+            console->writeResponse("ok " + QByteArray::number(i));
+        QCOMPARE(console->rowCount(), 5000);
+        QSignalSpy removed(console, &QAbstractItemModel::rowsRemoved);
+        console->writeResponse("ok 5000");
+        QCOMPARE(removed.count(), 1);
+        QCOMPARE(removed.first().at(1).toInt(), 0);
+        QCOMPARE(removed.first().at(2).toInt(), 499);
+        QCOMPARE(console->rowCount(), 4501);
+        QCOMPARE(console->index(0).data(GrblConsole::LogRole).toString(), u"ok 500"_s);
+        QCOMPARE(console->index(4500).data(GrblConsole::LogRole).toString(), u"ok 5000"_s);
+    }
+
     void emptyConsoleSavesEmptyFile()
     {
         QTemporaryDir dir;

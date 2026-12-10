@@ -8,6 +8,6 @@ add_executable(test_compensation test_compensation.cpp
 target_sources(test_compensation PRIVATE "${compensation_source_dir}/grblgcodecompensator.cpp")
 target_include_directories(test_compensation PRIVATE "${compensation_source_dir}"
     "${CMAKE_SOURCE_DIR}/src/grbl" # qtgrblcommon.h (header-only helpers)
-    "${CMAKE_SOURCE_DIR}/src/grbl/QtGrbl") # grblresponse.h, pausabletimer.h
+    "${CMAKE_SOURCE_DIR}/src/grbl/QtGrbl") # grblresponse.h
 target_link_libraries(test_compensation PRIVATE Qt6::Qml Qt6::Test)
 add_test(NAME compensation COMMAND test_compensation)

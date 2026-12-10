@@ -2,7 +2,8 @@
 
 ## Response routing and validity
 
-`GrblEngine::receiveReply()` routes replies by their `GrblResponse` kind:
+`GrblController` (hardware thread) passes status, `$G` and setting replies to
+`GrblEngine::receiveReport()` by queued signal, which routes them by `GrblResponse` kind:
 `[GC:` lines to `GrblGCodeState`, complete `<...>` reports to `GrblStatus`, and
 `$n=` lines to `GrblSettingsModel::parseItemData()`, each as the raw line. Setting
 numbers outside its table (grblHAL's `$356`...) are ignored, not wrapped. The console
@@ -74,7 +75,7 @@ travel (0) and the default feed.
 `serialize(All)` combines edits with saved values; `Changed` emits edits only;
 `Saved` emits only the controller's values. Values are stored without their
 line ending. A row's `data` is the setting with any edited value in place, so a
-redrawn delegate keeps its name and unit. `GrblEngine::applySettings()` queues
+redrawn delegate keeps its name and unit. `GrblEngine::applySettings()` hands the controller
 changed lines, then `$$` to reread (asked again if a line is refused, since the
 error discards the queue); it refuses (and the dialog's Apply is
 disabled) unless GRBL is Idle or Alarm and no operation or stop is running. `saveSettings()` writes `serialize(All)`, CRLF-joined,
@@ -94,9 +95,9 @@ this display, including initially zero axis limits.
 
 ## Console and shared infrastructure
 
-`grblconsole.{h,cpp}` uses `UniversalListModel<GrblConsoleRecord>` for timestamped
-records plus input history. Records are appended in constant time, and the
-newest 5000 are kept (the oldest 500 are dropped at once); the input history
+`grblconsole.{h,cpp}` is a `QAbstractListModel` over plain `Record` values
+(type, timestamp, text) in a `std::deque`, plus input history. The newest 5000
+records are kept (the oldest 500 are dropped at once); the input history
 keeps 500 entries. User commands default to `Front`; a lone `?`, `!` or `~` is
 sent as a realtime byte. Sent `?` is hidden; received status lines can be
 filtered with `noStatus`. `save()` writes the records it holds (so at most the
@@ -104,6 +105,6 @@ newest 5000) through `QSaveFile`, one line each: timestamp, `>` sent or `<`
 received, trimmed text with bytes outside printable ASCII (realtime commands,
 stray CRs) written as `\xNN`. There is no continuous log file.
 
-`src/grbl/universallistmodel.h` exposes QObject properties as QML roles and owns
-records through shared pointers. `modelData` exposes the record object. Keep
-property names stable when changing record types or delegates.
+`ConsoleOutput.qml` reads the roles `type`, `timestamp` and `log`, and compares
+`type` with the `GrblConsoleRecord.Command`/`Response`/`Status` enum (a QML
+namespace in `grblconsolerecord.h`). Keep those names stable.

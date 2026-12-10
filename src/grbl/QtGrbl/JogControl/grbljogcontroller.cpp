@@ -73,22 +73,8 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
 {
     Q_ASSERT(settings != nullptr);
     Q_ASSERT(engine != nullptr);
-    // Whether the machine is homed is GrblPositionTracker's to say.
-    connect(engine->grblStatus(), &GrblStatus::grblStateChanged, this, [this] {
-        // A jog requested while the previous one was still cancelling goes
-        // out once GRBL reports Idle; any other state (alarm, door...) drops it.
-        if (m_pendingJog.isEmpty())
-            return;
-        const auto state = m_engine->grblStatus()->grblState();
-        if (state == GrblStatus::GrblState::Jog)
-            return;
-        const auto command = std::exchange(m_pendingJog, { });
-        if (state == GrblStatus::GrblState::Idle) {
-            qCDebug(JogTraces, "Previous jog cancelled, sending %s", command.constData());
-            send(command);
-        }
-    });
-    connect(engine, &GrblEngine::commandAcknowledged, this, &GrblJogController::acknowledged);
+    // Whether the machine is homed is GrblPositionTracker's to say, and when
+    // a jog may go out GrblJogSequencer's: both beside the transport.
     connect(settings, &GrblSettingsModel::settingUpdated, this, [settings, this](int code) {
         decltype(&GrblJogController::setXLimits) setter = nullptr;
         switch (code) {
@@ -162,8 +148,7 @@ bool GrblJogController::jog(JogDirections directions)
     // left inside GRBL's envelope [-travel, 0] when homed, or whenever soft
     // limits are on: GRBL then refuses any jog target outside it, homed or
     // not (jog.c). MPos is reported in inches when $13 is set.
-    const auto *tracker = m_engine->positionTracker();
-    const bool envelope = m_softLimits || (tracker->homingEnabled() && tracker->homed());
+    const bool envelope = m_softLimits || (m_engine->homingEnabled() && m_engine->homed());
     const auto distance = [&](double upperLimit, double position, double sign) {
         const double travel = -upperLimit;
         if (!(travel > 0))
@@ -221,87 +206,22 @@ bool GrblJogController::jogImpl(qreal x, qreal y, qreal z)
 
 bool GrblJogController::jogImpl(const QByteArray &command)
 {
-    auto *engine = m_engine;
-    switch (engine->grblStatus()->grblState()) {
-    case GrblStatus::GrblState::Jog:
-        // GRBL flushes its planner when a jog cancel completes (plan_reset()
-        // in protocol.c), dropping any jog accepted before then. Send this one
-        // once the cancel has finished and GRBL reports Idle.
-        qCDebug(JogTraces, "Another jog is active cancel it");
-        sendCancel();
-        m_pendingJog = command;
-        return true;
-    case GrblStatus::GrblState::Idle:
-        // Released before GRBL acknowledged it: GRBL may still be parsing
-        // that jog and would drop a cancel sent now. Send this one after the
-        // repeated cancel, from acknowledged(); GRBL parses it once that
-        // cancel has ended. The window is one line parse; an unanswered jog
-        // expires after 1 s.
-        if (m_cancelOnAck && m_unackedSince.isValid() && m_unackedSince.elapsed() < 1000) {
-            qCDebug(JogTraces, "Previous jog not acknowledged yet, waiting");
-            m_pendingJog = command;
-            return true;
-        }
-        m_pendingJog.clear();
-        break;
-    default:
-        qCDebug(JogTraces) << "Jog is disabled in " << engine->grblStatus()->grblState()
-                           << " state";
+    // Refused unless GRBL jogs or idles, as last shown; the controller checks
+    // again with the state it has when the request arrives.
+    const auto state = m_engine->grblStatus()->grblState();
+    if (state != GrblStatus::GrblState::Jog && state != GrblStatus::GrblState::Idle) {
+        qCDebug(JogTraces) << "Jog is disabled in " << state << " state";
         return false;
     }
-
-    qCDebug(JogTraces) << "Start jogging in " << engine->grblStatus()->grblState() << " state";
-    qCDebug(JogTraces, "Make jog with following GCode %s", qPrintable(command));
-    send(command);
+    qCDebug(JogTraces) << "Start jogging in " << state << " state";
+    m_engine->sendJog(command);
     return true;
-}
-
-void GrblJogController::send(const QByteArray &command)
-{
-    m_unackedJog = command;
-    m_unackedSince.start();
-    m_cancelOnAck = false;
-    m_engine->sendCommand(command, QtGrbl::CommandPriority::Back);
-}
-
-void GrblJogController::acknowledged(const QByteArray &command, bool success)
-{
-    if (m_unackedJog.isEmpty() || command.trimmed() != m_unackedJog)
-        return;
-    m_unackedJog.clear();
-    if (!std::exchange(m_cancelOnAck, false))
-        return;
-    if (success) {
-        qCDebug(JogTraces, "Jog acknowledged after its release, cancel again");
-        sendCancel();
-    }
-    // Pressed again meanwhile and still held.
-    if (const auto command = std::exchange(m_pendingJog, { }); !command.isEmpty()) {
-        qCDebug(JogTraces, "Sending the jog pressed before the acknowledgement");
-        send(command);
-    }
 }
 
 bool GrblJogController::cancel()
 {
-    m_pendingJog.clear(); // A released button also withdraws a queued jog.
-    // A jog may wait in the transport queue behind a line awaiting its "ok"
-    // (a G4 dwell reports Idle). GRBL drops 0x85 outside Jog, so withdraw it.
-    if (m_engine->withdrawQueuedJogs() > 0)
-        m_unackedJog.clear(); // Never sent, so never acknowledged.
-    sendCancel();
-    // Sent but not yet parsed: GRBL may drop this 0x85, so repeat it on the ok.
-    m_cancelOnAck = !m_unackedJog.isEmpty();
+    m_engine->cancelJog();
     return true;
-}
-
-void GrblJogController::sendCancel()
-{
-    // 0x85
-    auto *engine = m_engine;
-    qCDebug(JogTraces, "Jog cancel");
-    // Realtime, so the cancel reaches GRBL even while a line awaits its "ok".
-    engine->sendCommand("\x85", QtGrbl::CommandPriority::Realtime);
 }
 
 qreal GrblJogController::xUpperLimit() const

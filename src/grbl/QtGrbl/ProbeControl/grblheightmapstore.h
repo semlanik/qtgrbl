@@ -1,7 +1,7 @@
 /*
  * MIT License
  *
- * Copyright (c) 2025 Alexey Edelev <semlanik@gmail.com>
+ * Copyright (c) 2026 Alexey Edelev <semlanik@gmail.com>
  *
  * This file is part of QtGrbl project https://github.com/semlanik/qtgrbl
  *
@@ -23,8 +23,29 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
-#include "universallistmodelbase.h"
+#pragma once
 
-UniversalListModelBase::UniversalListModelBase(QObject *parent) : QAbstractListModel(parent)
+#include "grblheightmap.h"
+#include "grblmachinesnapshot.h"
+
+#include <QString>
+
+namespace QtGrbl {
+
+// A height map as stored on disk: the grid, the work offsets it was probed
+// against and the Z its heights are relative to.
+struct StoredHeightMap
 {
-}
+    HeightMap map;
+    MachineSnapshot context; // Only coordinateSystem, reportScale and offset.
+    double referenceZ = 0;
+};
+
+// Writes the map as versioned JSON through QSaveFile: a failed write leaves an
+// existing file as it was. On failure returns false and sets error.
+bool saveHeightMap(const QString &path, const StoredHeightMap &stored, QString *error);
+// Reads and validates a file written by saveHeightMap(). On failure returns
+// false, sets error and leaves stored as it was.
+bool loadHeightMap(const QString &path, StoredHeightMap *stored, QString *error);
+
+} // namespace QtGrbl
