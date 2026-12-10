@@ -29,7 +29,6 @@
 
 #include <QObject>
 #include <QtQmlIntegration>
-#include <grblconsolerecord.h>
 
 namespace QtGrbl {
 
@@ -46,6 +45,9 @@ class GrblCoordinates
     constexpr static size_t Z = 2;
 
 public:
+    GrblCoordinates() = default;
+    GrblCoordinates(qreal x, qreal y, qreal z) : m_coord{ x, y, z } { }
+
     qreal x() const;
     qreal y() const;
     qreal z() const;

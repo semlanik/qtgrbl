@@ -30,7 +30,6 @@
 #include <QByteArray>
 #include <QObject>
 #include <QtQmlIntegration>
-#include <grblconsolerecord.h>
 
 namespace QtGrbl {
 class GrblGCodeState : public GrblAbstractDataModel

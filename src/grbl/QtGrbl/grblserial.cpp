@@ -266,7 +266,6 @@ void GrblSerial::sendOwnedCommand(QObject *owner, const QByteArray &command)
 void GrblSerial::discardPendingCommands(bool keepActive)
 {
     m_queue.clear();
-    m_sent.clear();
     if (!keepActive)
         m_activeCommand.clear();
 }
@@ -458,7 +457,6 @@ void GrblSerial::clearCommandQueue()
 {
     emit queueCleared();
     m_queue.clear();
-    m_sent.clear();
     sendCommand(QByteArray("\x85"), CommandPriority::Realtime);
 }
 

@@ -23,6 +23,7 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
+import QtQml
 import QtQuick
 import QtQml.StateMachine as DSM
 
@@ -31,6 +32,13 @@ DSM.State {
     property string name: ""
     property DSM.StateMachine stateMachine: null
     property string previousState: "" //TODO: make private in Qt6
+    // Entry/exit traces, off by default
+    // (QT_LOGGING_RULES="qtgrbl.statemachine.debug=true").
+    LoggingCategory {
+        id: stateLog
+        name: "qtgrbl.statemachine"
+        defaultLogLevel: LoggingCategory.Warning
+    }
     onEntered: {
         if (root.name == "") {
             console.error("GrblStateMachine: State doesn't have name assigned.");
@@ -41,11 +49,11 @@ DSM.State {
         StatePolicyCollection.enterState(root.name);
         root.previousState = stateMachine.currentState;
         stateMachine.currentState = root.name
-        console.log("GrblStateMachine: Entered: " + root.name)
+        console.debug(stateLog, "GrblStateMachine: Entered: " + root.name)
     }
     onExited: {
         StatePolicyCollection.exitState(root.name);
         stateMachine.currentState = root.previousState;
-        console.log("GrblStateMachine: Exited: " + root.name)
+        console.debug(stateLog, "GrblStateMachine: Exited: " + root.name)
     }
 }

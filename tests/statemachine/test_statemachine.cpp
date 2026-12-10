@@ -1017,8 +1017,11 @@ void TestStateMachine::findZeroControls()
 
     auto *dialog = window->findChild<QObject *>("probeDialog");
     QVERIFY(dialog);
+    // The 3D preview exists only while the dialog is shown.
+    QVERIFY(!dialog->findChild<QQuickItem *>("probeView"));
     QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
     QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(dialog->findChild<QQuickItem *>("probeView"));
     const auto close = qScopeGuard([&] { QMetaObject::invokeMethod(dialog, "close"); });
     std::function<QQuickItem *(QQuickItem *, const QString &)> find =
         [&find](QQuickItem *item, const QString &name) -> QQuickItem * {
@@ -1087,6 +1090,7 @@ void TestStateMachine::findZeroControls()
     type(feed, "20");
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTRY_VERIFY(!dialog->findChild<QQuickItem *>("probeView"));
     QCOMPARE(probe->plateThickness(), 19.5);
     QCOMPARE(probe->zeroDistance(), 7.0);
     QCOMPARE(probe->feedRate(), 20.0);
@@ -1529,14 +1533,18 @@ void TestStateMachine::displayNeverRepeatsNegative()
                       QUrl());
     QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
     QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    warnings->clear();
     std::unique_ptr<QObject> object(component.create());
     QVERIFY(object);
-    warnings->clear();
     for (double value : { 12345.0, -5.0, -1000.0, 7.0 })
         object->setProperty("value", value);
-    for (const auto &args : *warnings)
-        QVERIFY2(!args.first().toString().contains("RangeError"),
-                 qPrintable(args.first().toString()));
+    // Its width comes from the LCD masks, not from its own children.
+    QVERIFY(object->property("implicitWidth").toDouble() > 0);
+    for (const auto &args : *warnings) {
+        const auto text = args.first().toString();
+        QVERIFY2(!text.contains("RangeError") && !text.contains("Binding loop"),
+                 qPrintable(text));
+    }
 }
 void TestStateMachine::latePolicyCreation()
 {

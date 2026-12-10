@@ -430,6 +430,8 @@ void TestProbeView::renderDialog()
     QVERIFY2(dialog != nullptr, qPrintable(component.errorString()));
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
+    // The 3D preview exists only while the dialog is shown.
+    QVERIFY(!dialog->findChild<QQuickItem *>("probeView"));
     QVERIFY(QMetaObject::invokeMethod(dialog.get(), "open"));
     QTest::qWait(300);
     QVERIFY(dialog->property("visible").toBool());
@@ -443,6 +445,7 @@ void TestProbeView::renderDialog()
     }
     QCOMPARE(warnings.size(), 0);
     QVERIFY(QMetaObject::invokeMethod(dialog.get(), "close"));
+    QTRY_VERIFY_WITH_TIMEOUT(!dialog->findChild<QQuickItem *>("probeView"), 2000);
 }
 int main(int argc, char **argv)
 {

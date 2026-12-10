@@ -133,7 +133,9 @@ coordinate shifts.
 Load [`tests/data/probe-mesh-demo.json`](../../tests/data/probe-mesh-demo.json)
 with **Load grid…** for the synthetic 9×7 surface used by the GPU preview test.
 
-`ProbeView.qml` displays complete scanned or loaded grids. `HeightMapSurface`
+`ProbeView.qml` displays complete scanned or loaded grids. `ProbeDialog` loads it
+only while the dialog is visible, so the `View3D` and its multisampled target
+are not kept when the dialog is closed (camera and view options reset). `HeightMapSurface`
 builds triangles from adjacent row-major samples, centers XY and the height
 midpoint in double, then uploads display floats. `minimumHeight`/`maximumHeight`
 retain the uncentered work Z minus reference Z for the legend. Normalized height

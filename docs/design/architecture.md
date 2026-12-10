@@ -56,11 +56,14 @@ colors: `Theme` has three palettes (blueprint, the default; dark; light) under
 the same role names, switched with `Theme.setTheme()` from `ThemeSelector` at
 the top of the right panel, beside the `LanguageSelector` (see
 [Build and checks](build-and-checks.md#translations)). The choice is saved in `appearance.ini` in the app
-config folder; the paper grid repaints on `Theme.nameChanged`. Anything with a visible edge snaps to the 16 px drafting grid: sizes in
+config folder. The paper grid is a C++ scene-graph item (`BlueprintGrid`):
+resizing or a palette change rebuilds vertices, nothing is rasterised. Anything with a visible edge snaps to the 16 px drafting grid: sizes in
 whole `Theme.grid` cells, positions from window-relative edges or centres
 rounded with `Theme.snap()`; `DashedRect` strokes on the box edge so
-neighbouring boxes share a grid line. A `DashedRect` keeps its `Shape` inside an `Item`: a `Shape` sizes itself
-from its path, so as a control background directly it creates layout loops.
+neighbouring boxes share a grid line. A solid `DashedRect` is a plain `Rectangle`
+covering the same pixels; only a dashed one loads a `Shape`, kept inside an
+`Item`: a `Shape` sizes itself from its path, so as a control background
+directly it creates layout loops.
 Tests keep the Fusion style; only the theme module is needed to load views.
 
 The root CMake project also adds `tests/`. The `grbl/` git submodule contains

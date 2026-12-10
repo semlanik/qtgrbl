@@ -57,6 +57,7 @@ BlueprintPanel {
         DigitalNumberDisplay {
             // Up to ±9999.999: positions past 999 mm are values, not "no data".
             digitsBefore: 4
+            width: parent.width
             height: 3 * Theme.grid
             pointSize: 24
             color: Theme.ink
@@ -78,6 +79,7 @@ BlueprintPanel {
         DigitalNumberDisplay {
             // Up to ±9999.999: positions past 999 mm are values, not "no data".
             digitsBefore: 4
+            width: parent.width
             height: 3 * Theme.grid
             pointSize: 24
             color: Theme.ink
@@ -99,6 +101,7 @@ BlueprintPanel {
         DigitalNumberDisplay {
             // Up to ±9999.999: positions past 999 mm are values, not "no data".
             digitsBefore: 4
+            width: parent.width
             height: 3 * Theme.grid
             pointSize: 24
             color: Theme.ink

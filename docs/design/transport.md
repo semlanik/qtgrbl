@@ -32,7 +32,7 @@ spaces, control characters, `/` and comments (`grblEffectiveLength()`); the
 `processQueue()` dispatches one command while Idle
 and enforces the 126-byte limit including LF. Active command and Busy state are
 installed before writing. Full writes emit `commandSent`; failed/oversized sends
-report failure. `GrblRemoteMessageBuffer` is not used as a streaming window.
+report failure. There is no streaming window: one line is in flight at a time.
 
 Complete received lines first emit `responseReceived`. Trimmed `ok` acknowledges
 only a Busy active command, clears it and emits `commandFinished(command,true)`

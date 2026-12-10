@@ -33,30 +33,14 @@ Rectangle {
     property int majorStep: Theme.majorGrid
     color: Theme.paper
 
-    Canvas {
-        id: canvas
+    // Scene-graph geometry: resizing moves vertices instead of repainting
+    // a full-window canvas.
+    BlueprintGrid {
         anchors.fill: parent
         visible: root.showGrid
-        // Painted once; repaint for a new size or a new palette.
-        Connections {
-            target: Theme
-            function onNameChanged() { canvas.requestPaint() }
-        }
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-        onPaint: {
-            const ctx = getContext("2d")
-            ctx.reset()
-            const lines = (step, color) => {
-                ctx.strokeStyle = color
-                ctx.lineWidth = 1
-                ctx.beginPath()
-                for (let x = 0.5; x < width; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, height) }
-                for (let y = 0.5; y < height; y += step) { ctx.moveTo(0, y); ctx.lineTo(width, y) }
-                ctx.stroke()
-            }
-            lines(root.minorStep, Theme.gridMinor)
-            lines(root.majorStep, Theme.gridMajor)
-        }
+        minorStep: root.minorStep
+        majorStep: root.majorStep
+        minorColor: Theme.gridMinor
+        majorColor: Theme.gridMajor
     }
 }

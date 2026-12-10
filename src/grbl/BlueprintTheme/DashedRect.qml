@@ -42,20 +42,35 @@ Item {
     property bool dashed: false
     property color fillColor: "transparent"
 
-    Shape {
+    // Solid outline: a plain Rectangle, sized so its border covers the same
+    // pixels as the stroked path ([0, w] plus the stroke width).
+    Rectangle {
+        visible: !root.dashed
+        width: root.width + root.strokeWidth
+        height: root.height + root.strokeWidth
+        color: root.fillColor
+        border.color: root.strokeColor
+        border.width: root.strokeWidth
+    }
+    // Dashed outline: only a Shape can dash. Loaded only while shown, so solid
+    // and hidden outlines (button focus rings) carry no path geometry.
+    Loader {
         anchors.fill: parent
-        ShapePath {
-            strokeColor: root.strokeColor
-            strokeWidth: root.strokeWidth
-            fillColor: root.fillColor
-            strokeStyle: root.dashed ? ShapePath.DashLine : ShapePath.SolidLine
-            dashPattern: [4, 3]
-            joinStyle: ShapePath.MiterJoin
-            PathRectangle {
-                x: root.strokeWidth / 2
-                y: root.strokeWidth / 2
-                width: root.width
-                height: root.height
+        active: root.dashed && root.visible
+        sourceComponent: Shape {
+            ShapePath {
+                strokeColor: root.strokeColor
+                strokeWidth: root.strokeWidth
+                fillColor: root.fillColor
+                strokeStyle: ShapePath.DashLine
+                dashPattern: [4, 3]
+                joinStyle: ShapePath.MiterJoin
+                PathRectangle {
+                    x: root.strokeWidth / 2
+                    y: root.strokeWidth / 2
+                    width: root.width
+                    height: root.height
+                }
             }
         }
     }

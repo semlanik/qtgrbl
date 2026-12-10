@@ -40,8 +40,12 @@ Item {
     property alias displayLabel: label.visible
     property bool isValid: false
 
-    width: labelText ? parent.width : childrenRect.width
-    height: valueText.height + root.pointSize / 2
+    // Sized from the fixed LCD masks rather than childrenRect: the digits are
+    // right-anchored inside the item, so a width that follows the children
+    // would depend on itself (binding loop).
+    implicitWidth: (label.visible ? label.implicitWidth + Theme.padding : 0)
+                   + valueShadow.implicitWidth + decimalShadow.implicitWidth
+    implicitHeight: valueText.implicitHeight + root.pointSize / 2
 
     DigitalNumberDisplayImpl {
         id: privateRoot

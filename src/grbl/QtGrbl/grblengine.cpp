@@ -476,7 +476,12 @@ void GrblEngine::prepareOperation()
             abortOperation(error);
             return;
         }
+        // Acknowledgements are matched against the lines as sent.
+        for (auto &line : m_job)
+            line = grblLine(line);
+        m_job.removeAll(QByteArray());
     } else {
+        // Already cleaned as GrblSerial will send them, empty lines dropped.
         for (const auto &raw : grblLines(program)) {
             // As GrblSerial will send it: no comments, no realtime bytes. A line
             // holding only a comment is left empty; GRBL would only answer it
@@ -493,10 +498,6 @@ void GrblEngine::prepareOperation()
             m_job.append(line);
         }
     }
-    // Acknowledgements are matched against the lines as sent.
-    for (auto &line : m_job)
-        line = grblLine(line);
-    m_job.removeAll(QByteArray());
     // GRBL acknowledges the last line once planned, before the cycle starts,
     // and a status reply queued meanwhile still says Idle. A dwell waits for
     // all planned motion (mc_dwell()), so its ok means the job has run. A

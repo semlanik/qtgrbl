@@ -26,8 +26,12 @@
 #include "grblgcodestate.h"
 #include "qtgrblcommon.h"
 
+#include <QLoggingCategory>
+
 #include <string>
 #include <unordered_map>
+
+Q_STATIC_LOGGING_CATEGORY(GCodeStateTrace, "qtgrbl.gcodestate", QtWarningMsg)
 
 namespace QtGrbl {
 
@@ -151,7 +155,7 @@ void GrblGCodeState::retranslate()
 bool GrblGCodeState::parseData()
 {
     auto stateData = m_raw;
-    qDebug() << "GrblGCodeState::parseData";
+    qCDebug(GCodeStateTrace) << "GrblGCodeState::parseData";
 
     if (!stateData.startsWith(GCodeStatePrefix)) {
 
@@ -232,7 +236,7 @@ bool GrblGCodeState::parseData()
             continue;
         }
 
-        qDebug() << "Parameter: " << param << " is mapped to " << propertyName->second
+        qCDebug(GCodeStateTrace) << "Parameter: " << param << " is mapped to " << propertyName->second
                  << found->second;
         if (propertyName->second == "programMode") {
             programMode = found->second.value<ProgramMode>();

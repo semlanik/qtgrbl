@@ -31,7 +31,6 @@
 #include <QStringList>
 #include <memory>
 
-#include "grblremotemessagebuffer.h"
 #include "qmlsingletonebase.h"
 #include "qtgrblcommon.h"
 
@@ -139,7 +138,6 @@ private:
 
     std::unique_ptr<QSerialPort> m_port;
     QQueue<QByteArray> m_queue; // Pending messages queue
-    GrblRemoteMessageBuffer m_sent; // Messages are sent but, not processed
     QByteArray m_activeCommand;
     int m_selectedPort = -1;
     int m_errorCode = 0;

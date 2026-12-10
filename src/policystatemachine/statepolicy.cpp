@@ -23,8 +23,12 @@
 
 #include "statepolicy.h"
 
+#include <QLoggingCategory>
 #include <QPointer>
 #include <QQuickItem>
+
+// Traces every policy check; off by default (QT_LOGGING_RULES="qtgrbl.policy.debug=true").
+Q_STATIC_LOGGING_CATEGORY(PolicyTrace, "qtgrbl.policy", QtWarningMsg)
 
 void StatePolicyCollection::enterState(const QString &state)
 {
@@ -34,7 +38,7 @@ void StatePolicyCollection::enterState(const QString &state)
 
 void StatePolicyCollection::exitState(const QString &state)
 {
-    qDebug() << "StatePolicyCollection::exitState(" << state;
+    qCDebug(PolicyTrace) << "StatePolicyCollection::exitState(" << state;
     m_stateList.removeAll(state);
     scheduleEvaluation();
 }
@@ -73,7 +77,7 @@ void StatePolicyCollection::execPolicy(StatePolicyAttached *policy)
 
     bool result = allowed.isEmpty() || allowed.first().isEmpty();
     for (const auto &policy : allowed) {
-        qDebug() << "check" << policy << "in " << m_stateList;
+        qCDebug(PolicyTrace) << "check" << policy << "in " << m_stateList;
         if (m_stateList.contains(policy)) {
             result = true;
             break;
@@ -81,14 +85,14 @@ void StatePolicyCollection::execPolicy(StatePolicyAttached *policy)
     }
 
     for (const auto &policy : forbidden) {
-        qDebug() << "check" << policy << "in " << m_stateList;
+        qCDebug(PolicyTrace) << "check" << policy << "in " << m_stateList;
         if (m_stateList.contains(policy)) {
             result = false;
             break;
         }
     }
 
-    qDebug() << "Execute policy for states: " << item->objectName() << "stateList:" << m_stateList
+    qCDebug(PolicyTrace) << "Execute policy for states: " << item->objectName() << "stateList:" << m_stateList
              << " allowed: " << allowed << " forbidden: " << forbidden << "result: " << result;
     item->setEnabled(result);
 }
