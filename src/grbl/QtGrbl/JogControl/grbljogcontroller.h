@@ -25,8 +25,6 @@
 
 #pragma once
 
-#include "grblmachinereference.h"
-
 #include <QElapsedTimer>
 #include <QObject>
 #include <QtQmlIntegration>
@@ -122,8 +120,6 @@ private:
     void sendCancel();
     void send(const QByteArray &command);
     void acknowledged(const QByteArray &command, bool success);
-    void updateReference(MachineReferenceEvent event);
-    bool homed() const { return m_reference != MachineReference::NotHomed; }
 
     qreal m_xUpperLimit = 0.0;
     qreal m_xLowerLimit = 0.0;
@@ -139,13 +135,9 @@ private:
     QByteArray m_unackedJog;
     QElapsedTimer m_unackedSince;
     bool m_cancelOnAck = false;
-    bool m_homingEnabled = false; // $22: homing is available.
     // $20: GRBL refuses (error:15) a jog whose target leaves [-travel, 0],
     // homed or not.
     bool m_softLimits = false;
-    // Homed: machine coordinates mean the envelope [-travel, 0]. $22 alone
-    // does not ($X unlocks too). See grblmachinereference.h.
-    MachineReference m_reference = MachineReference::NotHomed;
     bool m_reportInches = false; // $13: status positions are in inches.
 };
 

@@ -2,8 +2,9 @@
 
 ## Response routing and validity
 
-`GrblEngine::attach()` routes `[GC:` lines to `GrblGCodeState`, `<` lines to
-`GrblStatus`, and `$` lines to `GrblSettingsModel::parseItemData()`. Setting
+`GrblEngine::receiveReply()` routes replies by their `GrblResponse` kind:
+`[GC:` lines to `GrblGCodeState`, complete `<...>` reports to `GrblStatus`, and
+`$n=` lines to `GrblSettingsModel::parseItemData()`, each as the raw line. Setting
 numbers outside its table (grblHAL's `$356`...) are ignored, not wrapped. The console
 also receives every line. During an owned operation, responses also feed `MachineSnapshot` or the probe
 controller before normal UI parsing. This separate snapshot captures `$13`, modal

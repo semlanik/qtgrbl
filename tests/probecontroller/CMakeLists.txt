@@ -11,7 +11,8 @@ add_executable(test_probecontroller test_probecontroller.cpp
     "${test_source_dir}/grblmachinesnapshot.cpp" "${test_source_dir}/grblmachinesnapshot.h"
 )
 
-target_include_directories(test_probecontroller PRIVATE "${test_source_dir}")
+target_include_directories(test_probecontroller PRIVATE "${test_source_dir}"
+    "${CMAKE_SOURCE_DIR}/src/grbl/QtGrbl") # grblresponse.h, pausabletimer.h (header-only)
 target_link_libraries(test_probecontroller PRIVATE Qt6::Qml Qt6::Test)
 
 add_test(NAME probecontroller COMMAND test_probecontroller)

@@ -50,7 +50,7 @@ with `currentState`. `PolicyState.qml` registers named state entry/exit in
 `StatePolicyCollection`, restoring the previous name on exit.
 
 `statepolicy.{h,cpp}` implements attached `StatePolicy.allowed` and `.forbidden`
-strings, split on `|`. An empty allow list permits an item; otherwise any active
+strings, split on `|` once when set. An empty allow list permits an item; otherwise any active
 allowed state permits it. Any active forbidden state overrides that result.
 Nested active states participate together. Policies set `QQuickItem::enabled`;
 they do not gate C++ calls or change visibility. Evaluation occurs on policy
@@ -113,11 +113,13 @@ outside the envelope, homed or not), it stops a margin inside GRBL's envelope
 [-travel, 0]. ALARM:2 (soft limit) and ALARM:4/5 (probe failure, e.g. Find
 Z 0 out of reach) keep the position, so they keep "homed"; any other ALARM:
 code, an Alarm state with no ALARM: line before it (the power-up lock), or
-`GrblEngine::controllerRebooted` (a startup banner no 0x18 of ours asked for,
-even while already in Alarm) clears it. These rules are one explicit state
-(`MachineReference` in `JogControl/grblmachinereference.h`: NotHomed, Homed,
-AlarmAnnounced, HomedInAlarm) moved by `nextMachineReference()`, whose whole
-state × event table `machineReferenceTransitions` tests.
+a reboot (a startup banner no 0x18 of ours asked for, even while already in
+Alarm) clears it. These rules are one explicit state (`MachineReference` in
+`JogControl/grblmachinereference.h`: NotHomed, Homed, AlarmAnnounced,
+HomedInAlarm) moved by `nextMachineReference()`, whose whole state × event
+table `machineReferenceTransitions` tests. The engine's `GrblPositionTracker`
+holds that state and `$22`, fed by replies, acknowledgements, status and
+settings; the jog controller only reads `homed()` and `homingEnabled()`.
 The margin is 1 mm, or a quarter of a travel shorter than 4 mm. It is measured from the reported
 MPos (converted from inches when `$13` is set); an axis already at that edge
 does not move. "Jog to" sends absolute `$J=G21G53` machine coordinates; the

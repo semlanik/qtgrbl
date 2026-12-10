@@ -27,9 +27,10 @@
 
 #include "grblheightmap.h"
 #include "grblmachinesnapshot.h"
+#include "grblresponse.h"
+#include "pausabletimer.h"
 #include <QObject>
 #include <QPointF>
-#include <QTimer>
 #include <QUrl>
 #include <QtQmlIntegration>
 
@@ -79,7 +80,7 @@ public:
     void setDimentions(const QRectF &rect);
     GridSize gridSize() const { return m_size; }
     void setGridSize(const GridSize &size);
-    bool busy() const { return m_busy; }
+    bool busy() const { return m_session != Session::None; }
     bool hasMap() const { return m_map.isValid(); }
     bool enabled() const { return m_enabled; }
     void setEnabled(bool enabled);
@@ -102,7 +103,7 @@ public:
     double zeroDistance() const { return m_zeroDistance; }
     void setPlateThickness(double value);
     void setZeroDistance(double value);
-    bool findingZero() const { return m_findingZero; }
+    bool findingZero() const { return m_session == Session::FindZero; }
     bool zeroFound() const { return m_zeroFound; }
     const ZeroReference &zeroReference() const { return m_zeroReference; }
     // Set by a successful Find Z 0; tests use it to start from a known zero.
@@ -122,7 +123,8 @@ public:
     // offset still match it, clearance above and depth below the check's
     // tolerance; probes the Find Z 0 spot before the grid.
     bool begin(const MachineSnapshot &context);
-    void receiveResponse(const QByteArray &response);
+    void receiveResponse(const GrblResponse &reply);
+    void receiveResponse(const QByteArray &response) { receiveResponse(GrblResponse(response)); }
     void commandFinished(const QByteArray &command, bool success);
     void abort(const QString &reason);
     // While GRBL holds (feed hold, safety door) nothing completes: the command
@@ -155,6 +157,10 @@ signals:
     void zeroCheckFailed();
 
 private:
+    // What the controller is doing. A grid scan first probes the Find Z 0
+    // spot (ZeroCheck), then the grid (Scan); a failed check retracts and
+    // restores the modes still in ZeroCheck.
+    enum class Session : uint8_t { None, ZeroCheck, Scan, FindZero };
     enum class Phase {
         Setup,
         Retract,
@@ -176,6 +182,8 @@ private:
     void request(const QByteArray &command, Phase phase);
     void retract();
     QPointF scanPosition() const; // The Find Z 0 spot while checking, else the grid point.
+    // Ends the session; busy() turns false.
+    void endSession();
     void invalidate();
     void resetProgress();
     HeightMap m_map, m_scan;
@@ -184,21 +192,19 @@ private:
     MachineSnapshot m_context, m_mapContext;
     double m_safeZ = 5, m_probeDepth = -1, m_feedRate = 100, m_maximumSegmentLength = 1;
     double m_plateThickness = 0, m_zeroDistance = 10;
-    bool m_findingZero = false;
+    Session m_session = Session::None;
     bool m_zeroFound = false;
-    bool m_checkingZero = false; // The scan's first probe, at the Find Z 0 spot.
-    QString m_checkFailure; // Set when that check fails: retract, restore, then stop.
+    QString m_checkFailure; // Set when the zero check fails: retract, restore, then stop.
     ZeroReference m_zeroReference;
     QPointF m_zeroCheckPosition; // Work XY of the Find Z 0 spot for this scan.
     double m_zeroTravel = 0; // This run's probe distance, after the soft-limit clamp.
     Numeric::Position m_zeroStart{ }, m_zeroHit{ }; // Machine coordinates, mm.
     double m_referenceZ = 0, m_probeZ = 0;
-    bool m_busy = false, m_enabled = false, m_receivedProbe = false;
-    bool m_held = false, m_deadlinePaused = false;
+    bool m_enabled = false, m_receivedProbe = false;
     int m_samples = 0;
     Phase m_phase = Phase::Setup;
     QByteArray m_pending;
     QString m_error;
-    QTimer m_timeout;
+    PausableTimer m_timeout; // The pending command's deadline, paused while held.
 };
 } // namespace QtGrbl

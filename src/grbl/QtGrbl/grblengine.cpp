@@ -30,7 +30,6 @@
 #include "grbllanguage.h"
 #include "grblserial.h"
 #include "grblstatus.h"
-#include "JogControl/grblmachinereference.h"
 #include <QDir>
 #include <QStandardPaths>
 #include <algorithm>
@@ -88,6 +87,8 @@ GrblEngine::GrblEngine(QObject *parent)
       m_grblStatus(std::make_unique<GrblStatus>()),
       m_settings(std::make_unique<GrblSettingsModel>()),
       m_settingsProxy(std::make_unique<GrblSettingsSortingModel>()),
+      m_positionTracker(
+              std::make_unique<GrblPositionTracker>(m_grblStatus.get(), m_settings.get())),
       m_jog(std::make_unique<GrblJogController>(m_settings.get(), this))
 {
     m_settingsProxy->setSourceModel(m_settings.get());
@@ -100,8 +101,7 @@ GrblEngine::GrblEngine(QObject *parent)
     });
     initStatusUpdates();
     m_probe = std::make_unique<GrblProbeController>();
-    m_operationTimeout.setSingleShot(true);
-    connect(&m_operationTimeout, &QTimer::timeout, this, [this] {
+    m_operationTimeout.onTimeout(this, [this] {
         const bool querying = acquiringSnapshot();
         abortOperation(tr("Controller response timed out"));
         // A snapshot query left unanswered keeps the transport Busy. If GRBL
@@ -134,6 +134,14 @@ GrblEngine::GrblEngine(QObject *parent)
     connect(m_probe.get(), &GrblProbeController::zeroSet, this, &GrblEngine::finishOperation);
     connect(m_probe.get(), &GrblProbeController::zeroCheckFailed, this,
             [this] { endOperationWithError(m_probe->error()); });
+    // A found zero is a machine position: it goes when positions do. The map
+    // goes when the job it was for may have been disturbed.
+    connect(m_positionTracker.get(), &GrblPositionTracker::positionLost, m_probe.get(),
+            &GrblProbeController::forgetZero);
+    connect(m_positionTracker.get(), &GrblPositionTracker::homingCompleted, m_probe.get(),
+            &GrblProbeController::forgetZero);
+    connect(m_positionTracker.get(), &GrblPositionTracker::compensationLost, m_probe.get(),
+            [this] { m_probe->setEnabled(false); });
     connect(m_probe.get(), &GrblProbeController::completed, this, [this] {
         const auto path = automaticMapPath();
         if (!QDir().mkpath(QFileInfo(path).absolutePath())
@@ -164,12 +172,12 @@ void GrblEngine::shutdown()
     const auto state = m_grblStatus->grblState();
     // Planned motion a hold would leave queued in GRBL: sent session lines
     // (not the $$/$G/$# queries before them), a console move, Return to 0.
-    const bool planned = (busy() && m_sessionCommands) || m_stopping
+    const bool planned = (busy() && m_sessionCommands) || stopping()
             || state == GrblStatus::GrblState::Run;
     if (busy())
         abortOperation(tr("Application closing"));
     if (planned) {
-        if (!m_stopping) {
+        if (!stopping()) {
             m_serialEngine->clearCommandQueue();
             m_serialEngine->claim(this);
             beginStop();
@@ -184,7 +192,7 @@ void GrblEngine::shutdown()
         connect(&deadline, &QTimer::timeout, &wait, &QEventLoop::quit);
         QTimer check;
         connect(&check, &QTimer::timeout, &wait, [this, &wait] {
-            if (!m_stopping || !m_serialEngine || !m_serialEngine->isConnected())
+            if (!stopping() || !m_serialEngine || !m_serialEngine->isConnected())
                 wait.quit();
         });
         deadline.start(ShutdownStopTimeout);
@@ -251,7 +259,7 @@ void GrblEngine::applySettings()
     // GRBL writes settings to EEPROM only while idle (or locked): it refuses
     // them in motion (error:8), and $$ is not answered while held.
     const auto state = m_grblStatus->grblState();
-    if (busy() || m_stopping
+    if (busy() || stopping()
         || (state != GrblStatus::GrblState::Idle && state != GrblStatus::GrblState::Alarm)) {
         setError(tr("Settings can only be applied while the machine is idle"));
         return;
@@ -320,7 +328,7 @@ void GrblEngine::beginOperation(Operation operation)
         setError(tr("An operation is already active"));
         return;
     }
-    if (m_stopping) {
+    if (stopping()) {
         setError(tr("Wait until the machine has stopped"));
         return;
     }
@@ -340,8 +348,7 @@ void GrblEngine::beginOperation(Operation operation)
     setError({ });
     m_operation = operation;
     m_snapshot = { };
-    m_queryStep = 0;
-    m_waitingForStatus = false;
+    m_snapshotStep = SnapshotStep::Settings;
     m_sessionCommands = false;
     m_job.clear();
     m_jobIndex = 0;
@@ -350,25 +357,25 @@ void GrblEngine::beginOperation(Operation operation)
     m_operationTimeout.start(10000);
     m_serialEngine->sendOwnedCommand(this, "$$");
 }
-void GrblEngine::receiveOperationResponse(const QByteArray &response)
+void GrblEngine::receiveOperationResponse(const GrblResponse &reply)
 {
     if (!busy())
         return;
-    const auto line = response.trimmed();
-    watchResponse(line);
-    if (line.startsWith("ALARM:") || line.startsWith("error:") || line.startsWith("Grbl ")) {
+    watchResponse(reply);
+    using Kind = GrblResponse::Kind;
+    if (reply.is(Kind::Alarm) || reply.is(Kind::Error) || reply.is(Kind::Banner)) {
         abortOperation(tr("Controller interrupted the operation: %1")
-                               .arg(QString::fromLatin1(line)),
-                       line.startsWith("Grbl ") || line.startsWith("ALARM:"));
+                               .arg(QString::fromLatin1(reply.line())),
+                       !reply.is(Kind::Error));
         return;
     }
     if (acquiringSnapshot()) {
         QString error;
-        if (!m_snapshot.consume(response, &error)) {
+        if (!m_snapshot.consume(reply.raw(), &error)) {
             abortOperation(error);
             return;
         }
-        if (m_waitingForStatus && line.startsWith('<')) {
+        if (m_snapshotStep == SnapshotStep::Status && reply.is(Kind::Status)) {
             if (!m_snapshot.ready()) {
                 abortOperation(tr("A complete, idle machine snapshot is required"));
                 return;
@@ -376,22 +383,16 @@ void GrblEngine::receiveOperationResponse(const QByteArray &response)
             prepareOperation();
         }
     } else if (m_operation == Operation::Probe) {
-        m_probe->receiveResponse(response);
-    } else if (m_operation == Operation::Finish && line.startsWith("<Idle|")) {
+        m_probe->receiveResponse(reply);
+    } else if (m_operation == Operation::Finish && reply.is(Kind::Status)
+               && reply.state() == "Idle") {
         finishOperation();
     }
 }
 void GrblEngine::commandFinished(const QByteArray &command, bool success)
 {
     emit commandAcknowledged(command, success);
-    // Homing redefines the machine position the found zero is stored in, and
-    // steps/mm rescale it (MPos = steps / $100-$102).
-    static const QRegularExpression StepsPerMm(QStringLiteral("^\\$10[0-2]="));
-    if (success
-        && (grblHomingLine(command.trimmed())
-            || StepsPerMm.match(QString::fromLatin1(command.trimmed())).hasMatch())) {
-        m_probe->forgetZero();
-    }
+    m_positionTracker->commandAcknowledged(command, success);
     // A refused $$ (error:8, or failed by an alarm) read nothing: the next
     // reset banner asks again.
     if (success && command.trimmed() == "$$")
@@ -418,15 +419,17 @@ void GrblEngine::commandFinished(const QByteArray &command, bool success)
         return;
     }
     if (acquiringSnapshot()) {
-        const QByteArrayList queries{ "$$", "$G", "$#" };
-        if (m_queryStep >= queries.size() || command.trimmed() != queries[m_queryStep]) {
+        // The query each step waits for, and the next one to send.
+        static constexpr QByteArrayView Queries[] = { "$$", "$G", "$#" };
+        const auto step = int(m_snapshotStep);
+        if (m_snapshotStep == SnapshotStep::Status || command.trimmed() != Queries[step]) {
             abortOperation(tr("Unexpected acknowledgement while acquiring machine state"));
             return;
         }
-        if (++m_queryStep < queries.size()) {
-            m_serialEngine->sendOwnedCommand(this, queries[m_queryStep]);
+        m_snapshotStep = SnapshotStep(step + 1);
+        if (m_snapshotStep != SnapshotStep::Status) {
+            m_serialEngine->sendOwnedCommand(this, Queries[step + 1].toByteArray());
         } else {
-            m_waitingForStatus = true;
             m_serialEngine->sendCommand(QByteArray("?"), CommandPriority::Realtime);
         }
     } else if (m_operation == Operation::Probe) {
@@ -539,8 +542,8 @@ void GrblEngine::sendNextLine()
 void GrblEngine::finishOperation()
 {
     m_operationTimeout.stop();
-    endWatch();
     m_operation = Operation::None;
+    endWatch();
     if (m_serialEngine)
         m_serialEngine->release(this);
     emit busyChanged();
@@ -552,8 +555,8 @@ void GrblEngine::endOperationWithError(const QString &error)
     if (!busy())
         return;
     m_operationTimeout.stop();
-    endWatch();
     m_operation = Operation::None;
+    endWatch();
     setError(error);
     if (m_serialEngine)
         m_serialEngine->release(this);
@@ -596,28 +599,28 @@ void GrblEngine::abortOperation(const QString &reason, bool controllerStopped)
 // is complete (Hold:0), the door retract is done (Door:0/1), or nothing moves.
 void GrblEngine::beginStop()
 {
-    m_stopping = true;
-    m_stopSawJog = m_grblStatus->grblState() == GrblStatus::GrblState::Jog;
+    m_stopState = m_grblStatus->grblState() == GrblStatus::GrblState::Jog
+            ? StopState::HoldingSawJog
+            : StopState::Holding;
     m_serialEngine->sendCommand(QByteArray("!"), CommandPriority::Realtime);
-    m_stopPolling = true;
-    updatePolling();
+    updatePolling(); // A stop waits for a stopped report.
     m_stopTimeout.start(StopTimeout);
     m_serialEngine->sendCommand(QByteArray("?"), CommandPriority::Realtime);
 }
-void GrblEngine::receiveStopResponse(const QByteArray &response)
+void GrblEngine::receiveStopResponse(const GrblResponse &reply)
 {
-    if (!m_stopping)
+    if (!stopping())
         return;
-    const auto line = response.trimmed();
+    using Kind = GrblResponse::Kind;
     // The controller has reset already, or an alarm has stopped and locked
     // it: a reset now would only clear G92 and the tool length offset.
-    if (line.startsWith("Grbl ") || line.startsWith("ALARM:")) {
+    if (reply.is(Kind::Banner) || reply.is(Kind::Alarm)) {
         endStop();
         return;
     }
-    if (!line.startsWith('<') || !line.endsWith('>'))
+    if (!reply.is(Kind::Status))
         return;
-    const auto state = line.mid(1, line.size() - 2).split('|').first();
+    const auto state = reply.stateName();
     // These states persist until GRBL is told otherwise, so even a report
     // sent before the '!' is still true. Idle is not: a report already in
     // flight may precede motion. After '!' GRBL reaches Idle only when the
@@ -626,24 +629,28 @@ void GrblEngine::receiveStopResponse(const QByteArray &response)
     // may have been lost): a reset would clear G92 and the tool length
     // offset, and the position may be lost, so the map no longer applies.
     if (state == "Alarm") {
-        m_probe->setEnabled(false);
-        m_probe->forgetZero();
+        m_positionTracker->alarmDuringStop();
         endStop();
         return;
     }
-    static const QByteArrayList Stopped{ "Hold:0", "Door:0", "Door:1", "Check", "Sleep" };
     if (state == "Jog")
-        m_stopSawJog = true;
-    if (Stopped.contains(state) || (state == "Idle" && m_stopSawJog))
+        m_stopState = StopState::HoldingSawJog;
+    // Stopped: the hold is complete (Hold:0), the door retract is done
+    // (Door:0/1), or nothing moves (Check, Sleep).
+    const int sub = reply.subState();
+    const bool stopped = (state == "Hold" && sub == 0)
+            || (state == "Door" && (sub == 0 || sub == 1))
+            || reply.state() == "Check" || reply.state() == "Sleep";
+    if (stopped || (state == "Idle" && m_stopState == StopState::HoldingSawJog))
         resetStoppedMachine();
 }
 void GrblEngine::resetStoppedMachine()
 {
-    if (!m_stopping)
+    if (!stopping())
         return;
     if (m_serialEngine && m_serialEngine->isConnected()) {
         m_serialEngine->sendCommand(QByteArray("\x18"), CommandPriority::Realtime);
-        m_expectOwnBanner = true;
+        m_positionTracker->expectOwnReset();
         // An alarm (e.g. ALARM:5 that aborted a probe) must survive the reset
         // banner until it is cleared; only replace other states.
         if (m_serialEngine->status() != GrblSerial::Status::Alarm)
@@ -653,12 +660,10 @@ void GrblEngine::resetStoppedMachine()
 }
 void GrblEngine::endStop()
 {
-    if (!m_stopping)
+    if (!stopping())
         return;
-    m_stopping = false;
-    m_stopSawJog = false;
+    m_stopState = StopState::None;
     m_stopTimeout.stop();
-    m_stopPolling = false;
     updatePolling();
     if (m_serialEngine)
         m_serialEngine->release(this);
@@ -670,54 +675,45 @@ void GrblEngine::endStop()
 // user (M0, feed hold, safety door) and acknowledges nothing meanwhile.
 void GrblEngine::startWatch()
 {
-    m_watchPolling = true;
     updatePolling();
-    m_held = false;
+    m_operationTimeout.setPaused(false);
     m_homing = false;
     m_silenceTimeout.start(m_silenceLimit);
 }
-void GrblEngine::watchResponse(const QByteArray &line)
+void GrblEngine::watchResponse(const GrblResponse &reply)
 {
-    if (m_operation != Operation::Probe && m_operation != Operation::Stream
-        && m_operation != Operation::Finish)
+    if (!watching())
         return;
     // During homing nothing restarts it: a message line ([MSG:], [echo:])
     // would arm it for a cycle that serves no status request.
     if (!m_homing)
         m_silenceTimeout.start(m_silenceLimit);
-    if (!line.startsWith('<') || !line.endsWith('>'))
+    if (!reply.is(GrblResponse::Kind::Status))
         return;
-    const auto state = line.mid(1, line.size() - 2).split('|').first();
-    const bool held = state.startsWith("Hold") || state.startsWith("Door");
+    const auto state = reply.stateName();
+    const bool held = state == "Hold" || state == "Door";
     // GRBL holds the ok while its planner is full or for a syncing line
     // (M3/M5/G4/M0...), for as long as the machine moves. The line deadline
     // is for a lost ok, which leaves GRBL Idle: restart it while it moves.
     if (!held && m_operation != Operation::Probe
         && (state == "Run" || state == "Jog" || state == "Home"))
         startLineTimeout();
-    if (held == m_held)
+    if (held == m_operationTimeout.isPaused())
         return;
-    m_held = held;
+    // Paused, the line deadline restarts in full when the hold ends.
+    m_operationTimeout.setPaused(held);
     if (m_operation == Operation::Probe)
         m_probe->setHeld(held);
-    else if (held)
-        m_operationTimeout.stop();
-    else
-        startLineTimeout();
 }
 void GrblEngine::startLineTimeout()
 {
-    if (m_held)
-        m_operationTimeout.stop();
-    else
-        m_operationTimeout.start(m_lineTimeout);
+    m_operationTimeout.start(m_lineTimeout);
 }
 void GrblEngine::endWatch()
 {
     m_silenceTimeout.stop();
-    m_held = false;
+    m_operationTimeout.setPaused(false);
     m_homing = false;
-    m_watchPolling = false;
     updatePolling();
 }
 
@@ -749,9 +745,10 @@ void GrblEngine::attach(GrblSerial *serialEngine)
     }
 
     m_serialEngine = serialEngine;
-    connect(m_serialEngine, &GrblSerial::controllerRebooted, this, &GrblEngine::controllerRebooted);
-    connect(m_serialEngine, &GrblSerial::controllerRebooted, m_probe.get(),
-            &GrblProbeController::forgetZero);
+    connect(m_serialEngine, &GrblSerial::controllerRebooted, this, [this] {
+        m_positionTracker->controllerRebooted();
+        emit controllerRebooted();
+    });
     connect(this, qOverload<const QByteArray &, QtGrbl::CommandPriority>(&GrblEngine::sendCommand),
             m_serialEngine,
             qOverload<const QByteArray &, QtGrbl::CommandPriority>(&GrblSerial::sendCommand));
@@ -763,83 +760,70 @@ void GrblEngine::attach(GrblSerial *serialEngine)
     connect(m_serialEngine, &GrblSerial::isConnectedChanged, this, [this] {
         if (!m_serialEngine->isConnected()) {
             m_resyncing = false;
-            m_expectOwnBanner = false;
             m_settingsPending = false;
             abortOperation(tr("Serial port disconnected"));
             endStop();
-            m_probe->setEnabled(false);
-            m_probe->forgetZero(); // Another controller may answer next.
+            m_positionTracker->disconnected();
         }
     });
     connect(m_serialEngine, &GrblSerial::queueCleared, this, [this] {
         if (busy())
             abortOperation(tr("Command queue cleared"));
     });
-    connect(m_serialEngine, &GrblSerial::responseReceived, this,
-            [this](const QByteArray &response) {
-                // The banner after the engine's own hold-then-reset keeps the
-                // map: the position survived. Any other reset may not have.
-                if (response.startsWith("Grbl ") && m_expectOwnBanner)
-                    m_expectOwnBanner = false;
-                else if (response.startsWith("Grbl ") || response.startsWith("ALARM:"))
-                    m_probe->setEnabled(false);
-                // A failed probe (ALARM:4/5) or a soft limit (ALARM:2, held
-                // first) keeps the position, and so the found zero.
-                if (response.startsWith("ALARM:")) {
-                    bool known = false;
-                    const int code = response.mid(6).trimmed().toInt(&known);
-                    if (!known || !alarmKeepsPosition(code))
-                        m_probe->forgetZero();
-                }
-                // Sleep turns the steppers off ("position can't be guaranteed",
-                // protocol.c) and ends in an alarm lock with no ALARM: line.
-                // $RST=$/#/* restores steps/mm or the offsets, then resets with
-                // a banner GrblSerial expects, so no reboot is reported.
-                if (response.startsWith("[MSG:Sleeping]")
-                    || response.startsWith("[MSG:Restoring defaults]")) {
-                    m_probe->forgetZero();
-                }
-                // Before the operation sees it: a line that aborts the operation
-                // starts a stop and must not also count as its stopped report.
-                receiveStopResponse(response);
-                if (m_resyncing && (response.startsWith('<') || response.startsWith("Grbl "))) {
-                    m_resyncing = false;
-                    // Only a GRBL that parses lines lost the query's newline.
-                    // Held (Hold/Door), asleep or waiting for planner space, it
-                    // still has the query and answers it later; a newline
-                    // would add an ok for the next command.
-                    const auto state = response.mid(1);
-                    if (state.startsWith("Idle") || state.startsWith("Alarm")
-                        || state.startsWith("Check"))
-                        m_serialEngine->resync();
-                }
-                receiveOperationResponse(response);
-                if (response.startsWith("ALARM:"))
-                    emit alarmReceived(response.mid(6).trimmed().toInt());
-                if (response.startsWith("Grbl ")) {
-                    // A reset restores GRBL's default modal state. GrblSerial clears its
-                    // queue for the welcome line after this signal, so query afterwards.
-                    // A reset also drops a $$ still queued (sent while GRBL was
-                    // locked, then unlocked by a reset): ask again if unanswered.
-                    QMetaObject::invokeMethod(
-                            this,
-                            [this] {
-                                refreshGCodeState();
-                                if (m_settingsPending && m_serialEngine
-                                    && m_serialEngine->isConnected())
-                                    requestSettings();
-                            },
-                            Qt::QueuedConnection);
-                }
-                if (response.startsWith(GCodeStatePrefix)) {
-                    m_gcodeState->parseRawData(response);
-                } else if (response.startsWith(GrblStatusPrefix)) {
-                    m_grblStatus->parseRawData(response);
-                } else if (response.startsWith('$')) {
-                    if (!m_settings->parseItemData(response))
-                        qDebug() << "Unknown setting received" << response;
-                }
-            });
+    connect(m_serialEngine, &GrblSerial::replyReceived, this, &GrblEngine::receiveReply);
+}
+
+void GrblEngine::receiveReply(const GrblResponse &reply)
+{
+    using Kind = GrblResponse::Kind;
+    // Before the stop and the operation see it: whether a found zero or the
+    // height map still apply.
+    m_positionTracker->receiveReply(reply);
+    // Before the operation sees it: a line that aborts the operation starts a
+    // stop and must not also count as its stopped report.
+    receiveStopResponse(reply);
+    if (m_resyncing && (reply.is(Kind::Status) || reply.is(Kind::Banner))) {
+        m_resyncing = false;
+        // Only a GRBL that parses lines lost the query's newline. Held
+        // (Hold/Door), asleep or waiting for planner space, it still has the
+        // query and answers it later; a newline would add an ok for the next
+        // command.
+        const auto state = reply.stateName();
+        if (state == "Idle" || state == "Alarm" || state == "Check")
+            m_serialEngine->resync();
+    }
+    receiveOperationResponse(reply);
+    switch (reply.kind()) {
+    case Kind::Alarm:
+        emit alarmReceived(reply.code());
+        break;
+    case Kind::Banner:
+        // A reset restores GRBL's default modal state. GrblSerial clears its
+        // queue for the welcome line after this signal, so query afterwards.
+        // A reset also drops a $$ still queued (sent while GRBL was locked,
+        // then unlocked by a reset): ask again if unanswered.
+        QMetaObject::invokeMethod(
+                this,
+                [this] {
+                    refreshGCodeState();
+                    if (m_settingsPending && m_serialEngine && m_serialEngine->isConnected())
+                        requestSettings();
+                },
+                Qt::QueuedConnection);
+        break;
+    case Kind::GCodeState:
+        m_gcodeState->parseRawData(reply.raw());
+        break;
+    case Kind::Status:
+        m_grblStatus->parseRawData(reply.raw());
+        break;
+    case Kind::Setting:
+        if (!m_settings->parseItemData(reply.raw()))
+            qDebug() << "Unknown setting received" << reply.raw();
+        break;
+    default:
+        break;
+    }
 }
 
 void GrblEngine::hold()
@@ -858,7 +842,7 @@ void GrblEngine::resume()
         qCritical() << "Unable to resume, serial engine is null";
         return;
     }
-    if (m_stopping) {
+    if (stopping()) {
         // The cancel discarded the job; resuming would run what GRBL still
         // has planned, and the pending Ctrl-X could then hit a moving machine.
         setError(tr("Wait until the machine has stopped"));
@@ -883,7 +867,7 @@ void GrblEngine::stop()
     // cancelled session does. M5/M0 would only run after the planned motion
     // (protocol_buffer_synchronize()), and 0x85 cancels only a jog.
     m_serialEngine->clearCommandQueue();
-    if (!m_stopping && m_serialEngine->isConnected()) {
+    if (!stopping() && m_serialEngine->isConnected()) {
         // Until the reset, nothing else may reach GRBL (endStop() releases).
         m_serialEngine->claim(this);
         beginStop();
@@ -917,8 +901,7 @@ void GrblEngine::reset()
     if (busy())
         abortOperation(tr("Controller reset"));
     endStop(); // The user's reset replaces the one awaiting the stop.
-    m_expectOwnBanner = false;
-    m_probe->setEnabled(false);
+    m_positionTracker->userReset();
     emit sendCommand(QByteArray("\x18"), CommandPriority::Realtime);
 }
 
@@ -954,10 +937,10 @@ void GrblEngine::unsubscribeStatusUpdate()
 
 // Polling runs while anyone needs it: the UI (connected), a session's
 // watchdog or a stop waiting for its hold. One ending must not stop it for
-// the others.
+// the others. Called whenever one of them changes.
 void GrblEngine::updatePolling()
 {
-    if (m_pollingRequested || m_watchPolling || m_stopPolling) {
+    if (m_pollingRequested || watching() || stopping()) {
         if (!m_statusTimer.isActive())
             m_statusTimer.start();
     } else {

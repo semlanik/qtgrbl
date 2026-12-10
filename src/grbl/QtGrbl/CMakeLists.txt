@@ -35,6 +35,9 @@ qt_add_qml_module(QtGrbl
         JogControl/grbljogcontroller.cpp JogControl/grbljogcontroller.h
         JogControl/grblmachinereference.h
         grblserial.cpp grblserial.h
+        grblresponse.h
+        pausabletimer.h
+        grblpositiontracker.cpp grblpositiontracker.h
         grblgcodestate.cpp grblgcodestate.h
         grblconsolerecord.cpp grblconsolerecord.h
         grblstatus.cpp grblstatus.h

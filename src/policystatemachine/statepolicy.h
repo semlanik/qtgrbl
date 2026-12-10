@@ -27,6 +27,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QQmlEngine>
+#include <QStringList>
 
 class StatePolicyAttached : public QObject
 {
@@ -41,6 +42,9 @@ public:
     QString allowed() const { return m_allowed; }
 
     QString forbidden() const { return m_forbidden; }
+    // The '|'-separated state names, split once when set.
+    const QStringList &allowedList() const { return m_allowedList; }
+    const QStringList &forbiddenList() const { return m_forbiddenList; }
 
 public slots:
     void setAllowed(QString allowed);
@@ -53,6 +57,8 @@ signals:
 private:
     QString m_allowed;
     QString m_forbidden;
+    QStringList m_allowedList;
+    QStringList m_forbiddenList;
 };
 
 class StatePolicyCollection : public QObject

@@ -110,12 +110,15 @@ bool GrblSerial::connectPortName(const QString &name)
 
             // GRBL resets itself (mc_reset(), then the banner) after these:
             // that banner is no reboot.
-            if (grblData.startsWith("[MSG:Disabled]")
-                || grblData.startsWith("[MSG:Restoring defaults]")) {
+            const GrblResponse reply(grblData);
+            if (reply.is(GrblResponse::Kind::Message)
+                && (reply.message() == "Disabled" || reply.message() == "Restoring defaults")) {
                 m_bannerExpected = true;
             }
             emit responseReceived(grblData);
-            if (grblData.trimmed() == "ok") {
+            emit replyReceived(reply);
+            switch (reply.kind()) {
+            case GrblResponse::Kind::Ok:
                 if (m_status == Status::Busy && !m_activeCommand.isEmpty()) {
                     const auto command = m_activeCommand;
                     m_activeCommand.clear();
@@ -123,9 +126,8 @@ bool GrblSerial::connectPortName(const QString &name)
                     emit commandFinished(command, true);
                     processQueue();
                 }
-                continue;
-            }
-            if (grblData.startsWith("Grbl ")) {
+                break;
+            case GrblResponse::Kind::Banner:
                 if (!std::exchange(m_bannerExpected, false))
                     emit controllerRebooted();
                 discardPendingCommands();
@@ -134,14 +136,11 @@ bool GrblSerial::connectPortName(const QString &name)
                 // is cleared, or its popup could no longer be dismissed.
                 if (m_status != Status::Alarm)
                     setStatus(Status::Idle);
-                continue;
-            }
-
-            static constexpr QByteArrayView AlarmIdentifier("ALARM:");
-            if (grblData.startsWith(AlarmIdentifier)) {
+                break;
+            case GrblResponse::Kind::Alarm: {
                 qCritical() << "Alarm occured: " << QString::fromLatin1(grblData)
                             << " active command: " << m_activeCommand;
-                const int alarmCode = std::atoi(grblData.data() + AlarmIdentifier.size());
+                const int alarmCode = reply.code();
                 qCritical("%s. %s",
                           qPrintable(GrblAlarmCodeMapper::instance()->getString(alarmCode)),
                           qPrintable(GrblAlarmCodeMapper::instance()->getDetails(alarmCode)));
@@ -158,14 +157,12 @@ bool GrblSerial::connectPortName(const QString &name)
                 const auto command = m_activeCommand;
                 discardPendingCommands();
                 emit commandFinished(command, false);
-                continue;
+                break;
             }
-
-            static constexpr QByteArrayView ErrorIdentifier("error:");
-            if (grblData.startsWith(ErrorIdentifier)) {
+            case GrblResponse::Kind::Error: {
                 qCritical("Error occured: %s Active command: %s", qPrintable(grblData),
                           qPrintable(m_activeCommand));
-                const int errorCode = std::atoi(grblData.data() + ErrorIdentifier.size());
+                const int errorCode = reply.code();
                 qCritical("%s. %s",
                           qPrintable(GrblErrorCodeMapper::instance()->getString(errorCode)),
                           qPrintable(GrblErrorCodeMapper::instance()->getDetails(errorCode)));
@@ -181,7 +178,10 @@ bool GrblSerial::connectPortName(const QString &name)
                 // GRBL in Hold. A running job or scan is stopped by its owner
                 // (GrblEngine holds, then resets once stopped).
                 emit commandFinished(command, false);
-                continue;
+                break;
+            }
+            default:
+                break;
             }
         }
     });

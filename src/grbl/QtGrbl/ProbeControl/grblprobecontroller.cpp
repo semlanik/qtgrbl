@@ -38,8 +38,7 @@
 namespace QtGrbl {
 GrblProbeController::GrblProbeController(QObject *parent) : QObject(parent)
 {
-    m_timeout.setSingleShot(true);
-    connect(&m_timeout, &QTimer::timeout, this, [this] { abort(tr("Probe command timed out")); });
+    m_timeout.onTimeout(this, [this] { abort(tr("Probe command timed out")); });
 }
 void GrblProbeController::setError(const QString &error)
 {
@@ -256,12 +255,11 @@ bool GrblProbeController::begin(const MachineSnapshot &context)
     invalidate();
     m_context = context;
     m_samples = 0;
-    m_checkingZero = true;
     m_checkFailure.clear();
     m_zeroCheckPosition = check;
-    m_busy = true;
+    m_session = Session::ZeroCheck;
     m_receivedProbe = false;
-    m_held = m_deadlinePaused = false;
+    m_timeout.setPaused(false);
     emit busyChanged();
     emit progressChanged();
     setError({ });
@@ -307,9 +305,8 @@ bool GrblProbeController::beginFindZero(const MachineSnapshot &context)
     m_context = context;
     m_zeroTravel = travel;
     m_receivedProbe = false;
-    m_held = m_deadlinePaused = false;
-    m_findingZero = true;
-    m_busy = true;
+    m_timeout.setPaused(false);
+    m_session = Session::FindZero;
     emit busyChanged();
     setError({ });
     // Like the scan: never touch the work with a spinning tool.
@@ -399,8 +396,7 @@ void GrblProbeController::zeroFinished()
         request(m_context.restoreModes(), Phase::ZeroRestore);
         break;
     case Phase::ZeroRestore:
-        m_findingZero = false;
-        m_busy = false;
+        endSession();
         // G92 Z is 0 now (ZeroWcs), so the total Z offset is the zero's
         // machine Z: WCS (contact - TLO - plate) + TLO.
         setZeroReference({ m_context.coordinateSystem, m_zeroHit[2] - m_plateThickness,
@@ -425,16 +421,13 @@ void GrblProbeController::request(const QByteArray &command, Phase phase)
         abort(tr("Probe travel time exceeds 24 hours"));
         return;
     }
+    // Held, it starts when the hold ends.
     m_timeout.start(int(std::max(15.0, seconds) * 1000));
-    if (m_held) {
-        m_timeout.stop();
-        m_deadlinePaused = true;
-    }
     emit commandRequested(command);
 }
 QPointF GrblProbeController::scanPosition() const
 {
-    if (m_checkingZero)
+    if (m_session == Session::ZeroCheck)
         return m_zeroCheckPosition;
     const int row = m_samples / m_size.columns;
     const int offset = m_samples % m_size.columns;
@@ -444,17 +437,18 @@ void GrblProbeController::retract()
 {
     request("G0 Z" + Numeric::format(m_safeZ), Phase::Retract);
 }
-void GrblProbeController::receiveResponse(const QByteArray &response)
+void GrblProbeController::receiveResponse(const GrblResponse &reply)
 {
     if (!busy())
         return;
-    const auto line = response.trimmed();
-    if (line.startsWith("ALARM:") || line.startsWith("error:") || line.startsWith("Grbl ")) {
-        abort(tr("Controller interrupted probing: %1").arg(QString::fromLatin1(line)));
+    using Kind = GrblResponse::Kind;
+    if (reply.is(Kind::Alarm) || reply.is(Kind::Error) || reply.is(Kind::Banner)) {
+        abort(tr("Controller interrupted probing: %1").arg(QString::fromLatin1(reply.line())));
         return;
     }
-    if (!line.startsWith("[PRB:"))
+    if (!reply.is(Kind::Probe))
         return;
+    const auto line = reply.line().toByteArray();
     // Parameter queries contain old PRB records too; only a pending G38.2 owns one.
     if ((m_phase != Phase::Probe && m_phase != Phase::ZeroProbe) || m_pending.isEmpty())
         return;
@@ -499,7 +493,7 @@ void GrblProbeController::commandFinished(const QByteArray &command, bool succes
         abort(tr("Controller rejected a probe command"));
         return;
     }
-    if (m_findingZero) {
+    if (m_session == Session::FindZero) {
         zeroFinished();
         return;
     }
@@ -532,7 +526,7 @@ void GrblProbeController::commandFinished(const QByteArray &command, bool succes
             abort(tr("Probe acknowledged without a successful contact report"));
             return;
         }
-        if (m_checkingZero) {
+        if (m_session == Session::ZeroCheck) {
             // The surface under the Find Z 0 spot is work Z 0. Off by more,
             // the zero is stale (another bit, lost steps) or the plate is
             // still in place. Nothing goes into the map.
@@ -544,8 +538,9 @@ void GrblProbeController::commandFinished(const QByteArray &command, bool succes
                                     "instead of 0. Remove the probe plate if it is still in "
                                     "place, or run Find Z 0 again")
                                          .arg(m_probeZ, 0, 'f', 3);
+            } else {
+                m_session = Session::Scan;
             }
-            m_checkingZero = false;
             retract();
             break;
         }
@@ -562,7 +557,7 @@ void GrblProbeController::commandFinished(const QByteArray &command, bool succes
     }
     case Phase::Restore:
         if (!m_checkFailure.isEmpty()) {
-            m_busy = false;
+            endSession();
             m_scan.clear();
             setError(std::exchange(m_checkFailure, { }));
             emit busyChanged();
@@ -572,7 +567,7 @@ void GrblProbeController::commandFinished(const QByteArray &command, bool succes
         m_map = std::move(m_scan);
         m_referenceZ = 0;
         m_mapContext = m_context;
-        m_busy = false;
+        endSession();
         emit busyChanged();
         emit mapChanged();
         setEnabled(true);
@@ -584,17 +579,14 @@ void GrblProbeController::commandFinished(const QByteArray &command, bool succes
 }
 void GrblProbeController::setHeld(bool held)
 {
-    if (held == m_held)
-        return;
-    m_held = held;
-    if (held) {
-        m_deadlinePaused = m_timeout.isActive();
-        m_timeout.stop();
-    } else if (m_deadlinePaused) {
-        m_deadlinePaused = false;
-        if (busy() && !m_pending.isEmpty())
-            m_timeout.start(); // The full interval again.
-    }
+    m_timeout.setPaused(held);
+}
+void GrblProbeController::endSession()
+{
+    m_session = Session::None;
+    m_timeout.stop();
+    m_timeout.setPaused(false);
+    m_pending.clear();
 }
 void GrblProbeController::abort(const QString &reason)
 {
@@ -602,14 +594,11 @@ void GrblProbeController::abort(const QString &reason)
         setError(reason);
         return;
     }
-    m_timeout.stop();
-    m_held = m_deadlinePaused = false;
-    m_checkingZero = false;
+    const bool findingZero = this->findingZero();
     m_checkFailure.clear();
-    m_pending.clear();
-    m_busy = false;
+    endSession();
     // Find Z 0 leaves the map, its progress and compensation as they were.
-    if (!std::exchange(m_findingZero, false)) {
+    if (!findingZero) {
         m_scan.clear();
         resetProgress(); // A cancelled scan leaves no usable map.
         setEnabled(false);

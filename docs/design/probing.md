@@ -81,7 +81,8 @@ system, or a total Z offset off by more than `positionTolerance(2)`, means a
 G10/G92/G43.1 since (console, job, `$N` lines) or a soft reset, which clears
 G92 and the tool length offset (`gc_init()`). The scan is refused and the
 zero forgotten. Comparing offsets needs no command parsing.
-The engine forgets it where the offsets cannot show the change: disconnect, a
+`GrblPositionTracker` (engine-owned) forgets it where the offsets cannot show
+the change, through `positionLost`/`homingCompleted`: disconnect, a
 reboot (`controllerRebooted`), an acknowledged `$H` (homing redefines machine
 coordinates) or `$100`–`$102` write (steps/mm rescale it), an `ALARM:` that
 loses position (all but 2, 4 and 5, as `alarmKeepsPosition()`), an `Alarm`

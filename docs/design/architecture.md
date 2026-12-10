@@ -9,7 +9,7 @@ serial worker thread.
 
 | Component | Responsibility and ownership |
 | --- | --- |
-| `GrblEngine` | Process singleton; owns modal G-code state, reported machine status, settings model/proxy, jog and probe controllers, selected file, operation state and 200 ms status timer |
+| `GrblEngine` | Process singleton; owns modal G-code state, reported machine status, settings model/proxy, position tracker, jog and probe controllers, selected file, operation state and 200 ms status timer |
 | `GrblSerial` | Process singleton; owns `QSerialPort`, outgoing command queue, active command, transport status and error/alarm codes |
 | `GrblConsole` | Process singleton; command/response records and interactive input history |
 | QML `Main` | Window, toolbars, dialogs, connection state machine and control bindings |

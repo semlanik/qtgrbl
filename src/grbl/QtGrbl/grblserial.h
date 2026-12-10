@@ -31,6 +31,7 @@
 #include <QStringList>
 #include <memory>
 
+#include "grblresponse.h"
 #include "qmlsingletonebase.h"
 #include "qtgrblcommon.h"
 
@@ -109,7 +110,10 @@ public:
     void setSelectedPort(int selectedPort);
 
 signals:
+    // Every line from GRBL, as received (the console logs these).
     void responseReceived(const QByteArray &response);
+    // The same line, classified once; emitted right after responseReceived.
+    void replyReceived(const QtGrbl::GrblResponse &reply);
     void commandFinished(const QByteArray &command, bool success);
     void queueCleared();
     void commandSent(const QByteArray &command);

@@ -72,10 +72,10 @@ void StatePolicyCollection::execPolicy(StatePolicyAttached *policy)
         return;
     }
 
-    QStringList allowed = policy->allowed().split("|", Qt::SkipEmptyParts);
-    QStringList forbidden = policy->forbidden().split("|", Qt::SkipEmptyParts);
+    const auto &allowed = policy->allowedList();
+    const auto &forbidden = policy->forbiddenList();
 
-    bool result = allowed.isEmpty() || allowed.first().isEmpty();
+    bool result = allowed.isEmpty();
     for (const auto &policy : allowed) {
         qCDebug(PolicyTrace) << "check" << policy << "in " << m_stateList;
         if (m_stateList.contains(policy)) {
@@ -103,6 +103,7 @@ void StatePolicyAttached::setAllowed(QString allowed)
         return;
 
     m_allowed = allowed;
+    m_allowedList = m_allowed.split(u'|', Qt::SkipEmptyParts);
     emit allowedChanged(m_allowed);
 }
 
@@ -112,6 +113,7 @@ void StatePolicyAttached::setForbidden(QString forbidden)
         return;
 
     m_forbidden = forbidden;
+    m_forbiddenList = m_forbidden.split(u'|', Qt::SkipEmptyParts);
     emit forbiddenChanged(m_forbidden);
 }
 

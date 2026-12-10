@@ -34,7 +34,12 @@ and enforces the 126-byte limit including LF. Active command and Busy state are
 installed before writing. Full writes emit `commandSent`; failed/oversized sends
 report failure. There is no streaming window: one line is in flight at a time.
 
-Complete received lines first emit `responseReceived`. Trimmed `ok` acknowledges
+Each complete line is classified once into a `GrblResponse` (`grblresponse.h`:
+kind, error/alarm code, status state and sub-state, `[MSG:]` text). The
+transport, engine, stop, probe controller and position tracker read those
+fields instead of matching prefixes; status, `$G`, `$#` and `$$` parsers still
+get the raw line. Lines first emit `responseReceived` (raw, for the console),
+then `replyReceived` (parsed, for the engine). Trimmed `ok` acknowledges
 only a Busy active command, clears it and emits `commandFinished(command,true)`
 before attempting the next queued line. Handlers may synchronously enqueue the
 next owned command. The reader drains all available lines, including several
@@ -63,8 +68,8 @@ homing (ALARM:6–9) resets it, ALARM:3 comes from a reset, and `[MSG:Disabled]`
 (`$C` off) or `[MSG:Restoring defaults]` (`$RST`) precede one. A hard or soft
 limit (ALARM:1/2) does not: GRBL cancels that reset, prints
 `[MSG:Reset to continue]` and waits for ours. Any other banner is a reboot (power, board reset, the port opening):
-`GrblSerial::controllerRebooted`, relayed by the engine, tells the jog
-controller the machine position is lost.
+`GrblSerial::controllerRebooted`, passed by the engine to its
+`GrblPositionTracker`, says the machine position is lost.
 Disconnect clears ownership and buffers. `NoError` notifications are ignored.
 
 ## Owned probing and file sessions
@@ -111,7 +116,12 @@ the user's Reset unlocks it. A new operation or a Resume started meanwhile is re
 compensation stays enabled through a cancel and this own reset (the hold kept
 the position; Start re-checks the offsets), so a second Start cannot silently
 run the file uncompensated. An `ALARM:` line, any other welcome banner, a user
-Reset or a disconnect disables it. Hardware faults
+Reset or a disconnect disables it (`GrblPositionTracker::compensationLost`,
+which also knows the stop's own reset). The stop is one state
+(`StopState`: None, Holding, HoldingSawJog); status polling runs while the UI
+asks for it, a session is watched or a stop waits, derived from those states.
+The line deadline is a `PausableTimer` (`pausabletimer.h`), as is the probe
+controller's. Hardware faults
 and disconnects likewise abort the operation.
 
 On quit (`aboutToQuit`, before static destructors close the port)
