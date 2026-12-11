@@ -33,6 +33,8 @@ Item {
     property string title
     property string note
     default property alias content: body.data
+    // Where the content starts, below the heading.
+    readonly property alias bodyY: body.y
 
     implicitHeight: body.y + body.height
 

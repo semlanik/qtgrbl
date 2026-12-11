@@ -27,6 +27,7 @@
 
 #include "grblheightmap.h"
 #include "grblmachinesnapshot.h"
+#include "qtgrblcommon.h"
 #include <QByteArrayList>
 
 namespace QtGrbl {
@@ -38,7 +39,7 @@ public:
         double referenceZ = 0;
         double maximumSegmentLength = 1; // mm
         double chordTolerance = 0.002; // mm, including surface approximation
-        int maximumOutputLines = 200000;
+        int maximumOutputLines = int(GrblMaximumJobLines);
     };
     // Transactional: on failure output is empty and no serial commands are sent.
     static bool transform(const QByteArray &program, const HeightMap &map,

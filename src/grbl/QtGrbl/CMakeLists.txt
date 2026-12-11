@@ -7,6 +7,8 @@ qt_add_qml_module(QtGrbl
         GrblStateMachine/GrblStateMachine.qml
         JogControl/ButtonJog.qml
         JogControl/JogTextInput.qml
+        JobControl/JobView.qml
+        JobControl/JobFileDialog.qml
         GCodeStateView.qml
         OperationView.qml
         ConsoleOutput.qml
@@ -34,6 +36,8 @@ qt_add_qml_module(QtGrbl
         JogControl/grbljogcontroller.cpp JogControl/grbljogcontroller.h
         JogControl/grblmachinereference.h
         JogControl/grbljogsequencer.cpp JogControl/grbljogsequencer.h
+        JobControl/grblgcodestatistics.cpp JobControl/grblgcodestatistics.h
+        JobControl/grbljobfile.cpp JobControl/grbljobfile.h
         grblserial.cpp grblserial.h
         grblconnection.cpp grblconnection.h
         grblresponse.h
@@ -70,5 +74,6 @@ target_include_directories(QtGrbl
     INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/JogControl>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/JobControl>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/ProbeControl>
 )

@@ -15,12 +15,13 @@ thread is joined.
 
 | Component | Responsibility and ownership |
 | --- | --- |
-| `GrblEngine` | GUI process singleton and QML facade; owns the controller, modal G-code state, reported machine status, settings model, jog and probe facades and the selected file; mirrors busy, error, job progress and homing |
+| `GrblEngine` | GUI process singleton and QML facade; owns the controller, modal G-code state, reported machine status, settings model, jog and probe facades, the selected file and its `GrblJobFile`; mirrors busy, error, job progress and homing |
 | `GrblController` | Hardware thread; reply routing, operations and job lines, stop sequence, deadlines, 200 ms status polling, `GrblPositionTracker`, `GrblProbeSession`, `GrblJogSequencer` |
 | `GrblSerial` | Hardware thread process singleton; owns `QSerialPort`, outgoing command queue, active command, transport status and error/alarm codes |
 | `GrblConnection` | GUI process singleton, QML name `GrblSerial`; port list and selection, mirrors status/connected/error/alarm, forwards connect and clear requests |
 | `GrblConsole` | Process singleton; command/response records and interactive input history |
 | QML `Main` | Window, toolbars, dialogs, connection state machine and control bindings |
+| `GrblJobFile` | GUI thread list model of the selected file (`JobControl/`): a worker-thread scan collects `GCodeStatistics` and a sparse line index; rows are read from disk in cached chunks, the file is never held in memory or kept open |
 | `StatePolicyCollection` | Process singleton; active UI state names and attached item-enabling policies |
 
 `GrblEngine::attach()` attaches the controller to the transport and connects the

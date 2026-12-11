@@ -92,8 +92,55 @@ and feed from the probe dialog, which keeps each as soon as it is edited (see
 `BookmarkTab` (on the panel's inner edge; `collapsed` gives the panel zero width,
 so the preview takes the space and the tab stays on the window edge).
 A `SideToolbar` `footer` is fixed to the panel's bottom, one cell above the
-window edge, and the scrolling content ends two cells above it while it is
-visible. The right panel's footer is `OperationView`, a boxed "Operation" panel:
+window edge, and the content ends two cells above it while it is
+visible. The right panel's Job section (`JobControl/JobView.qml`) holds file
+selection, idle only: the button's text is the selected path, elided in the
+middle, with the whole path in its tooltip (or "Select file…"), and View
+file is beside it. View file opens `JobFileDialog`, a list over `GrblEngine.job` bound
+only while it is open (its cached lines and filter are dropped on close). Its
+filter is a case-insensitive regular expression matched in the background
+(`GrblJobFile::filter`, at most `MaximumFilterMatches` line numbers kept); the
+rows switch to the matching lines when the pass ends. A line number, or Go to
+line, clears the filter and centres and marks that line among all lines.
+Below them, boxed like the G-code state panel ("File statistics", its note
+READING n%, ERROR, or NO FILE), are the scan's statistics (dashes while no file
+is scanned, each row capped at two wrapped lines with a tooltip for the full
+text), counted as `GrblController` would stream
+the file: commands, `$` lines, tools and M6, spindle, coolant, feed range,
+G0/G1/G2-3/G38/G4 counts, units and programmed X/Y/Z extents (end points,
+work coordinates, mm). A line GRBL 1.1h rejects (unsupported G/M codes such as
+M6, G81–G89, G41/G42, G43, G64; modal-group conflicts; repeated words; an
+explicit G2/G3/G38.x without axis words; arcs without an in-plane axis;
+negative F/N/P/S/T; T over 255) adds no moves or extents, and its modes
+(G90/G91, G20/G21, plane, motion) do not apply, as in GRBL, and is flagged in `jobWarnings` (M6 still updates the tool-change count
+and tool list so CAM intent stays visible; M7 stays accepted for `ENABLE_M7`
+builds). A file over the job limits (`GrblMaximumJobFileSize`,
+`GrblMaximumJobLines`) or with lines `GrblController` refuses
+(`grblJobLineRefused()` in `qtgrblcommon.h`: over GRBL's buffer, or a NUL byte)
+is flagged, since Start would refuse it. Only regular files are selected or
+scanned: a device or FIFO could block or never end. The scan and filter run in
+the background, one at a time (`GrblJobFile::startTask()`), tracked by explicit
+`ScanPhase` and `FilterPhase` enums; a new selection cancels the old within a
+64 KiB read (and `match()` checks cancel on every line). Sparse index entries
+are placed every `IndexStride` lines or `IndexByteStride` bytes so GUI-thread
+`chunk()` reads stay bounded even on giant newline-less lines. `GrblJobFile`
+watches the selected file and its directory with a 200 ms debounce
+(`QFileSystemWatcher`, without letting unrelated directory traffic postpone a
+pending check), and `Main` calls `refresh()` on window activation for remote
+shares; `chunk()` and `match()` also re-check size and mtime as a fallback.
+`JobFileDialog` and `GrblSettingsView` are modal `Popup`s so dismissing them
+outside cannot click controls underneath. `ProbeDialog` is modal only while
+`!GrblEngine.busy`: while probing it cannot close (`NoAutoClose`) and lets
+presses through, so the toolbar's Hold, Resume and Reset stay reachable. Select file follows
+`StatePolicy` "idle" on a wrapper and `GrblEngine.busy` on the button, as Find
+Z 0.
+Side panels do not scroll. The window's `minimumHeight` is the larger of
+the two panels' minimums (`SideToolbar.heightFor()`): the left panel's is all
+its sections (`naturalHeight`); the right panel's is its sections with the
+work log at `ConsoleOutput.minimumHeight` (heading, buttons and five rows).
+The work log is the right panel's last section and takes the rest of its
+height (`SideToolbar.availableHeight`) in whole rows; its records scroll.
+The right panel's footer is `OperationView`, a boxed "Operation" panel:
 `connectionError`, else `GrblEngine.error`, then the progress bar (scan or job)
 and Cancel. Its note says RUNNING, CONNECTION or ERROR. It is always shown at
 one height: dashes stand in for the note and text, the bar is empty and Cancel

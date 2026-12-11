@@ -28,25 +28,39 @@ import QtQuick
 import BlueprintTheme
 
 // One label/value row of the G-code state panel: one grid row high, label
-// dim, value in ink.
+// dim, value in ink. A wrapping value takes one grid row per line.
 Item {
     id: root
     property string label
     property string value
+    property real labelWidth: 7 * Theme.grid
+    property bool wrap: false
+    // 0 means unlimited; a positive limit caps wrapped lines and elides.
+    property int maximumLineCount: 0
+    readonly property bool truncated: valueText.truncated
     width: parent ? parent.width : 0
-    height: Theme.grid
+    height: Theme.grid * Math.max(1, valueText.lineCount)
     Text {
-        anchors.verticalCenter: parent.verticalCenter
-        width: 7 * Theme.grid
+        width: root.labelWidth
+        height: Theme.grid
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
         text: root.label
         color: Theme.dimInk
         font { family: Theme.monoFamily; pointSize: Theme.smallFontSize + 1 }
     }
     Text {
-        anchors.verticalCenter: parent.verticalCenter
-        x: 7 * Theme.grid
-        width: root.width - x
-        elide: Text.ElideRight
+        id: valueText
+        x: root.labelWidth
+        width: Math.max(0, root.width - x)
+        height: root.height
+        // Wrapped lines stay on the grid rows.
+        lineHeight: Theme.grid
+        lineHeightMode: Text.FixedHeight
+        verticalAlignment: Text.AlignVCenter
+        wrapMode: root.wrap ? Text.WordWrap : Text.NoWrap
+        maximumLineCount: root.maximumLineCount > 0 ? root.maximumLineCount : 2147483647
+        elide: root.wrap && root.maximumLineCount === 0 ? Text.ElideNone : Text.ElideRight
         text: root.value
         color: Theme.ink
         font { family: Theme.monoFamily; pointSize: Theme.fontSize - 1 }

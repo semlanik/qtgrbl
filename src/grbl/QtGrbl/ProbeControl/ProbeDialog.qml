@@ -33,6 +33,10 @@ import BlueprintTheme
 
 Popup {
     id: root
+    // Modal while idle, so a press outside closes it without clicking what is
+    // under it. While probing it stays open (NoAutoClose) and lets presses
+    // through: the toolbar's Hold, Resume and Reset must stay reachable.
+    modal: !GrblEngine.busy
     property var probe: GrblEngine.probe
     // Number("") is 0: an emptied clearance or origin must not become 0, and
     // Number() of anything it cannot read is NaN.

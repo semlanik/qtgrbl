@@ -241,6 +241,7 @@ private slots:
     void sidePanelsCollapse();
     void jogControlsStayEnabled();
     void jobFileNotKeptOpen();
+    void jobPanelAndViewer();
     void settingEditsAtReportedPrecision();
     void homingWrittenBeforeSoftLimits();
     void displayedLimits_data();
@@ -725,6 +726,13 @@ void TestStateMachine::mainWindowPolicies_data()
             << QString("findZeroButton") << QStringList{ "connected", st } << false;
     QTest::newRow("find-zero-connecting")
         << QString("findZeroButton") << QStringList{ "connecting" } << false;
+    // A file is chosen only while idle (the button also waits for
+    // GrblEngine.busy: test the policy on its wrapper).
+    QTest::newRow("select-file-idle")
+        << QString("selectFilePolicy") << QStringList{ "connected", "idle" } << true;
+    for (const auto *st : { "running", "hold", "jog", "alarm", "check" })
+        QTest::newRow(qPrintable(QString("select-file-") + st))
+            << QString("selectFilePolicy") << QStringList{ "connected", st } << false;
 }
 void TestStateMachine::mainWindowPolicies()
 {
@@ -1099,6 +1107,11 @@ void TestStateMachine::findZeroControls()
 
     auto *dialog = window->findChild<QObject *>("probeDialog");
     QVERIFY(dialog);
+    // Idle: modal, so a press outside closes it without clicking what lies
+    // under it. Busy, it lets presses through to Hold/Reset (modal follows
+    // GrblEngine.busy).
+    QVERIFY(!engine->busy());
+    QVERIFY(dialog->property("modal").toBool());
     // The 3D preview exists only while the dialog is shown.
     QVERIFY(!dialog->findChild<QQuickItem *>("probeView"));
     QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
@@ -1218,7 +1231,7 @@ void TestStateMachine::bottomMargin()
 }
 // The operation panel (last error, job progress, Cancel) sits at the bottom of
 // the right toolbar, one empty cell above the window's bottom edge, below the
-// scrolling content. It always shows; without an error or a running operation
+// content. It always shows; without an error or a running operation
 // its note and its text are dashes, and Cancel is disabled.
 void TestStateMachine::operationPanelDocksAtRightPanelBottom()
 {
@@ -1248,6 +1261,31 @@ void TestStateMachine::operationPanelDocksAtRightPanelBottom()
     QVERIFY(content);
     QVERIFY(rightPanel->isAncestorOf(panel));
     QTRY_COMPARE(rightPanel->height(), 800.0); // The resize has reached the layout.
+    // Neither panel scrolls. The window is at least as tall as the left
+    // panel's sections and as the right one's with five rows of work log;
+    // the log takes any height beyond.
+    {
+        auto *leftContent = window->findChild<QQuickItem *>("leftPanelContent");
+        auto *log = window->findChild<QQuickItem *>("consoleOutput");
+        QVERIFY(leftContent);
+        QVERIFY(log);
+        const auto columnHeight = [](QQuickItem *panel) {
+            return panel->childItems().first()->height();
+        };
+        const int minimum = window->minimumHeight();
+        QCOMPARE(minimum % 16, 0);
+        window->resize(1280, minimum);
+        QTRY_COMPARE(window->height(), minimum);
+        QTRY_COMPARE(columnHeight(content), content->height());
+        QTRY_VERIFY(columnHeight(leftContent) <= leftContent->height());
+        const qreal shortLog = log->height();
+        window->resize(1280, minimum + 160);
+        QTRY_COMPARE(window->height(), minimum + 160);
+        QTRY_COMPARE(log->height(), shortLog + 160);
+        QCOMPARE(columnHeight(content), content->height());
+        window->resize(1280, 800);
+        QTRY_COMPARE(rightPanel->height(), 800.0);
+    }
     auto *message = window->findChild<QQuickItem *>("operationMessage");
     QVERIFY(message);
     const QString placeholder("-----");
@@ -1275,7 +1313,7 @@ void TestStateMachine::operationPanelDocksAtRightPanelBottom()
     // On the grid, ending one empty cell above the bottom edge.
     QCOMPARE(window->height() - r.bottom(), 16.0);
     QCOMPARE(int(r.top()) % 16, 0);
-    // The scrolling content ends two cells above it, as between sections.
+    // The content ends two cells above it, as between sections.
     const qreal contentBottom = content->mapToScene(QPointF(0, content->height())).y();
     QCOMPARE(r.top() - contentBottom, 32.0);
     QCOMPARE(panel->property("note").toString(), QString("CONNECTION"));
@@ -1552,6 +1590,131 @@ void TestStateMachine::sidePanelsCollapse()
     QVERIFY(!side->property("collapsed").toBool());
     QCOMPARE(preview->width(), openWidth);
 }
+void TestStateMachine::jobPanelAndViewer()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    const QStringList states{ "connected", "idle" };
+    StatePolicyCollection::instance()->exitState("disconnected");
+    for (const auto &s : states)
+        StatePolicyCollection::instance()->enterState(s);
+    const auto leave = qScopeGuard([&] {
+        for (const auto &s : states)
+            StatePolicyCollection::instance()->exitState(s);
+    });
+    window->showNormal();
+    window->resize(1280, 960);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    auto *engine = QtGrbl::GrblEngine::instance();
+    const auto forget = qScopeGuard([engine] { engine->setFilePath({ }); });
+
+    auto *select = window->findChild<QQuickItem *>("selectFileButton");
+    auto *view = window->findChild<QQuickItem *>("viewFileButton");
+    auto *warningsLabel = window->findChild<QQuickItem *>("jobWarnings");
+    auto *statsPanel = window->findChild<QQuickItem *>("jobStatistics");
+    auto *dialog = window->findChild<QObject *>("jobFileDialog");
+    auto *console = window->findChild<QQuickItem *>("consoleInput");
+    QVERIFY(select && view && warningsLabel && statsPanel && dialog && console);
+    // No file: select, nothing to view or warn about.
+    QVERIFY(select->isEnabled());
+    QVERIFY(!view->isEnabled());
+    QVERIFY(!warningsLabel->isVisible());
+    const int baseMinimumHeight = window->minimumHeight();
+
+    // A line GRBL refuses (NUL byte) and unsupported codes (M6, G81) are warned
+    // about on whole grid rows; many tools stay bounded in height.
+    QTemporaryDir dir;
+    const auto path = dir.filePath("job.nc");
+    QFile file(path);
+    QVERIFY(file.open(QFile::WriteOnly));
+    file.write(QByteArray("G0 X1\0\n", 7));
+    for (int t = 0; t < 100; ++t)
+        file.write(QByteArray("T") + QByteArray::number(t) + " M6\n");
+    file.write("G81 X10 Y10 Z-5 R2\n");
+    for (int i = 2; i <= 40; ++i)
+        file.write(QByteArray("G1 X") + QByteArray::number(i) + " F100\n");
+    file.close();
+    engine->setFilePath(QUrl::fromLocalFile(path).toString());
+    QTRY_VERIFY(engine->job()->ready());
+    QTRY_VERIFY(view->isEnabled());
+    QTRY_VERIFY(warningsLabel->isVisible());
+    const auto warningText = warningsLabel->property("text").toString();
+    QVERIFY2(warningText.contains("NUL"), qPrintable(warningText));
+    QVERIFY2(warningText.contains("M6") && warningText.contains("G81"), qPrintable(warningText));
+    QCOMPARE(int(warningsLabel->height()) % 16, 0);
+    // 100 tools wrap to at most 2 rows (+16 px over 1 row), never overflowing the window.
+    QVERIFY2(window->minimumHeight() - baseMinimumHeight < 160,
+             qPrintable(QString::number(window->minimumHeight() - baseMinimumHeight)));
+    QVERIFY(select->property("text").toString().endsWith("job.nc"));
+
+    // The viewer: modal dismissal must not click controls underneath, filter,
+    // jump to a line, and clean state once closed.
+    console->forceActiveFocus();
+    QVERIFY(QMetaObject::invokeMethod(view, "clicked"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(dialog->property("modal").toBool());
+    // Press outside the dialog directly over reset0Button: dialog closes, button is not clicked.
+    auto *reset0 = window->findChild<QQuickItem *>("reset0Button");
+    QVERIFY(reset0 && reset0->isEnabled());
+    QSignalSpy reset0Clicked(reset0, SIGNAL(clicked()));
+    const QPoint outsideBtn = reset0->mapToScene(QPointF(reset0->width() / 2, reset0->height() / 2)).toPoint();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, outsideBtn);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(reset0Clicked.count(), 0);
+
+    // Reopen for filter, jumpTo, and close cleanup.
+    QVERIFY(QMetaObject::invokeMethod(view, "clicked"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    std::function<QQuickItem *(QQuickItem *, const QString &)> find =
+        [&find](QQuickItem *item, const QString &name) -> QQuickItem * {
+        if (item->objectName() == name)
+            return item;
+        for (auto *child : item->childItems())
+            if (auto *found = find(child, name))
+                return found;
+        return nullptr;
+    };
+    auto *content = dialog->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    auto *lines = find(content, "jobFileLines");
+    auto *filter = find(content, "jobFilter");
+    auto *goTo = find(content, "jobGoToLine");
+    QVERIFY(lines && filter && goTo);
+    const int totalRows = engine->job()->rowCount();
+    QTRY_COMPARE(lines->property("count").toInt(), totalRows);
+    // Typed, it applies after a pause.
+    filter->forceActiveFocus();
+    for (const char c : QByteArray("X3[0-9]"))
+        QTest::keyClick(window, c);
+    QTRY_VERIFY(engine->job()->filterActive());
+    QTRY_COMPARE(lines->property("count").toInt(), 10);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "jumpTo", Q_ARG(QVariant, 35)));
+    QVERIFY(engine->job()->filter().isEmpty());
+    QTRY_COMPARE(lines->property("count").toInt(), totalRows);
+    QCOMPARE(dialog->property("markedLine").toInt(), 35);
+    goTo->setProperty("text", "12");
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(dialog->property("markedLine").toInt(), 0);
+    QVERIFY(filter->property("text").toString().isEmpty());
+    QVERIFY(goTo->property("text").toString().isEmpty());
+    // Closed, the viewer gives the keyboard back to the console.
+    QTRY_VERIFY(console->hasActiveFocus());
+
+    // Removing the file on disk updates File statistics note to ERROR.
+    QVERIFY(QFile::remove(path));
+    QTRY_VERIFY(!engine->job()->ready());
+    QTRY_COMPARE(statsPanel->property("note").toString(), QString("ERROR"));
+}
+
 // The selected job is remembered by path; the hardware thread reopens it at
 // start. No handle stays open (it would block replacing the file on Windows).
 void TestStateMachine::jobFileNotKeptOpen()
@@ -1567,6 +1730,10 @@ void TestStateMachine::jobFileNotKeptOpen()
     engine->setFilePath(QUrl::fromLocalFile(job.fileName()).toString());
     QVERIFY2(engine->error().isEmpty(), qPrintable(engine->error()));
     QCOMPARE(engine->filePath(), QFileInfo(job.fileName()).absoluteFilePath());
+    // The job panel's scan reads it once, in the background, and closes it.
+    QTRY_VERIFY(!engine->job()->scanning());
+    QVERIFY(engine->job()->ready());
+    QCOMPARE(engine->job()->statistics().commands, 1LL);
 #ifdef Q_OS_LINUX
     const auto target = QFileInfo(job.fileName()).canonicalFilePath();
     for (const auto &fd : QDir("/proc/self/fd").entryInfoList(QDir::Files | QDir::System | QDir::NoDotAndDotDot))

@@ -35,6 +35,10 @@ import BlueprintTheme
 Column {
     id: root
     spacing: Theme.grid
+    // Rows of the log shown at the least; set height and the log takes the
+    // rest of it, in whole rows.
+    property int minimumRows: 5
+    readonly property int minimumHeight: viewport.y + minimumRows * Theme.grid
     FileDialog {
         id: saveLogDialog
         title: qsTr("Save work log")
@@ -83,7 +87,7 @@ Column {
     ListView {
         id: viewport
         model: GrblConsole
-        height: 32 * Theme.grid
+        height: Math.max(root.minimumRows * Theme.grid, Theme.snap(root.height - y))
         width: parent.width
         clip: true
         ScrollBar.vertical: ScrollBar { }

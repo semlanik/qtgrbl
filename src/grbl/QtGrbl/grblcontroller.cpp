@@ -51,8 +51,6 @@ constexpr int ShutdownStopTimeout = 3000;
 constexpr int LineTimeout = 300000;
 // A snapshot query must be answered within this time.
 constexpr int QueryTimeout = 10000;
-// Larger G-code files are refused.
-constexpr qint64 MaximumFileSize = 32 * 1024 * 1024;
 
 // Seconds of the G4 dwell in a cleaned G-code line, or 0. GRBL 1.1 reads P as
 // seconds.
@@ -456,7 +454,7 @@ void GrblController::prepareJob()
         abortOperation(tr("Unable to read G-code file"));
         return;
     }
-    if (file.size() > MaximumFileSize) {
+    if (file.size() > GrblMaximumJobFileSize) {
         abortOperation(tr("G-code file is too large or cannot be rewound"));
         return;
     }
@@ -492,11 +490,9 @@ void GrblController::prepareJob()
             // holding only a comment is left empty; GRBL would only answer it
             // "ok", so skip it.
             const auto line = grblLine(raw);
-            if (line.isEmpty() || line == "%")
+            if (grblJobLineSkipped(line))
                 continue;
-            if (line.size() + 1 > GrblMaxCommandLineSize
-                || grblEffectiveLength(line) > GrblLineBufferChars || raw.contains('\0')
-                || m_job.size() >= 200000) {
+            if (grblJobLineRefused(raw, line) || m_job.size() >= GrblMaximumJobLines) {
                 abortOperation(tr("G-code line/output size limit exceeded"));
                 return;
             }

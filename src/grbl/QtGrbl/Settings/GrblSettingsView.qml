@@ -35,6 +35,7 @@ import BlueprintTheme
 // the content, then a row with the actions on the left and Cancel on the right.
 Popup {
     id: root
+    modal: true
     FileDialog {
         id: saveAsDialog
         title: qsTr("Save GRBL settings")

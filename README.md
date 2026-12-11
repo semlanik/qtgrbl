@@ -36,7 +36,19 @@ coordinate system (`G10 L2`), so it survives a reset.
 
 ### Running programs
 
-Select a G-code file and stream it to the controller.
+Select a G-code file in the Job panel and stream it to the controller. Before
+running it, the panel shows what the file asks of the machine: size, lines and
+commands, tools and tool changes, spindle direction and speed, coolant, the
+feed range, rapid, linear and arc moves, probing and dwells, units, the X/Y/Z
+extents and the program end. Files Start would refuse (too large, or with lines
+longer than GRBL's 79-character buffer or holding NUL bytes) are flagged.
+
+**View file** opens the whole program with line numbers. A regular-expression
+filter narrows it to the matching lines; clicking a line number clears the
+filter and jumps to that line. Files of any size open without being loaded
+into memory: they are scanned in the background and read on demand.
+
+![G-code file viewer filtered to comments and M/T codes](readme/job_file.png)
 
 ### GRBL settings
 
@@ -106,9 +118,10 @@ ctest --test-dir build --output-on-failure
 ```
 
 The tests never touch hardware. They cover the height-map math and G-code
-compensation, the probe controller and the 3D view, and the connection state
-machine and its UI policies. On Linux they also run an integration test against
-a simulated GRBL on a pseudo-terminal.
+compensation, the probe controller and the 3D view, G-code file statistics and
+the file viewer model, and the connection state machine and its UI policies.
+On Linux they also run an integration test against a simulated GRBL on a
+pseudo-terminal.
 
 ## Translations
 
@@ -128,7 +141,7 @@ with Qt Linguist.
 | Path | Contents |
 | --- | --- |
 | `src/grbl` | The application: `main.cpp`, fonts, icons and translations |
-| `src/grbl/QtGrbl` | Serial transport, GRBL models, engine, probing and the main QML UI |
+| `src/grbl/QtGrbl` | Serial transport, GRBL models, engine, probing, the job file panel and the main QML UI |
 | `src/grbl/Blueprint`, `src/grbl/BlueprintTheme` | The Qt Quick Controls style and its theme |
 | `src/policystatemachine` | State-based enable/disable policies for controls |
 | `tests` | Unit, UI and protocol-simulator tests |

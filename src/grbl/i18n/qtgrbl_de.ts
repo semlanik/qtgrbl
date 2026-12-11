@@ -12,7 +12,7 @@
 <context>
     <name>ConsoleOutput</name>
     <message>
-        <location filename="../QtGrbl/ConsoleOutput.qml" line="+40"/>
+        <location filename="../QtGrbl/ConsoleOutput.qml" line="+44"/>
         <source>Save work log</source>
         <translation>Protokoll speichern</translation>
     </message>
@@ -1038,7 +1038,7 @@
 <context>
     <name>GrblSettingsView</name>
     <message>
-        <location filename="../QtGrbl/Settings/GrblSettingsView.qml" line="+40"/>
+        <location filename="../QtGrbl/Settings/GrblSettingsView.qml" line="+41"/>
         <source>Save GRBL settings</source>
         <translation>GRBL-Einstellungen speichern</translation>
     </message>
@@ -1117,6 +1117,329 @@
         <location line="+6"/>
         <source>/ MPOS</source>
         <translation>/ MPOS</translation>
+    </message>
+</context>
+<context>
+    <name>JobFileDialog</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/JobFileDialog.qml" line="+81"/>
+        <source>G-code file</source>
+        <translation>G-Code-Datei</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Filter</source>
+        <translation>Filter</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Regular expression, e.g. ^G0 or M[0-9]+</source>
+        <translation>Regulärer Ausdruck, z. B. ^G0 oder M[0-9]+</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Filtering… %1%</source>
+        <translation>Filtern… %1%</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>First %1 matching lines</source>
+        <translation>Erste %1 passende Zeilen</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n matching line(s)</source>
+        <translation>
+            <numerusform>%n passende Zeile</numerusform>
+            <numerusform>%n passende Zeilen</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Reading the file… %1%</source>
+        <translation>Datei wird gelesen… %1%</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Clear the filter and show this line</source>
+        <translation>Filter löschen und diese Zeile zeigen</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Go to line</source>
+        <translation>Gehe zu Zeile</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>of %1</source>
+        <translation>von %1</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+</context>
+<context>
+    <name>JobView</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/JobView.qml" line="+56"/>
+        <source>%1 B</source>
+        <translation>%1 B</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>KiB</source>
+        <translation>KiB</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>MiB</source>
+        <translation>MiB</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>GiB</source>
+        <translation>GiB</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>%1 &lt;-&gt; %2 mm</source>
+        <translation>%1 &lt;-&gt; %2 mm</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>M3 clockwise</source>
+        <translation>M3 im Uhrzeigersinn</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>M4 counter-clockwise</source>
+        <translation>M4 gegen den Uhrzeigersinn</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>not started</source>
+        <translation>wird nicht gestartet</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1, up to S%2</source>
+        <translation>%1, bis S%2</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>flood (M8)</source>
+        <translation>Flut (M8)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>mist (M7)</source>
+        <translation>Nebel (M7)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+117"/>
+        <location line="+2"/>
+        <location line="+10"/>
+        <location line="+2"/>
+        <location line="+8"/>
+        <source>none</source>
+        <translation>keine</translation>
+    </message>
+    <message>
+        <location line="-134"/>
+        <source>Select G-code file</source>
+        <translation>G-Code-Datei auswählen</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>G-code files (*.nc *.NC *.ngc *.NGC *.gcode *.GCODE *.gc *.GC *.tap *.TAP *.cnc *.CNC *.txt *.TXT)</source>
+        <translation>G-Code-Dateien (*.nc *.NC *.ngc *.NGC *.gcode *.GCODE *.gc *.GC *.tap *.TAP *.cnc *.CNC *.txt *.TXT)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All files (*)</source>
+        <translation>Alle Dateien (*)</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Select file…</source>
+        <translation>Datei auswählen…</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Select the G-code file to run</source>
+        <translation>G-Code-Datei zum Ausführen auswählen</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>View file</source>
+        <translation>Datei anzeigen</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Larger than one job can be (%1, %2 commands): Start will refuse it.</source>
+        <translation>Größer als ein Auftrag sein darf (%1, %2 Befehle): Start wird ihn ablehnen.</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+4"/>
+        <source>%n line(s) longer than GRBL&apos;s %1-character buffer or holding NUL bytes: Start will refuse the file.</source>
+        <translation>
+            <numerusform>%n Zeile ist länger als der %1-Zeichen-Puffer von GRBL oder enthält NUL-Bytes: Start wird die Datei ablehnen.</numerusform>
+            <numerusform>%n Zeilen sind länger als der %1-Zeichen-Puffer von GRBL oder enthalten NUL-Bytes: Start wird die Datei ablehnen.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+6"/>
+        <source>%n line(s) GRBL 1.1 does not support (%1): the job will stop there.</source>
+        <translation>
+            <numerusform>%n Zeile wird von GRBL 1.1 nicht unterstützt (%1): der Auftrag stoppt dort.</numerusform>
+            <numerusform>%n Zeilen werden von GRBL 1.1 nicht unterstützt (%1): der Auftrag stoppt dort.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n line(s) GRBL 1.1 rejects: the job will stop there.</source>
+        <translation>
+            <numerusform>%n Zeile wird von GRBL 1.1 abgelehnt: der Auftrag stoppt dort.</numerusform>
+            <numerusform>%n Zeilen werden von GRBL 1.1 abgelehnt: der Auftrag stoppt dort.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>File statistics</source>
+        <translation>Dateistatistik</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>READING %1%</source>
+        <translation>LESEN %1%</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>ERROR</source>
+        <translation>FEHLER</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>NO FILE</source>
+        <translation>KEINE DATEI</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Size</source>
+        <translation>Größe</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Lines</source>
+        <translation>Zeilen</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Commands</source>
+        <translation>Befehle</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 (%2 $ lines)</source>
+        <translation>%1 (%2 $-Zeilen)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Tools</source>
+        <translation>Werkzeuge</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Tool changes</source>
+        <translation>Werkzeugwechsel</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 (M6)</source>
+        <translation>%1 (M6)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Spindle</source>
+        <translation>Spindel</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Coolant</source>
+        <translation>Kühlung</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Feed</source>
+        <translation>Vorschub</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 … %2 mm/min</source>
+        <translation>%1 … %2 mm/min</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Moves</source>
+        <translation>Bewegungen</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>G0 %1 · G1 %2 · G2/G3 %3</source>
+        <translation>G0 %1 · G1 %2 · G2/G3 %3</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Probing</source>
+        <translation>Antasten</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 (G38)</source>
+        <translation>%1 (G38)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Dwells</source>
+        <translation>Verweilzeiten</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 (G4)</source>
+        <translation>%1 (G4)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Units</source>
+        <translation>Einheiten</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>mm (G21) and inch (G20)</source>
+        <translation>mm (G21) und Zoll (G20)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>inch (G20)</source>
+        <translation>Zoll (G20)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>mm (G21)</source>
+        <translation>mm (G21)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>not set</source>
+        <translation>nicht gesetzt</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Program end</source>
+        <translation>Programmende</translation>
     </message>
 </context>
 <context>
@@ -1203,7 +1526,7 @@
         <translation>QtGrbl</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+90"/>
         <source>Work zero</source>
         <translation>Werkstücknullpunkt</translation>
     </message>
@@ -1244,11 +1567,16 @@
     </message>
     <message>
         <location line="+9"/>
+        <source>Job</source>
+        <translation>Auftrag</translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>Work log</source>
         <translation>Protokoll</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+65"/>
         <source>Command line</source>
         <translation>Befehlszeile</translation>
     </message>
@@ -1269,11 +1597,6 @@
     </message>
     <message>
         <location line="+7"/>
-        <source>Select file</source>
-        <translation>Datei wählen</translation>
-    </message>
-    <message>
-        <location line="+8"/>
         <source>Find home</source>
         <translation>Referenzfahrt</translation>
     </message>
@@ -1354,7 +1677,7 @@
 <context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+68"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+69"/>
         <source>Save probe grid</source>
         <translation>Tastraster speichern</translation>
     </message>
@@ -1445,12 +1768,12 @@
         <translation>Vor dem Rasterscan „Z 0 finden“ ausführen</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+37"/>
         <source>Probe grid</source>
         <translation>Raster abtasten</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Find Z 0</source>
         <translation>Z 0 finden</translation>
     </message>
@@ -1528,7 +1851,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblController</name>
     <message>
-        <location filename="../QtGrbl/grblcontroller.cpp" line="+105"/>
+        <location filename="../QtGrbl/grblcontroller.cpp" line="+103"/>
         <location line="+12"/>
         <source>Controller response timed out</source>
         <translation>Zeitüberschreitung bei der Controller-Antwort</translation>
@@ -1560,12 +1883,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+514"/>
+        <location line="+512"/>
         <source>Wait until the machine has stopped</source>
         <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
-        <location line="-486"/>
+        <location line="-484"/>
         <source>Select a G-code file first</source>
         <translation>Zuerst eine G-Code-Datei wählen</translation>
     </message>
@@ -1621,12 +1944,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Die gespeicherte Karte gehört zu einer anderen Nullpunktverschiebung; erneut abtasten oder das passende Koordinatensystem wählen</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+28"/>
         <source>G-code line/output size limit exceeded</source>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="-324"/>
+        <location line="-322"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
@@ -1636,7 +1959,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+638"/>
+        <location line="+636"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>
@@ -1649,7 +1972,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+84"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+89"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Die Karte ist im Speicher, aber das automatische Speichern ist fehlgeschlagen: %1</translation>
     </message>
@@ -1662,11 +1985,6 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <location line="+16"/>
         <source>File not found: %1</source>
         <translation>Datei nicht gefunden: %1</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Unable to open file %1: %2</source>
-        <translation>Datei %1 kann nicht geöffnet werden: %2</translation>
     </message>
 </context>
 <context>
@@ -1795,6 +2113,19 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <source>off</source>
         <comment>coolant</comment>
         <translation>aus</translation>
+    </message>
+</context>
+<context>
+    <name>QtGrbl::GrblJobFile</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/grbljobfile.cpp" line="+82"/>
+        <source>Not a regular file: %1</source>
+        <translation>Keine reguläre Datei: %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Unable to read %1: %2</source>
+        <translation>%1 kann nicht gelesen werden: %2</translation>
     </message>
 </context>
 <context>
@@ -2027,7 +2358,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>SideToolbar</name>
     <message>
-        <location filename="../QtGrbl/SideToolbar.qml" line="+103"/>
+        <location filename="../QtGrbl/SideToolbar.qml" line="+114"/>
         <source>Show panel</source>
         <translation>Bereich einblenden</translation>
     </message>

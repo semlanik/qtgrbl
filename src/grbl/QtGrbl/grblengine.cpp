@@ -41,6 +41,7 @@ using namespace QtGrbl;
 GrblEngine::GrblEngine(QObject *parent)
     : QObject(parent), m_controller(std::make_unique<GrblController>()),
       m_probe(std::make_unique<GrblProbeController>()),
+      m_job(std::make_unique<GrblJobFile>()),
       m_gcodeState(std::make_unique<GrblGCodeState>()),
       m_grblStatus(std::make_unique<GrblStatus>()),
       m_settings(std::make_unique<GrblSettingsModel>()),
@@ -51,7 +52,11 @@ GrblEngine::GrblEngine(QObject *parent)
         m_gcodeState->retranslate();
         m_grblStatus->retranslate();
         m_settings->retranslate();
+        m_job->retranslate();
     });
+
+    // Each selection, the same file again included, is scanned afresh.
+    connect(this, &GrblEngine::filePathChanged, this, [this] { m_job->load(m_filePath); });
 
     // What the controller reports. Queued when it runs in another thread, in
     // the order it was emitted.
@@ -161,14 +166,14 @@ void GrblEngine::setFilePath(const QString &fileUrl)
         emit filePathChanged();
         return;
     }
-
-    // Only a check that it can be read: the job reopens the file by path
-    // when it starts (in the hardware thread). Keeping it open would stop
+    // Only a check that it is a readable regular file: the job reopens it by
+    // path when it starts (in the hardware thread). Keeping it open would stop
     // other programs replacing it (on Windows) while it is selected.
     QFile file(filePath);
-    if (!file.open(QFile::ReadOnly)) {
-        qCritical() << "Unable to open file" << filePath;
-        setError(tr("Unable to open file %1: %2").arg(filePath, file.errorString()));
+    QString openError;
+    if (!GrblJobFile::openRegular(file, openError)) {
+        qCritical() << "Unable to open file" << filePath << openError;
+        setError(openError);
         emit filePathChanged();
         return;
     }
