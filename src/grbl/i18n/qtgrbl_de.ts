@@ -91,7 +91,7 @@
     </message>
     <message>
         <location line="+15"/>
-        <location line="+596"/>
+        <location line="+614"/>
         <location line="+53"/>
         <location line="+11"/>
         <location line="+25"/>
@@ -99,7 +99,7 @@
         <translation>Ausgabelimit überschritten</translation>
     </message>
     <message>
-        <location line="-669"/>
+        <location line="-684"/>
         <source>Line %1: %2</source>
         <translation>Zeile %1: %2</translation>
     </message>
@@ -109,7 +109,7 @@
         <translation>Befehle nach dem Programmende werden nicht unterstützt</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+31"/>
         <source>Fractional M code</source>
         <translation>Gebrochener M-Code</translation>
     </message>
@@ -175,12 +175,12 @@
     </message>
     <message>
         <location line="+7"/>
-        <location line="+451"/>
+        <location line="+464"/>
         <source>Output line/budget limit exceeded</source>
         <translation>Zeilen- oder Ausgabelimit überschritten</translation>
     </message>
     <message>
-        <location line="-446"/>
+        <location line="-459"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation>Ein Bogen benötigt eine Zielachse in der gewählten Ebene</translation>
     </message>
@@ -205,7 +205,7 @@
         <translation>Nicht endliches Ziel</translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+56"/>
         <source>Move outside map or subdivision/output budget exceeded</source>
         <translation>Bewegung außerhalb der Karte oder Unterteilungs-/Ausgabelimit überschritten</translation>
     </message>
@@ -215,12 +215,12 @@
         <translation>Der Bogen hat keine Zielachse in der gewählten Ebene</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Invalid arc center words</source>
         <translation>Ungültige Bogenmittelpunktwörter</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+19"/>
         <source>Impossible R arc</source>
         <translation>Unmöglicher R-Bogen</translation>
     </message>
@@ -245,12 +245,12 @@
         <translation>Der Bogen überschreitet das Unterteilungslimit</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+116"/>
         <source>Arc grid crossings exceed output budget</source>
         <translation>Gitterschnitte des Bogens überschreiten das Ausgabelimit</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+55"/>
         <source>Arc outside map or subdivision budget exceeded</source>
         <translation>Bogen außerhalb der Karte oder Unterteilungslimit überschritten</translation>
     </message>
@@ -1081,7 +1081,7 @@
 <context>
     <name>GrblStateMachine</name>
     <message>
-        <location filename="../QtGrbl/GrblStateMachine/GrblStateMachine.qml" line="+117"/>
+        <location filename="../QtGrbl/GrblStateMachine/GrblStateMachine.qml" line="+125"/>
         <source>Timed out while initializing GRBL.</source>
         <translation>Zeitüberschreitung bei der GRBL-Initialisierung.</translation>
     </message>
@@ -1091,7 +1091,7 @@
         <translation>GRBL-Verbindung nicht verfügbar.</translation>
     </message>
     <message>
-        <location line="+152"/>
+        <location line="+186"/>
         <source>GRBL connection lost.</source>
         <translation>GRBL-Verbindung verloren.</translation>
     </message>
@@ -1155,7 +1155,7 @@
         <translation>Fehlerhafter Modalbericht</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+56"/>
         <source>Invalid modal feed rate</source>
         <translation>Ungültiger modaler Vorschub</translation>
     </message>
@@ -1165,7 +1165,7 @@
         <translation>Nicht endlicher modaler Vorschub</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Incomplete/unsupported modal report</source>
         <translation>Unvollständiger oder nicht unterstützter Modalbericht</translation>
     </message>
@@ -1528,7 +1528,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblController</name>
     <message>
-        <location filename="../QtGrbl/grblcontroller.cpp" line="+103"/>
+        <location filename="../QtGrbl/grblcontroller.cpp" line="+105"/>
         <location line="+12"/>
         <source>Controller response timed out</source>
         <translation>Zeitüberschreitung bei der Controller-Antwort</translation>
@@ -1539,7 +1539,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Wird beendet</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+57"/>
         <source>Application closing</source>
         <translation>Anwendung wird beendet</translation>
     </message>
@@ -1560,12 +1560,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+502"/>
+        <location line="+514"/>
         <source>Wait until the machine has stopped</source>
         <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
-        <location line="-474"/>
+        <location line="-486"/>
         <source>Select a G-code file first</source>
         <translation>Zuerst eine G-Code-Datei wählen</translation>
     </message>
@@ -1590,7 +1590,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ein vollständiger Maschinenzustand im Zustand Bereit ist erforderlich</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+39"/>
         <source>Controller rejected a command: %1</source>
         <translation>Der Controller hat einen Befehl abgelehnt: %1</translation>
     </message>
@@ -1626,17 +1626,17 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="-321"/>
+        <location line="-324"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+12"/>
         <source>Command queue cleared</source>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+625"/>
+        <location line="+638"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>
@@ -1672,7 +1672,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblGCodeState</name>
     <message>
-        <location filename="../QtGrbl/grblgcodestate.cpp" line="+379"/>
+        <location filename="../QtGrbl/grblgcodestate.cpp" line="+381"/>
         <source>rapid</source>
         <translation>Eilgang</translation>
     </message>
@@ -1820,7 +1820,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Eine vollständige Karte und eine lokale Datei sind erforderlich</translation>
     </message>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+75"/>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+76"/>
         <source>Unable to save height map: %1</source>
         <translation>Höhenkarte kann nicht gespeichert werden: %1</translation>
     </message>
@@ -1843,12 +1843,17 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblProbeSession</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+67"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+73"/>
         <source>Probe command timed out</source>
         <translation>Zeitüberschreitung beim Tastbefehl</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+62"/>
+        <source>Stop the spindle and coolant before probing</source>
+        <translation>Vor dem Antasten Spindel und Kühlung ausschalten</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Invalid probing configuration: finite bounds, 2+ points per axis, positive feed, and clearance above depth are required</source>
         <translation>Ungültige Antastkonfiguration: endliche Grenzen, mindestens 2 Punkte pro Achse, positiver Vorschub und Sicherheitshöhe über der Tiefe sind erforderlich</translation>
     </message>
@@ -1888,7 +1893,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ein vollständiger Maschinenzustand im Zustand Bereit ist erforderlich</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+8"/>
         <source>Invalid machine position</source>
         <translation>Ungültige Maschinenposition</translation>
     </message>
@@ -1965,7 +1970,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Prüfung von Z 0 fehlgeschlagen: die Stelle von „Z 0 finden“ ergibt Z %1 mm statt 0. Die Tastplatte entfernen, falls sie noch aufliegt, oder „Z 0 finden“ erneut ausführen</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Invalid probe height</source>
         <translation>Ungültige Tasthöhe</translation>
     </message>
@@ -1973,7 +1978,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblStatus</name>
     <message>
-        <location filename="../QtGrbl/grblstatus.cpp" line="+265"/>
+        <location filename="../QtGrbl/grblstatus.cpp" line="+268"/>
         <source>Idle</source>
         <translation>Bereit</translation>
     </message>

@@ -27,6 +27,7 @@
 #include "grblengine.h"
 #include "grbllanguage.h"
 #include "grblsettingsmodel.h"
+#include "grblgcodestate.h"
 #include "grblstatus.h"
 #include "statepolicy.h"
 #include <QEvent>
@@ -49,24 +50,48 @@ class FakeModal : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool isValid READ isValid NOTIFY isValidChanged)
+    Q_PROPERTY(QtGrbl::GrblGCodeState::SpindleState spindleState MEMBER spindle NOTIFY
+                       spindleStateChanged)
+    Q_PROPERTY(QtGrbl::GrblGCodeState::CoolantState coolantState MEMBER coolant NOTIFY
+                       coolantStateChanged)
 public:
     bool isValid() const { return valid; }
+    // Like GrblGCodeState, a change of validity re-announces every mode.
     void receive(bool value)
     {
         valid = value;
         emit isValidChanged();
+        emit spindleStateChanged();
+        emit coolantStateChanged();
+    }
+    void setSpindle(QtGrbl::GrblGCodeState::SpindleState value)
+    {
+        spindle = value;
+        emit spindleStateChanged();
+    }
+    void setCoolant(QtGrbl::GrblGCodeState::CoolantState value)
+    {
+        coolant = value;
+        emit coolantStateChanged();
     }
     bool valid = false;
+    QtGrbl::GrblGCodeState::SpindleState spindle = QtGrbl::GrblGCodeState::SpindleStop;
+    QtGrbl::GrblGCodeState::CoolantState coolant = QtGrbl::GrblGCodeState::CoolantOff;
 signals:
     void isValidChanged();
+    void spindleStateChanged();
+    void coolantStateChanged();
 };
 class FakeSerial : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool isConnected READ isConnected NOTIFY isConnectedChanged)
 public:
-    bool connected = false, openSucceeds = true, suppressOpenResult = false;
-    int openCalls = 0, closeCalls = 0;
+    bool connected = false;
+    bool openSucceeds = true;
+    bool suppressOpenResult = false;
+    int openCalls = 0;
+    int closeCalls = 0;
     bool isConnected() const { return connected; }
     Q_INVOKABLE void updatePortList() { }
     Q_INVOKABLE void connectPort()
@@ -95,7 +120,10 @@ class FakeCodes : public QObject
     Q_PROPERTY(int alarmCode MEMBER alarmCode NOTIFY alarmCodeChanged)
     Q_PROPERTY(int errorCode MEMBER errorCode NOTIFY errorCodeChanged)
 public:
-    int alarmCode = 0, errorCode = 0, alarmClears = 0, errorClears = 0;
+    int alarmCode = 0;
+    int errorCode = 0;
+    int alarmClears = 0;
+    int errorClears = 0;
     void setAlarm(int code)
     {
         alarmCode = code;
@@ -151,7 +179,9 @@ public:
     {
         timer.stop();
         reportedState.clear();
-        settingsRequests = modalRequests = settingsClears = 0;
+        settingsRequests = 0;
+        modalRequests = 0;
+        settingsClears = 0;
         status.parseRawData("<Invalid|MPos:0,0,0>\r\n");
         status.clear();
         modal.receive(false);
@@ -161,7 +191,9 @@ public:
     FakeModal modal;
     QTimer timer;
     QByteArray reportedState;
-    int settingsRequests = 0, modalRequests = 0, settingsClears = 0;
+    int settingsRequests = 0;
+    int modalRequests = 0;
+    int settingsClears = 0;
 };
 class TestStateMachine : public QObject
 {
@@ -180,6 +212,7 @@ private slots:
     void holdKeepsPollingForExternalResume();
     void freshStatusWithUnchangedState();
     void invalidStatusDisablesIdleControls();
+    void accessoriesSplitIdle();
     void initializationDeadline_data();
     void initializationDeadline();
     void cancelInitialization_data();
@@ -218,7 +251,13 @@ private slots:
     void policyChanges();
 
 private:
-    QString state() const { return machine->property("currentState").toString(); }
+    QString currentState() const { return machine->property("currentState").toString(); }
+    // The lifecycle state: the accessory substates are details of idle.
+    QString state() const
+    {
+        const auto name = currentState();
+        return name.startsWith("accessories") ? QString("idle") : name;
+    }
     void toggle() { QVERIFY(QMetaObject::invokeMethod(machine.get(), "toggleConnect")); }
     void connectTo(const QByteArray &report, const QString &expected);
     void enterPhase(const QString &phase);
@@ -245,7 +284,8 @@ void TestStateMachine::init()
     serial.connected = false;
     serial.openSucceeds = true;
     serial.suppressOpenResult = false;
-    serial.openCalls = serial.closeCalls = 0;
+    serial.openCalls = 0;
+    serial.closeCalls = 0;
     driver.reset();
     idleControl = std::make_unique<QQuickItem>();
     StatePolicy::qmlAttachedProperties(idleControl.get())->setAllowed("idle");
@@ -427,6 +467,40 @@ void TestStateMachine::invalidStatusDisablesIdleControls()
     driver.report("Idle");
     QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
     QTRY_VERIFY_WITH_TIMEOUT(idleControl->isEnabled(), 500);
+}
+void TestStateMachine::accessoriesSplitIdle()
+{
+    using Modal = QtGrbl::GrblGCodeState;
+    connectTo("Idle", "idle");
+    QQuickItem probeControl;
+    StatePolicy::qmlAttachedProperties(&probeControl)->setAllowed("accessoriesOff");
+    // Read during the handshake, all off: the probe controls are allowed.
+    QTRY_VERIFY_WITH_TIMEOUT(probeControl.isEnabled(), 500);
+    QCOMPARE(currentState(), QString("accessoriesOff"));
+    QVERIFY(idleControl->isEnabled());
+    // M3 from the console, then M8 after M5: each leaves accessoriesOff.
+    driver.modal.setSpindle(Modal::SpindleOnCW);
+    QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("accessoriesOn"), 500);
+    QTRY_VERIFY_WITH_TIMEOUT(!probeControl.isEnabled(), 500);
+    QVERIFY(idleControl->isEnabled()); // Still idle.
+    driver.modal.setCoolant(Modal::CoolantFlood);
+    driver.modal.setSpindle(Modal::SpindleStop);
+    QTest::qWait(30);
+    QCOMPARE(currentState(), QString("accessoriesOn"));
+    driver.modal.setCoolant(Modal::CoolantOff);
+    QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("accessoriesOff"), 500);
+    QTRY_VERIFY_WITH_TIMEOUT(probeControl.isEnabled(), 500);
+    // An unread modal state counts as on, until it is read again.
+    driver.modal.receive(false);
+    QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("accessoriesOn"), 500);
+    driver.modal.receive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("accessoriesOff"), 500);
+    // Re-entering idle picks the substate from the modal state.
+    driver.modal.setSpindle(Modal::SpindleOnCCW);
+    driver.report("Jog");
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("jog"), 500);
+    driver.report("Idle");
+    QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("accessoriesOn"), 500);
 }
 void TestStateMachine::initializationDeadline_data()
 {
@@ -628,9 +702,23 @@ void TestStateMachine::mainWindowPolicies_data()
         << QString("resetAlarmButton") << QStringList{ "connected", "alarm" } << true;
     QTest::newRow("reset-alarm-idle")
         << QString("resetAlarmButton") << QStringList{ "connected", "idle" } << false;
-    // Find Z 0 moves the machine: only when connected and idle, like Start.
-    QTest::newRow("find-zero-idle")
-        << QString("findZeroButton") << QStringList{ "connected", "idle" } << true;
+    // Find Z 0 moves the machine and probes: only when idle with the spindle
+    // and coolant off (idle's substates).
+    QTest::newRow("find-zero-idle") << QString("findZeroButton")
+                                    << QStringList{ "connected", "idle", "accessoriesOff" } << true;
+    QTest::newRow("find-zero-spindle-on")
+        << QString("findZeroButton") << QStringList{ "connected", "idle", "accessoriesOn" }
+        << false;
+    // The probe dialog's buttons also need a connected port: test the policy
+    // on their wrappers.
+    for (const auto *policy : { "probeGridPolicy", "probeFindZeroPolicy" }) {
+        QTest::addRow("%s-accessories-off", policy)
+            << QString(policy) << QStringList{ "connected", "idle", "accessoriesOff" } << true;
+        QTest::addRow("%s-accessories-on", policy)
+            << QString(policy) << QStringList{ "connected", "idle", "accessoriesOn" } << false;
+        QTest::addRow("%s-running", policy)
+            << QString(policy) << QStringList{ "connected", "running" } << false;
+    }
     for (const auto *st :
          { "running", "hold", "jog", "alarm", "door", "check", "home", "sleep", "unknown" })
         QTest::newRow(qPrintable(QString("find-zero-") + st))
@@ -901,7 +989,8 @@ void TestStateMachine::stepPulseFieldRefusesBelowThree()
     QVERIFY(QMetaObject::invokeMethod(settings, "open"));
     QTRY_VERIFY(settings->property("opened").toBool());
     const auto close = qScopeGuard([&] { QMetaObject::invokeMethod(settings, "close"); });
-    QObject *stepPulse = nullptr, *other = nullptr;
+    QObject *stepPulse = nullptr;
+    QObject *other = nullptr;
     // Delegates are in the dialog's visual tree, not its QObject tree.
     std::function<void(QQuickItem *, QList<QQuickItem *> &)> collect =
             [&collect](QQuickItem *item, QList<QQuickItem *> &items) {
@@ -1334,7 +1423,10 @@ void TestStateMachine::languageSelection()
 
     struct Row
     {
-        QString code, label, theme, idle;
+        QString code;
+        QString label;
+        QString theme;
+        QString idle;
     };
     const QList<Row> rows{
         { "de", "DE", "Design", "Bereit"   },

@@ -69,7 +69,10 @@ void HeightMapSurface::updateData()
     clear();
     setBounds({ }, { });
     m_hasData = false;
-    m_minimumHeight = m_maximumHeight = m_width = m_height = 0;
+    m_minimumHeight = 0;
+    m_maximumHeight = 0;
+    m_width = 0;
+    m_height = 0;
     auto finish = [this] {
         update();
         emit dataChanged();
@@ -80,8 +83,10 @@ void HeightMapSurface::updateData()
     }
     const auto &map = m_controller->map();
     const auto size = map.size();
-    const double width = map.rect().width(), height = map.rect().height();
-    double minimum = std::numeric_limits<double>::infinity(), maximum = -minimum;
+    const double width = map.rect().width();
+    const double height = map.rect().height();
+    double minimum = std::numeric_limits<double>::infinity();
+    double maximum = -minimum;
     for (int row = 0; row < size.rows; ++row)
         for (int col = 0; col < size.columns; ++col) {
             const double z = map.value(col, row) - m_controller->referenceZ();
@@ -108,7 +113,9 @@ void HeightMapSurface::updateData()
     };
     struct Normal
     {
-        double x = 0, y = 0, z = 0;
+        double x = 0;
+        double y = 0;
+        double z = 0;
     };
     QVector<Vertex> vertices(size.columns * size.rows);
     QVector<Normal> normals(vertices.size());
@@ -131,13 +138,17 @@ void HeightMapSurface::updateData()
     auto triangle = [&](quint32 a, quint32 b, quint32 c) {
         if (!m_wireframe)
             indices << a << b << c;
-        const auto &p = vertices[a].position, &q = vertices[b].position, &r = vertices[c].position;
+        const auto &p = vertices[a].position;
+        const auto &q = vertices[b].position;
+        const auto &r = vertices[c].position;
         // Cross products and normalization use double to avoid float overflow
         // or underflow on very large or very small display extents.
-        const double ux = double(q.x()) - p.x(), uy = double(q.y()) - p.y(),
-                     uz = double(q.z()) - p.z();
-        const double vx = double(r.x()) - p.x(), vy = double(r.y()) - p.y(),
-                     vz = double(r.z()) - p.z();
+        const double ux = double(q.x()) - p.x();
+        const double uy = double(q.y()) - p.y();
+        const double uz = double(q.z()) - p.z();
+        const double vx = double(r.x()) - p.x();
+        const double vy = double(r.y()) - p.y();
+        const double vz = double(r.z()) - p.z();
         const Normal n{ uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx };
         for (auto index : { a, b, c }) {
             normals[index].x += n.x;
@@ -147,7 +158,10 @@ void HeightMapSurface::updateData()
     };
     for (int row = 0; row < size.rows - 1; ++row)
         for (int col = 0; col < size.columns - 1; ++col) {
-            const quint32 a = row * size.columns + col, b = a + 1, c = a + size.columns, d = c + 1;
+            const quint32 a = row * size.columns + col;
+            const quint32 b = a + 1;
+            const quint32 c = a + size.columns;
+            const quint32 d = c + 1;
             triangle(a, b, c);
             triangle(b, d, c);
         }

@@ -91,7 +91,7 @@
     </message>
     <message>
         <location line="+15"/>
-        <location line="+596"/>
+        <location line="+614"/>
         <location line="+53"/>
         <location line="+11"/>
         <location line="+25"/>
@@ -99,7 +99,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-669"/>
+        <location line="-684"/>
         <source>Line %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -109,7 +109,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+31"/>
         <source>Fractional M code</source>
         <translation type="unfinished"></translation>
     </message>
@@ -175,12 +175,12 @@
     </message>
     <message>
         <location line="+7"/>
-        <location line="+451"/>
+        <location line="+464"/>
         <source>Output line/budget limit exceeded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-446"/>
+        <location line="-459"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation type="unfinished"></translation>
     </message>
@@ -205,7 +205,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+56"/>
         <source>Move outside map or subdivision/output budget exceeded</source>
         <translation type="unfinished"></translation>
     </message>
@@ -215,12 +215,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Invalid arc center words</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+19"/>
         <source>Impossible R arc</source>
         <translation type="unfinished"></translation>
     </message>
@@ -245,12 +245,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+116"/>
         <source>Arc grid crossings exceed output budget</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+55"/>
         <source>Arc outside map or subdivision budget exceeded</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1081,7 +1081,7 @@
 <context>
     <name>GrblStateMachine</name>
     <message>
-        <location filename="../QtGrbl/GrblStateMachine/GrblStateMachine.qml" line="+117"/>
+        <location filename="../QtGrbl/GrblStateMachine/GrblStateMachine.qml" line="+125"/>
         <source>Timed out while initializing GRBL.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1091,7 +1091,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+152"/>
+        <location line="+186"/>
         <source>GRBL connection lost.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1155,7 +1155,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+56"/>
         <source>Invalid modal feed rate</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1165,7 +1165,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Incomplete/unsupported modal report</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1527,7 +1527,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblController</name>
     <message>
-        <location filename="../QtGrbl/grblcontroller.cpp" line="+103"/>
+        <location filename="../QtGrbl/grblcontroller.cpp" line="+105"/>
         <location line="+12"/>
         <source>Controller response timed out</source>
         <translation type="unfinished"></translation>
@@ -1538,7 +1538,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+57"/>
         <source>Application closing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1559,12 +1559,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+502"/>
+        <location line="+514"/>
         <source>Wait until the machine has stopped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-474"/>
+        <location line="-486"/>
         <source>Select a G-code file first</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1589,7 +1589,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+39"/>
         <source>Controller rejected a command: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1625,17 +1625,17 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-321"/>
+        <location line="-324"/>
         <source>Serial port disconnected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+12"/>
         <source>Command queue cleared</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+625"/>
+        <location line="+638"/>
         <source>Operation stopped</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1671,7 +1671,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblGCodeState</name>
     <message>
-        <location filename="../QtGrbl/grblgcodestate.cpp" line="+379"/>
+        <location filename="../QtGrbl/grblgcodestate.cpp" line="+381"/>
         <source>rapid</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1819,7 +1819,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+75"/>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+76"/>
         <source>Unable to save height map: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1842,12 +1842,17 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblProbeSession</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+67"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+73"/>
         <source>Probe command timed out</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+62"/>
+        <source>Stop the spindle and coolant before probing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Invalid probing configuration: finite bounds, 2+ points per axis, positive feed, and clearance above depth are required</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1887,7 +1892,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+8"/>
         <source>Invalid machine position</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1964,7 +1969,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Invalid probe height</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1972,7 +1977,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblStatus</name>
     <message>
-        <location filename="../QtGrbl/grblstatus.cpp" line="+265"/>
+        <location filename="../QtGrbl/grblstatus.cpp" line="+268"/>
         <source>Idle</source>
         <translation type="unfinished"></translation>
     </message>

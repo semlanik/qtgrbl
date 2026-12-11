@@ -81,8 +81,12 @@ preview area shows `WorkEnvelopeView`: the tool at MPos (times 25.4 when
 `jog.reportInches`, `$13`), clipped to the view; a zero or unknown travel
 shows no envelope. The left panel's Work zero section holds Reset to 0,
 Return to 0 and Find Z 0 in one row, idle only (`StatePolicy`), so the jog
-section stays in view; Find Z 0 is also off while `GrblEngine.busy` (Start or
-a scan reads the snapshot in Idle). It uses the plate thickness, probe distance
+section stays in view. Find Z 0 and Probe grid need `accessoriesOff`, a substate
+of `idle` entered while the last `$G` reads `M5` and `M9`; `accessoriesOn` covers
+a running spindle or coolant and an unread modal state. In Idle the modal state is
+GRBL's output: QtGrbl sends no override bytes. The poll transition's guard tests
+`active`, since `currentState` then names the substate. Find Z 0 is also off
+while `GrblEngine.busy` (Start or a scan reads the snapshot in Idle). It uses the plate thickness, probe distance
 and feed from the probe dialog, which keeps each as soon as it is edited (see
 [Probing](probing.md)). Each `SideToolbar` collapses with its
 `BookmarkTab` (on the panel's inner edge; `collapsed` gives the panel zero width,

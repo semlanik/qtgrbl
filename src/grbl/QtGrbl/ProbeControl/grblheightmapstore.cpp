@@ -48,7 +48,8 @@ bool saveHeightMap(const QString &path, const StoredHeightMap &stored, QString *
     const auto &map = stored.map;
     const auto size = map.size();
     const auto rect = map.rect();
-    QJsonArray heights, offset;
+    QJsonArray heights;
+    QJsonArray offset;
     for (int row = 0; row < size.rows; ++row)
         for (int column = 0; column < size.columns; ++column)
             heights.append(map.value(column, row));
@@ -100,8 +101,9 @@ bool loadHeightMap(const QString &path, StoredHeightMap *stored, QString *error)
                                               "Invalid/incomplete height-map file"));
         return false;
     };
-    const double columns = number("columns"), rows = number("rows"),
-                 wcs = number("coordinateSystem");
+    const double columns = number("columns");
+    const double rows = number("rows");
+    const double wcs = number("coordinateSystem");
     if (parseError.error != QJsonParseError::NoError || !document.isObject()
         || number("version") != 1 || data.value("units") != "mm" || !std::isfinite(columns)
         || !std::isfinite(rows) || columns < 2 || rows < 2 || columns > HeightMap::MaximumVertices
@@ -113,9 +115,10 @@ bool loadHeightMap(const QString &path, StoredHeightMap *stored, QString *error)
     if (!candidate.setRect({ number("x"), number("y"), number("width"), number("height") })
         || !candidate.setSize({ int(columns), int(rows) }))
         return invalid();
-    const auto heights = data.value("heights").toArray(),
-               offset = data.value("workOffset").toArray();
-    const double reference = number("referenceZ"), scale = number("reportScale");
+    const auto heights = data.value("heights").toArray();
+    const auto offset = data.value("workOffset").toArray();
+    const double reference = number("referenceZ");
+    const double scale = number("reportScale");
     if (heights.size() != int(columns) * int(rows) || offset.size() != 3
         || Numeric::format(reference).isEmpty() || Numeric::format(candidate.rect().x()).isEmpty()
         || Numeric::format(candidate.rect().y()).isEmpty()

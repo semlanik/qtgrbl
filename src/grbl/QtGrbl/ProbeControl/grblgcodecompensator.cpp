@@ -167,9 +167,12 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
     };
     Position position = initial.position;
     position[2] -= map.interpolateBilinear(position[0], position[1]) - opt.referenceZ;
-    double unit = initial.unitScale, feed = initial.feed;
-    bool incremental = initial.incremental, inverse = initial.inverseTime;
-    int motion = initial.motion, plane = initial.plane;
+    double unit = initial.unitScale;
+    double feed = initial.feed;
+    bool incremental = initial.incremental;
+    bool inverse = initial.inverseTime;
+    int motion = initial.motion;
+    int plane = initial.plane;
     bool ended = false;
     int lineNumber = 0;
     for (const auto &raw : grblLines(program)) {
@@ -193,12 +196,14 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
         std::array<double, 26> values{ };
         std::array<bool, 26> present{ };
         std::vector<double> gcodes;
-        QByteArray before, after;
+        QByteArray before;
+        QByteArray after;
         // M3/M4/M5, S and T: on a motion block GRBL applies them with that
         // block (in laser mode without a stop); a line of their own syncs
         // first. They go on the first compensated segment.
         QByteArray spindle;
-        bool dwell = false, feedModeChanged = false;
+        bool dwell = false;
+        bool feedModeChanged = false;
         int groupMask = 0;
         auto group = [&](int mask) {
             if (groupMask & mask)
@@ -381,8 +386,10 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
             refine = [&](const Position &a, const Position &b, int depth) {
                 if (depth > 30 || !map.contains(a[0], a[1]) || !map.contains(b[0], b[1]))
                     return false;
-                const Position middle = along(a, b, 0.5), ca = compensate(a), cb = compensate(b),
-                               cm = compensate(middle);
+                const Position middle = along(a, b, 0.5);
+                const Position ca = compensate(a);
+                const Position cb = compensate(b);
+                const Position cm = compensate(middle);
                 if (!Numeric::finite(ca) || !Numeric::finite(cb) || !Numeric::finite(cm))
                     return false;
                 if (distance(ca, cb) > opt.maximumSegmentLength
@@ -402,8 +409,8 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     if (delta == 0)
                         continue;
                     int count = axis == 0 ? grid.columns : grid.rows;
-                    double origin = axis == 0 ? rect.x() : rect.y(),
-                           extent = axis == 0 ? rect.width() : rect.height();
+                    double origin = axis == 0 ? rect.x() : rect.y();
+                    double extent = axis == 0 ? rect.width() : rect.height();
                     for (int i = 1; i < count - 1; ++i) {
                         const double t = (origin + extent * (double(i) / (count - 1)) - a[axis])
                             / delta;
@@ -433,12 +440,17 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                                         translate("GCodeCompensator",
                                                   "Arc has no target axis in selected plane"));
                 }
-                const char cu = "IJK"[u], cv = "IJK"[v];
+                const char cu = "IJK"[u];
+                const char cv = "IJK"[v];
                 if (has("IJK"[w]) || (has('R') && (has(cu) || has(cv)))) {
                     return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                 "Invalid arc center words"));
                 }
-                double centerU = 0, centerV = 0, radius = 0, startAngle = 0, sweep = 0;
+                double centerU = 0;
+                double centerV = 0;
+                double radius = 0;
+                double startAngle = 0;
+                double sweep = 0;
                 // GRBL accepts an end radius slightly off the start radius and
                 // ends at the target; blend between them so no chord jumps.
                 double endRadius = 0;
@@ -446,8 +458,9 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 if (has('R')) {
                     radius = std::abs(val('R') * unit);
                     endRadius = radius;
-                    const double du = target[u] - position[u], dv = target[v] - position[v],
-                                 chord = std::hypot(du, dv);
+                    const double du = target[u] - position[u];
+                    const double dv = target[v] - position[v];
+                    const double chord = std::hypot(du, dv);
                     if (!(radius > 0) || !(chord > 0) || chord > 2 * radius) {
                         return lineFail(QCoreApplication::translate("GCodeCompensator",
                                                                     "Impossible R arc"));
@@ -552,8 +565,8 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 std::vector<std::pair<int, double>> blended; // Lines to search.
                 for (int axis = 0; axis < 2; ++axis) {
                     const int n = axis == 0 ? grid.columns : grid.rows;
-                    const double origin = axis == 0 ? rect.x() : rect.y(),
-                                 extent = axis == 0 ? rect.width() : rect.height();
+                    const double origin = axis == 0 ? rect.x() : rect.y();
+                    const double extent = axis == 0 ? rect.width() : rect.height();
                     for (int i = 1; i < n - 1; ++i) {
                         const double boundary = origin + extent * (double(i) / (n - 1));
                         if (axis == w) {
@@ -608,7 +621,8 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     for (const auto &[axis, boundary] : blended) {
                         const auto side = [&](double t) { return arcPoint(t)[axis] - boundary; };
                         for (size_t i = 1; i < samples.size(); ++i) {
-                            double a = samples[i - 1], b = samples[i];
+                            double a = samples[i - 1];
+                            double b = samples[i];
                             double fa = side(a);
                             const double fb = side(b);
                             if (fa == 0) {
@@ -643,9 +657,12 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 refineArc = [&](double ta, double tb, int depth) {
                     if (depth > 30)
                         return false;
-                    const auto a = arcPoint(ta), b = arcPoint(tb),
-                               mid = arcPoint(ta + (tb - ta) / 2);
-                    const auto ca = compensate(a), cb = compensate(b), cm = compensate(mid);
+                    const auto a = arcPoint(ta);
+                    const auto b = arcPoint(tb);
+                    const auto mid = arcPoint(ta + (tb - ta) / 2);
+                    const auto ca = compensate(a);
+                    const auto cb = compensate(b);
+                    const auto cm = compensate(mid);
                     if (!Numeric::finite(ca) || !Numeric::finite(cb) || !Numeric::finite(cm))
                         return false;
                     const int column = std::clamp(int((mid[0] - rect.x()) / rect.width()
@@ -654,21 +671,22 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     const int row = std::clamp(int((mid[1] - rect.y()) / rect.height()
                                                    * (grid.rows - 1)),
                                                0, grid.rows - 2);
-                    const double dx = rect.width() / (grid.columns - 1),
-                                 dy = rect.height() / (grid.rows - 1);
-                    const double h00 = map.value(column, row), h10 = map.value(column + 1, row),
-                                 h01 = map.value(column, row + 1),
-                                 h11 = map.value(column + 1, row + 1);
+                    const double dx = rect.width() / (grid.columns - 1);
+                    const double dy = rect.height() / (grid.rows - 1);
+                    const double h00 = map.value(column, row);
+                    const double h10 = map.value(column + 1, row);
+                    const double h01 = map.value(column, row + 1);
+                    const double h11 = map.value(column + 1, row + 1);
                     const double sx = std::max(std::abs(h10 - h00), std::abs(h11 - h01)) / dx;
                     const double sy = std::max(std::abs(h01 - h00), std::abs(h11 - h10)) / dy;
                     const double cross = std::abs((h11 - h10) - (h01 - h00)) / dx / dy;
                     // |p'| <= |dr| + R |sweep|, |p''| <= 2 |dr| |sweep| + R sweep^2.
-                    const double circleFirst = outer * std::abs(sweep) + dr,
-                                 circleSecond = outer * sweep * sweep + 2 * dr * std::abs(sweep);
+                    const double circleFirst = outer * std::abs(sweep) + dr;
+                    const double circleSecond = outer * sweep * sweep + 2 * dr * std::abs(sweep);
                     const double firstX = w == 0 ? std::abs(target[0] - position[0]) : circleFirst;
                     const double firstY = w == 1 ? std::abs(target[1] - position[1]) : circleFirst;
-                    const double secondX = w == 0 ? 0 : circleSecond,
-                                 secondY = w == 1 ? 0 : circleSecond;
+                    const double secondX = w == 0 ? 0 : circleSecond;
+                    const double secondY = w == 1 ? 0 : circleSecond;
                     const double secondZ = (w == 2 ? 0 : circleSecond) + sx * secondX + sy * secondY
                         + 2 * cross * firstX * firstY;
                     const double bound = std::hypot(std::hypot(secondX, secondY), secondZ)

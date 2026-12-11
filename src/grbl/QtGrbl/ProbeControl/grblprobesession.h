@@ -53,8 +53,11 @@ struct ProbeSettings
 {
     QRectF rect{ 0, 0, 10, 10 };
     GridSize size{ 3, 3 };
-    double safeZ = 5, probeDepth = -1, feedRate = 100;
-    double plateThickness = 0, zeroDistance = 10;
+    double safeZ = 5;
+    double probeDepth = -1;
+    double feedRate = 100;
+    double plateThickness = 0;
+    double zeroDistance = 10;
     // A grid scan can run with these: finite bounds, 2+ points per axis, a
     // positive feed and clearance above depth.
     bool valid() const;
@@ -160,6 +163,7 @@ private:
         ZeroRestore
     };
     void setError(const QString &error);
+    bool accessoriesOff(const MachineSnapshot &context);
     void setSamples(int samples);
     void setSession(Session session);
     void zeroFinished(); // Advances Find Z 0 after an ok.
@@ -179,7 +183,9 @@ private:
     ProbeZeroReference m_zeroReference;
     QPointF m_zeroCheckPosition; // Work XY of the Find Z 0 spot for this scan.
     double m_zeroTravel = 0; // This run's probe distance, after the soft-limit clamp.
-    Numeric::Position m_zeroStart{ }, m_zeroHit{ }; // Machine coordinates, mm.
+    // Machine coordinates, mm.
+    Numeric::Position m_zeroStart{ };
+    Numeric::Position m_zeroHit{ };
     double m_probeZ = 0;
     bool m_receivedProbe = false;
     int m_samples = 0;

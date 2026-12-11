@@ -64,12 +64,13 @@ inline QByteArray number(double value)
 inline QtGrbl::MachineSnapshot snapshot(QtGrbl::Numeric::Position position = { 0, 0, 5 },
                                         bool inches = false,
                                         QByteArray modes = "G0 G54 G17 G21 G90 G94",
-                                        double feed = 120)
+                                        double feed = 120,
+                                        QByteArray accessories = "M5 M9")
 {
     QtGrbl::MachineSnapshot state;
     const double scale = inches ? 25.4 : 1;
     state.consume(inches ? "$13=1" : "$13=0");
-    state.consume("[GC:" + modes + " M5 M9 T0 F" + number(feed / scale) + " S0]");
+    state.consume("[GC:" + modes + " " + accessories + " T0 F" + number(feed / scale) + " S0]");
     QtGrbl::Numeric::Position offset{ 10.123, -20.765, 30.125 };
     state.consume("[G54:" + number(offset[0] / scale) + "," + number(offset[1] / scale) + ","
                   + number(offset[2] / scale) + "]");
@@ -122,7 +123,8 @@ inline bool completeScan(ProbeHarness &probe, const QtGrbl::MachineSnapshot &sta
     if (!probe.zeroFound())
         foundZero(probe, state);
     bool started = probe.begin(state);
-    double x = state.position[0], y = state.position[1];
+    double x = state.position[0];
+    double y = state.position[1];
     int next = 0;
     while (probe.busy() && next < requests.size() && next < 10000) {
         const auto command = requests[next++];

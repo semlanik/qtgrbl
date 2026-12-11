@@ -76,6 +76,14 @@ PolicyStateMachine {
         }
     }
 
+    // M5 and M9 in the last $G. While Idle that is what GRBL drives: QtGrbl
+    // sends no override that changes the outputs without the modal state.
+    function accessoriesStopped() {
+        const modal = engine.gcodeState
+        return modal.isValid && modal.spindleState === GrblGCodeState.SpindleStop
+                && modal.coolantState === GrblGCodeState.CoolantOff
+    }
+
     function runDeferredQueries() {
         if (!queriesDeferred || !acceptsQueries())
             return
@@ -211,7 +219,8 @@ PolicyStateMachine {
             DSM.SignalTransition {
                 targetState: root.stateForMachine()
                 signal: root.engine.grblStatus.isValidChanged
-                guard: root.currentState !== root.stateForMachine().name
+                // Not the name: inside idle, currentState names a substate.
+                guard: !root.stateForMachine().active
             }
             PolicyState {
                 id: unknown
@@ -222,7 +231,40 @@ PolicyStateMachine {
                 id: idle
                 name: "idle"
                 stateMachine: root
+                initialState: root.accessoriesStopped() ? accessoriesOff : accessoriesOn
                 onEntered: root.runDeferredQueries()
+                // Probing needs the spindle and coolant off. An unread modal
+                // state counts as on; its change to valid re-emits both signals.
+                PolicyState {
+                    id: accessoriesOff
+                    name: "accessoriesOff"
+                    stateMachine: root
+                    DSM.SignalTransition {
+                        targetState: accessoriesOn
+                        signal: root.engine.gcodeState.spindleStateChanged
+                        guard: !root.accessoriesStopped()
+                    }
+                    DSM.SignalTransition {
+                        targetState: accessoriesOn
+                        signal: root.engine.gcodeState.coolantStateChanged
+                        guard: !root.accessoriesStopped()
+                    }
+                }
+                PolicyState {
+                    id: accessoriesOn
+                    name: "accessoriesOn"
+                    stateMachine: root
+                    DSM.SignalTransition {
+                        targetState: accessoriesOff
+                        signal: root.engine.gcodeState.spindleStateChanged
+                        guard: root.accessoriesStopped()
+                    }
+                    DSM.SignalTransition {
+                        targetState: accessoriesOff
+                        signal: root.engine.gcodeState.coolantStateChanged
+                        guard: root.accessoriesStopped()
+                    }
+                }
             }
             PolicyState {
                 id: hold

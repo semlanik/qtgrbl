@@ -160,7 +160,7 @@ Window {
                         x: return0Button.x + return0Button.width
                         width: parent.width - x
                         height: parent.height
-                        StatePolicy.allowed: "idle"
+                        StatePolicy.allowed: "accessoriesOff" // Idle, spindle and coolant off.
                         Button {
                             anchors.fill: parent
                             objectName: "findZeroButton"

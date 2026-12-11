@@ -218,7 +218,8 @@ Popup {
             // Like Start: only once connected and idle, never during the
             // handshake. StatePolicy sets enabled, so it sits on a wrapper.
             Item {
-                StatePolicy.allowed: "idle"
+                objectName: "probeGridPolicy"
+                StatePolicy.allowed: "accessoriesOff" // Idle, spindle and coolant off.
                 implicitWidth: probeGrid.implicitWidth
                 implicitHeight: probeGrid.implicitHeight
                 Button {
@@ -239,7 +240,8 @@ Popup {
                 }
             }
             Item {
-                StatePolicy.allowed: "idle"
+                objectName: "probeFindZeroPolicy"
+                StatePolicy.allowed: "accessoriesOff" // Idle, spindle and coolant off.
                 implicitWidth: findZero.implicitWidth
                 implicitHeight: findZero.implicitHeight
                 Button {

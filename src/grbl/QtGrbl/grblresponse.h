@@ -157,9 +157,11 @@ private:
     Kind m_kind = Kind::Empty;
     int m_code = 0;
     bool m_codeValid = false;
-    qsizetype m_stateBegin = 0, m_stateEnd = 0;
+    qsizetype m_stateBegin = 0;
+    qsizetype m_stateEnd = 0;
     int m_subState = -1;
-    qsizetype m_messageBegin = 0, m_messageEnd = 0;
+    qsizetype m_messageBegin = 0;
+    qsizetype m_messageEnd = 0;
 };
 
 } // namespace QtGrbl

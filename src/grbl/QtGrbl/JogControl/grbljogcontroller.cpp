@@ -129,7 +129,9 @@ bool GrblJogController::jog(QString x, QString y, QString z)
     if (!limitsKnown())
         return false;
     // Plain numbers only: "1,500" (a decimal comma) must not jog to 0.
-    bool okX = false, okY = false, okZ = false;
+    bool okX = false;
+    bool okY = false;
+    bool okZ = false;
     const double targetX = x.toDouble(&okX);
     const double targetY = y.toDouble(&okY);
     const double targetZ = z.toDouble(&okZ);

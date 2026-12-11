@@ -159,7 +159,10 @@ private:
     MachineSnapshot m_mapContext;
     double m_maximumSegmentLength = 1;
     double m_referenceZ = 0;
-    bool m_busy = false, m_findingZero = false, m_enabled = false, m_zeroFound = false;
+    bool m_busy = false;
+    bool m_findingZero = false;
+    bool m_enabled = false;
+    bool m_zeroFound = false;
     ZeroReference m_zeroReference;
     int m_samples = 0;
     QString m_error;

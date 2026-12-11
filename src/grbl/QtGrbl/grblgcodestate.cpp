@@ -126,7 +126,9 @@ GrblGCodeState::GrblGCodeState(const QByteArray &stateData, QObject *parent)
 
 void GrblGCodeState::retranslate()
 {
-    // Nothing but bindings listens to these; they re-read every display string.
+    // Bindings re-read every display string. GrblStateMachine also follows
+    // the spindle and coolant signals; its guards re-check the state, so a
+    // language switch with nothing changed moves it nowhere.
     emit motionModeChanged();
     emit planeSelectChanged();
     emit distanceModeChanged();

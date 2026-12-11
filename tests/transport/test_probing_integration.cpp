@@ -95,15 +95,23 @@ public:
     QString portName;
     QByteArrayList commands;
     Numeric::Position position{ 0, 0, 5 };
-    bool pauseProbe = false, failProbe = false, respond = true, pauseBarrier = false;
+    bool pauseProbe = false;
+    bool failProbe = false;
+    bool respond = true;
+    bool pauseBarrier = false;
     int barriers = 0;
-    int resetCount = 0, probes = 0, jogCancels = 0, feedHolds = 0;
+    int resetCount = 0;
+    int probes = 0;
+    int jogCancels = 0;
+    int feedHolds = 0;
     bool held = false;
     // Find Z 0: the surface at this machine Z; a probe already touching
     // raises ALARM:4, one that does not reach the surface ALARM:5.
     double surfaceMz = 33.5;
     bool probeTouching = false;
     int zeroProbes = 0;
+    // The spindle and coolant words of the $G report.
+    QByteArray accessories = "M5 M9";
 
 private:
     void readInput()
@@ -147,7 +155,7 @@ private:
         if (line == "$$") {
             reply("$13=0\r\nok\r\n");
         } else if (line == "$G") {
-            reply("[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F120 S0]\r\nok\r\n");
+            reply("[GC:G0 G54 G17 G21 G90 G94 " + accessories + " T0 F120 S0]\r\nok\r\n");
         } else if (line == "$#") {
             reply("[G54:10,-20,30]\r\n[G92:0,0,0]\r\n[TLO:0]\r\n[PRB:0,0,0:0]\r\nok\r\n");
         } else if (line == "G4 P0") {
@@ -248,6 +256,8 @@ private slots:
     void findZeroCancelHoldsThenResets();
     void findZeroRefusedWhileScanning();
     void scanRefusedWithoutZero();
+    void probingRefusedWithAccessoriesOn_data();
+    void probingRefusedWithAccessoriesOn();
     void zeroForgotten_data();
     void zeroForgotten();
     void zeroCheckFailureRetracts();
@@ -1088,6 +1098,44 @@ void TestProbingIntegration::scanRefusedWithoutZero()
     QCOMPARE(m_fake->probes, 0);
     for (const auto &line : m_fake->commands)
         QVERIFY2(!line.startsWith("G0") && !line.startsWith("G21"), line.constData());
+}
+void TestProbingIntegration::probingRefusedWithAccessoriesOn_data()
+{
+    QTest::addColumn<QByteArray>("accessories");
+    QTest::newRow("spindle") << QByteArray("M3 M9");
+    QTest::newRow("coolant") << QByteArray("M5 M8");
+}
+// A console M3 or M8, or a job that left them on: Find Z 0 and the scan read
+// it from their own $G and stop before any motion, without a hold or reset.
+void TestProbingIntegration::probingRefusedWithAccessoriesOn()
+{
+    QFETCH(QByteArray, accessories);
+    m_fake->accessories = accessories;
+    QVERIFY(m_engine->probe()->configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    TestSupport::foundZero(*m_engine->probe(), QtGrbl::Numeric::Position{ 10, -20, 30 });
+    const QByteArrayList snapshot{ "$$", "$G", "$#" };
+    for (const bool scan : { false, true }) {
+        m_fake->commands.clear();
+        if (scan)
+            m_engine->startProbing();
+        else
+            m_engine->findZero();
+        QTRY_VERIFY_WITH_TIMEOUT(m_engine->error().contains("spindle and coolant"), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(), 5000);
+        QTest::qWait(100);
+        QCOMPARE(m_fake->commands, snapshot);
+        QCOMPARE(m_fake->probes, 0);
+        QCOMPARE(m_fake->feedHolds, 0);
+        QCOMPARE(m_fake->resetCount, 0);
+        QVERIFY(m_engine->probe()->zeroFound()); // Refused, not forgotten.
+    }
+    // The port is free again: switched off, Find Z 0 runs.
+    m_fake->accessories = "M5 M9";
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QCOMPARE(m_fake->zeroProbes, 1);
 }
 void TestProbingIntegration::zeroForgotten_data()
 {

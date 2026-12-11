@@ -150,8 +150,10 @@ bool HeightMap::cell(double x, double y, int &column, int &row, double &tx, doub
 
 double HeightMap::interpolateBilinear(double x, double y) const
 {
-    int column, row;
-    double tx, ty;
+    int column;
+    int row;
+    double tx;
+    double ty;
     if (!cell(x, y, column, row, tx, ty))
         return missing;
     const double result = blend(blend(value(column, row), value(column + 1, row), tx),
