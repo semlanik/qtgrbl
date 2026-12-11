@@ -73,8 +73,14 @@ public:
 
     GrblJogController(GrblSettingsModel *settings, GrblEngine *engine, QObject *parent = nullptr);
 
+    // True when a jog line was built and handed to the controller. The
+    // controller decides in the hardware thread, after this returns, whether
+    // it goes out: it ignores a press while a jog is still being cancelled
+    // and refuses one while the transport is busy, owned or in error.
     Q_INVOKABLE bool jog(JogDirections directions);
     Q_INVOKABLE bool jog(const QString x, const QString y, const QString z);
+    // Always true: the release is handed to the controller, which sends at
+    // most one 0x85 per jog.
     Q_INVOKABLE bool cancel();
 
     qreal xUpperLimit() const;

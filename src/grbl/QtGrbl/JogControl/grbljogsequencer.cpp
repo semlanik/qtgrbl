@@ -38,93 +38,235 @@ GrblJogSequencer::GrblJogSequencer(Send send, Withdraw withdraw)
 {
 }
 
-void GrblJogSequencer::jog(const QByteArray &command, QByteArrayView state)
+void GrblJogSequencer::jog(const QByteArray &command, QByteArrayView grblState)
 {
-    if (state == "Jog") {
-        // GRBL flushes its planner when a jog cancel completes (plan_reset()
-        // in protocol.c), dropping any jog accepted before then. Send this one
-        // once the cancel has finished and GRBL reports Idle.
-        qCDebug(JogSequenceTraces, "Another jog is active cancel it");
+    switch (m_state) {
+    case State::Idle:
+        if (grblState == "Jog") {
+            // An external jog (e.g. console $J=) is active; cancel it once and
+            // ignore the new press until GRBL confirms Idle.
+            qCDebug(JogSequenceTraces, "Another jog is active, cancelling it");
+            m_state = State::Cancelling;
+            sendCancel();
+            return;
+        }
+        if (grblState != "Idle") {
+            qCDebug(JogSequenceTraces, "Jog is disabled in %s state",
+                    grblState.toByteArray().constData());
+            return;
+        }
+        qCDebug(JogSequenceTraces, "Make jog with following GCode %s", command.constData());
+        send(command);
+        return;
+
+    case State::AwaitingAck:
+        // Still queued in the transport (e.g. behind a G4 dwell): withdraw and
+        // replace directly without cancelling.
+        if (m_withdraw(m_activeJog)) {
+            qCDebug(JogSequenceTraces, "Replacing queued jog with %s", command.constData());
+            send(command);
+            return;
+        }
+        // Already on the wire: cancel it once on ok; user can press again once Idle.
+        qCDebug(JogSequenceTraces, "Previous jog not acknowledged yet, cancelling it");
+        m_state = State::CancelBeforeAck;
+        return;
+
+    case State::CancelBeforeAck:
+        qCDebug(JogSequenceTraces, "Previous jog not acknowledged yet, ignoring");
+        return;
+
+    case State::Active:
+        // Never trust a stale Idle report here: the acknowledged jog (e.g.
+        // "Jog to") may still be running until a fresh post-ok Idle arrives.
+        // Cancel it once; user can press again once Idle.
+        qCDebug(JogSequenceTraces, "Another jog is active, cancelling it");
+        m_state = State::Cancelling;
         sendCancel();
-        m_pendingJog = command;
+        return;
+
+    case State::Cancelling:
+        // Already cancelling: ignore further presses and never send a second
+        // 0x85 (which could land in GRBL's st_reset()/delay_ms($1) window).
+        qCDebug(JogSequenceTraces, "Previous jog is still cancelling, ignoring");
         return;
     }
-    if (state != "Idle") {
-        qCDebug(JogSequenceTraces, "Jog is disabled in %s state",
-                state.toByteArray().constData());
-        return;
-    }
-    // Released before GRBL acknowledged it: GRBL may still be parsing that
-    // jog and would drop a cancel sent now. Send this one after the repeated
-    // cancel, from acknowledged(); GRBL parses it once that cancel has ended.
-    // The window is one line parse; an unanswered jog expires after 1 s.
-    if (m_cancelOnAck && m_unackedSince.isValid() && m_unackedSince.elapsed() < 1000) {
-        qCDebug(JogSequenceTraces, "Previous jog not acknowledged yet, waiting");
-        m_pendingJog = command;
-        return;
-    }
-    m_pendingJog.clear();
-    qCDebug(JogSequenceTraces, "Make jog with following GCode %s", command.constData());
-    send(command);
 }
 
-void GrblJogSequencer::stateChanged(QByteArrayView state)
+void GrblJogSequencer::statusReported(QByteArrayView grblState)
 {
-    // A jog requested while the previous one was still cancelling goes out
-    // once GRBL reports Idle; any other state (alarm, door...) drops it.
-    if (m_pendingJog.isEmpty() || state == "Jog")
+    switch (m_state) {
+    case State::Idle:
+        if (grblState == "Jog")
+            m_state = State::Active;
         return;
-    const auto command = std::exchange(m_pendingJog, { });
-    if (state == "Idle") {
-        qCDebug(JogSequenceTraces, "Previous jog cancelled, sending %s", command.constData());
-        send(command);
+
+    case State::AwaitingAck:
+        // The sequencer only sends from a confirmed non-Jog Idle, so a Jog
+        // report proves GRBL already parsed the line even if ok was lost.
+        if (grblState == "Jog") {
+            m_activeJog.clear();
+            m_state = State::Active;
+        }
+        return;
+
+    case State::CancelBeforeAck:
+        // Same: Jog proves GRBL parsed the line, so send the single 0x85 now
+        // rather than letting a lost ok leave the jog running.
+        if (grblState == "Jog") {
+            m_activeJog.clear();
+            m_state = State::Cancelling;
+            sendCancel();
+        }
+        return;
+
+    case State::Active:
+    case State::Cancelling:
+        // GRBL writes ok\r\n after entering STATE_JOG into a single FIFO TX
+        // buffer, so any non-Jog status received here was produced after GRBL
+        // left STATE_JOG and finished st_reset().
+        if (grblState != "Jog")
+            m_state = State::Idle;
+        return;
     }
 }
 
 void GrblJogSequencer::send(const QByteArray &command)
 {
-    m_unackedJog = command;
-    m_unackedSince.start();
-    m_cancelOnAck = false;
+    m_activeJog = command;
+    m_state = State::AwaitingAck;
     m_send(command, CommandPriority::Back);
 }
 
 void GrblJogSequencer::acknowledged(const QByteArray &command, bool success)
 {
-    if (m_unackedJog.isEmpty() || command.trimmed() != m_unackedJog)
+    const auto trimmed = command.trimmed();
+    switch (m_state) {
+    case State::AwaitingAck:
+        if (!success) {
+            // GrblSerial discards both the active command and its entire queue
+            // on any failed command, so a queued $J= will never be acknowledged.
+            m_activeJog.clear();
+            m_state = State::Idle;
+            return;
+        }
+        if (trimmed != m_activeJog)
+            return;
+        m_activeJog.clear();
+        m_state = State::Active;
         return;
-    m_unackedJog.clear();
-    if (!std::exchange(m_cancelOnAck, false))
-        return;
-    if (success) {
-        qCDebug(JogSequenceTraces, "Jog acknowledged after its release, cancel again");
+
+    case State::CancelBeforeAck:
+        if (!success) {
+            m_activeJog.clear();
+            m_state = State::Idle;
+            return;
+        }
+        if (trimmed != m_activeJog)
+            return;
+        m_activeJog.clear();
+        qCDebug(JogSequenceTraces, "Jog acknowledged after its release, cancelling");
+        m_state = State::Cancelling;
         sendCancel();
+        return;
+
+    case State::Idle:
+        // A $J= sent outside GrblJogSequencer (e.g. console) started a jog.
+        // Only promote from Idle so an external $J= ack cannot re-arm a
+        // second 0x85 while Cancelling.
+        if (success && trimmed.startsWith("$J="))
+            m_state = State::Active;
+        return;
+
+    case State::Active:
+    case State::Cancelling:
+        return;
     }
-    // Pressed again meanwhile and still held.
-    if (const auto pending = std::exchange(m_pendingJog, { }); !pending.isEmpty()) {
-        qCDebug(JogSequenceTraces, "Sending the jog pressed before the acknowledgement");
-        send(pending);
+}
+
+void GrblJogSequencer::hold(QByteArrayView grblState)
+{
+    switch (m_state) {
+    case State::Idle:
+        if (grblState == "Jog")
+            m_state = State::Cancelling;
+        return;
+
+    case State::AwaitingAck:
+        if (m_withdraw(m_activeJog)) {
+            m_activeJog.clear();
+            m_state = State::Idle;
+            return;
+        }
+        // Already on the wire: if '!' beat the line parse, Resume would execute
+        // it, so keep CancelBeforeAck to cancel it on ok.
+        m_state = State::CancelBeforeAck;
+        return;
+
+    case State::CancelBeforeAck:
+    case State::Cancelling:
+        return;
+
+    case State::Active:
+        // '!' during Jog triggers GRBL's SUSPEND_JOG_CANCEL/st_reset() path
+        // itself; wait for a non-Jog report without emitting 0x85.
+        m_state = State::Cancelling;
+        return;
+    }
+}
+
+void GrblJogSequencer::discarded()
+{
+    if (m_state == State::AwaitingAck || m_state == State::CancelBeforeAck) {
+        m_activeJog.clear();
+        m_state = State::Idle;
     }
 }
 
 void GrblJogSequencer::reset()
 {
-    m_pendingJog.clear();
-    m_unackedJog.clear();
-    m_unackedSince.invalidate();
-    m_cancelOnAck = false;
+    m_state = State::Idle;
+    m_activeJog.clear();
 }
 
-void GrblJogSequencer::cancel()
+void GrblJogSequencer::cancel(QByteArrayView grblState)
 {
-    m_pendingJog.clear(); // A released button also withdraws a queued jog.
-    // A jog may wait in the transport queue behind a line awaiting its "ok"
-    // (a G4 dwell reports Idle). GRBL drops 0x85 outside Jog, so withdraw it.
-    if (m_withdraw() > 0)
-        m_unackedJog.clear(); // Never sent, so never acknowledged.
-    sendCancel();
-    // Sent but not yet parsed: GRBL may drop this 0x85, so repeat it on the ok.
-    m_cancelOnAck = !m_unackedJog.isEmpty();
+    switch (m_state) {
+    case State::Idle:
+        // Only send 0x85 outside a tracked jog when GRBL actually reported Jog.
+        if (grblState == "Jog") {
+            m_state = State::Cancelling;
+            sendCancel();
+        }
+        return;
+
+    case State::AwaitingAck:
+        // Still waiting in the transport queue behind a line awaiting its "ok"
+        // (a G4 dwell reports Idle): withdraw the exact line so it never runs.
+        if (m_withdraw(m_activeJog)) {
+            m_activeJog.clear();
+            m_state = State::Idle;
+            return;
+        }
+        // Already written to GRBL: wait for its ok (~8 ms) or a Jog report and
+        // send strictly one 0x85 once GRBL has entered Jog.
+        m_state = State::CancelBeforeAck;
+        return;
+
+    case State::CancelBeforeAck:
+        // Already scheduled to cancel on ok or Jog.
+        return;
+
+    case State::Active:
+        m_state = State::Cancelling;
+        sendCancel();
+        return;
+
+    case State::Cancelling:
+        // Already cancelled: do not send another 0x85 while GRBL decelerates
+        // and runs st_reset().
+        return;
+    }
 }
 
 void GrblJogSequencer::sendCancel()

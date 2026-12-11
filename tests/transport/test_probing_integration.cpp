@@ -221,6 +221,12 @@ private slots:
     void jogUsesMetricUnits();
     void jogToRefusesGroupedNumber();
     void jogCancelIsRealtime();
+    void jogCancelSentOnceDuringDeceleration();
+    void jogQuickTapSendsSingleCancelOnOk();
+    void jogCancelOnJogReportIfOkLost();
+    void jogDoesNotLockUpWhenOwnedOrOtherLineErrors();
+    void jogRejectedBeforeAckDropsPending();
+    void jogDuringActiveInterruptsBeforePoll();
     void modalStateRefreshAfterCommand();
     void modalStateRefreshAfterReset();
     void jogDoesNotRefreshModalState();
@@ -246,8 +252,8 @@ private slots:
     void zeroForgotten();
     void zeroCheckFailureRetracts();
     void runsInHardwareThread();
-    void waitingJogDroppedOnStop_data();
-    void waitingJogDroppedOnStop();
+    void noExtraJogAfterHoldStopReset_data();
+    void noExtraJogAfterHoldStopReset();
     void refusedStartKeepsActiveJob();
     void cancelledConnectNotAnnounced();
 
@@ -620,6 +626,7 @@ void TestProbingIntegration::jogUsesMetricUnits()
 void TestProbingIntegration::jogCancelIsRealtime()
 {
     // A queued 0x85 would wait behind a line still waiting for "ok".
+    report("<Jog|MPos:0,0,0|FS:0,0>\r\n");
     m_fake->respond = false;
     m_serial->sendCommand(QByteArray("G4 P1"), CommandPriority::Back);
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 1, 2000);
@@ -630,6 +637,184 @@ void TestProbingIntegration::jogCancelIsRealtime()
     QTest::qWait(50);
     // A queued cancel would append an empty line after 0x85.
     QVERIFY(!m_fake->commands.contains(QByteArray()));
+}
+// Re-pressing and releasing while GRBL still decelerates sends strictly one
+// 0x85 (avoiding GRBL 1.1h's st_reset()/delay_ms($1) suspend race).
+void TestProbingIntegration::jogCancelSentOnceDuringDeceleration()
+{
+    const auto left = GrblJogController::JogDirections(GrblJogController::JogDirection::Left);
+    report("<Idle|MPos:-1,-1,-1|FS:0,0>\r\n");
+    m_fake->commands.clear();
+    m_fake->jogCancels = 0;
+
+    QVERIFY(m_engine->jog()->jog(left));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 1, 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->status(), GrblSerial::Status::Idle, 2000);
+
+    // Keep the simulator from answering Cancelling's 200 ms status poll with
+    // Idle while simulating GRBL still decelerating.
+    m_fake->respond = false;
+
+    // Release #1: sends the single 0x85.
+    QVERIFY(m_engine->jog()->cancel());
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogCancels, 1, 2000);
+    report("<Jog|MPos:-1.1,-1,-1|FS:72,0>\r\n");
+
+    // Re-press and release while still decelerating: no extra 0x85, no $J=.
+    QVERIFY(m_engine->jog()->jog(left));
+    QVERIFY(m_engine->jog()->cancel());
+    QTest::qWait(50);
+    QCOMPARE(m_fake->jogCancels, 1);
+    QCOMPARE(m_fake->commands.size(), 1);
+
+    // Fresh Idle confirms the cancel finished; next jog proceeds normally.
+    m_fake->respond = true;
+    report("<Idle|MPos:-1.2,-1,-1|FS:0,0>\r\n");
+    QVERIFY(m_engine->jog()->jog(left));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 2, 2000);
+    QCOMPARE(m_fake->jogCancels, 1);
+}
+// A quick tap released before ok waits for ok and sends strictly one 0x85; any
+// press before Idle is ignored and a fresh press after Idle starts a new jog.
+void TestProbingIntegration::jogQuickTapSendsSingleCancelOnOk()
+{
+    const auto left = GrblJogController::JogDirections(GrblJogController::JogDirection::Left);
+    report("<Idle|MPos:-1,-1,-1|FS:0,0>\r\n");
+    m_fake->commands.clear();
+    m_fake->jogCancels = 0;
+    m_fake->respond = false;
+
+    QVERIFY(m_engine->jog()->jog(left));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 1, 2000);
+    QVERIFY(m_engine->jog()->cancel());
+    QVERIFY(m_engine->jog()->jog(left)); // Ignored while waiting for ok.
+    QTest::qWait(50);
+    QCOMPARE(m_fake->jogCancels, 0); // No early 0x85 before ok.
+    QCOMPARE(m_fake->commands.size(), 1);
+
+    m_fake->respond = true;
+    m_fake->reply("ok\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogCancels, 1, 2000);
+    report("<Idle|MPos:-1.1,-1,-1|FS:0,0>\r\n");
+    QTest::qWait(50);
+    QCOMPARE(m_fake->commands.size(), 1); // No delayed jog fires on Idle.
+
+    // Fresh press after Idle proceeds normally.
+    QVERIFY(m_engine->jog()->jog(left));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 2, 2000);
+    QCOMPARE(m_fake->jogCancels, 1);
+}
+// If ok is lost after a pre-ok release, a Jog status report still proves GRBL
+// parsed the jog and sends the single 0x85 immediately.
+void TestProbingIntegration::jogCancelOnJogReportIfOkLost()
+{
+    const auto left = GrblJogController::JogDirections(GrblJogController::JogDirection::Left);
+    report("<Idle|MPos:-1,-1,-1|FS:0,0>\r\n");
+    m_fake->commands.clear();
+    m_fake->jogCancels = 0;
+    m_fake->respond = false;
+
+    QVERIFY(m_engine->jog()->jog(left));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 1, 2000);
+    QVERIFY(m_engine->jog()->cancel());
+    QTest::qWait(30);
+    QCOMPARE(m_fake->jogCancels, 0);
+
+    // GRBL reports Jog even though ok never arrived: must cancel once now.
+    report("<Jog|MPos:-1.1,-1,-1|FS:72,0>\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogCancels, 1, 2000);
+    m_fake->respond = true;
+    m_fake->reply("ok\r\n"); // Late ok must not emit a second 0x85.
+    QTest::qWait(50);
+    QCOMPARE(m_fake->jogCancels, 1);
+}
+// Jog presses while the transport is owned (session/stop) or when an earlier
+// line fails with error: must never wedge GrblJogSequencer in AwaitingAck.
+void TestProbingIntegration::jogDoesNotLockUpWhenOwnedOrOtherLineErrors()
+{
+    const auto left = GrblJogController::JogDirections(GrblJogController::JogDirection::Left);
+    report("<Idle|MPos:-1,-1,-1|FS:0,0>\r\n");
+    m_fake->commands.clear();
+
+    // 1. Owned transport (e.g. session snapshot in Idle): jog is refused cleanly.
+    QObject owner;
+    QVERIFY(m_serial->acquire(&owner));
+    QVERIFY(m_engine->jog()->jog(left));
+    QTest::qWait(30);
+    QVERIFY(m_fake->commands.isEmpty());
+    m_serial->release(&owner);
+
+    // Immediately usable once ownership ends.
+    QVERIFY(m_engine->jog()->jog(left));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 1, 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->status(), GrblSerial::Status::Idle, 2000);
+    report("<Idle|MPos:-1,-1,-1|FS:0,0>\r\n");
+
+    // 2. Queued behind another line that fails with error: clears AwaitingAck.
+    m_fake->respond = false;
+    m_serial->sendCommand(QByteArray("G0 X1"), CommandPriority::Back);
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 2, 2000);
+    QVERIFY(m_engine->jog()->jog(left)); // Queued behind G0 X1.
+    m_fake->respond = true;
+    m_fake->reply("error:20\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->errorCode(), 20, 2000);
+    m_serial->clearError();
+
+    // Immediately usable after dismissing the error.
+    QVERIFY(m_engine->jog()->jog(left));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 3, 2000);
+    QVERIFY(m_fake->commands.last().startsWith("$J="));
+}
+// A jog rejected before ok (error:15) sends no 0x85 and leaves nothing queued
+// when the user dismisses the error popup.
+void TestProbingIntegration::jogRejectedBeforeAckDropsPending()
+{
+    const auto left = GrblJogController::JogDirections(GrblJogController::JogDirection::Left);
+    report("<Idle|MPos:-1,-1,-1|FS:0,0>\r\n");
+    m_fake->commands.clear();
+    m_fake->jogCancels = 0;
+    m_fake->respond = false;
+
+    QVERIFY(m_engine->jog()->jog(left));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 1, 2000);
+    QVERIFY(m_engine->jog()->cancel());
+    QVERIFY(m_engine->jog()->jog(left));
+    m_fake->respond = true;
+    m_fake->reply("error:15\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->errorCode(), 15, 2000);
+
+    m_serial->clearError();
+    report("<Idle|MPos:-1,-1,-1|FS:0,0>\r\n");
+    QTest::qWait(100);
+    QCOMPARE(m_fake->jogCancels, 0);
+    QCOMPARE(m_fake->commands.size(), 1);
+}
+// Starting a second jog right after an acknowledged "Jog to" (before the 200 ms
+// status poll reports Jog) cancels the first move once and ignores the new jog
+// until Idle confirms the cancel finished.
+void TestProbingIntegration::jogDuringActiveInterruptsBeforePoll()
+{
+    configureJog(true);
+    report("<Idle|MPos:-1,-1,-1|FS:0,0>\r\n");
+    m_fake->commands.clear();
+    m_fake->jogCancels = 0;
+
+    QVERIFY(m_engine->jog()->jog("-100", "-1", "-1"));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 1, 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(m_serial->status(), GrblSerial::Status::Idle, 2000);
+
+    // Status is still the stale Idle from before the Jog to; must cancel once
+    // and ignore the second target instead of queuing behind -100 in GRBL.
+    QVERIFY(m_engine->jog()->jog("-10", "-1", "-1"));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogCancels, 1, 2000);
+    report("<Idle|MPos:-2,-1,-1|FS:0,0>\r\n");
+    QTest::qWait(50);
+    QCOMPARE(m_fake->commands.size(), 1);
+
+    // Fresh request after Idle proceeds normally.
+    QVERIFY(m_engine->jog()->jog("-10", "-1", "-1"));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 2, 2000);
+    QCOMPARE(m_fake->jogCancels, 1);
 }
 // A start that arrives while another operation gathers its snapshot ($$, $G,
 // $#) is refused, and must not swap the file the active one then streams.
@@ -656,34 +841,41 @@ void TestProbingIntegration::refusedStartKeepsActiveJob()
     for (const auto &command : std::as_const(m_fake->commands))
         QVERIFY2(!command.contains("X5"), command.constData());
 }
-void TestProbingIntegration::waitingJogDroppedOnStop_data()
+void TestProbingIntegration::noExtraJogAfterHoldStopReset_data()
 {
     QTest::addColumn<QString>("action");
     QTest::newRow("hold") << "hold";
     QTest::newRow("stop") << "stop";
     QTest::newRow("reset") << "reset";
 }
-// A jog pressed during another waits for its cancel to end in Idle. A hold
-// also ends a jog in Idle (protocol.c): the waiting jog must not go out then.
-void TestProbingIntegration::waitingJogDroppedOnStop()
+// Hold, stop and reset during an active jog: hold keeps the sequencer in
+// Cancelling so pressing or releasing a jog button while GRBL still reports Jog
+// sends no extra 0x85 into GRBL's st_reset() window; stop and reset emit no
+// queued jogs afterwards.
+void TestProbingIntegration::noExtraJogAfterHoldStopReset()
 {
     QFETCH(QString, action);
+    const auto left = GrblJogController::JogDirections(GrblJogController::JogDirection::Left);
     report("<Jog|MPos:0,0,0|FS:0,0>\r\n");
     m_fake->commands.clear();
-    QVERIFY(m_engine->jog()
-                ->jog(GrblJogController::JogDirections(GrblJogController::JogDirection::Left)));
-    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogCancels, 1, 2000);
-    QVERIFY(m_fake->commands.isEmpty()); // The jog waits for Idle.
+    m_fake->jogCancels = 0;
     int banners = 0;
     const auto counter = connect(m_serial, &GrblSerial::replyReceived, this,
                                  [&banners](const GrblResponse &reply) {
                                      banners += reply.kind() == GrblResponse::Kind::Banner;
                                  });
     const auto cleanup = qScopeGuard([counter] { disconnect(counter); });
-    // In GRBL's order: a held jog ends in Idle; a stop resets once it sees
-    // Idle; a reset's banner comes first and the next poll shows Idle.
     if (action == "hold") {
+        m_fake->respond = false;
         m_engine->hold();
+        QTRY_COMPARE_WITH_TIMEOUT(m_fake->feedHolds, 1, 2000);
+        // Stale Jog still shown while '!' decelerates the jog: neither a press
+        // nor a release may send 0x85 into GRBL's st_reset() window.
+        QVERIFY(m_engine->jog()->jog(left));
+        QVERIFY(m_engine->jog()->cancel());
+        QTest::qWait(50);
+        QCOMPARE(m_fake->jogCancels, 0);
+        m_fake->respond = true;
         report("<Idle|MPos:0,0,0|FS:0,0>\r\n");
     } else if (action == "stop") {
         m_engine->stop();
@@ -695,7 +887,7 @@ void TestProbingIntegration::waitingJogDroppedOnStop()
         QTRY_COMPARE_WITH_TIMEOUT(banners, 1, 2000);
         report("<Idle|MPos:0,0,0|FS:0,0>\r\n");
     }
-    QTest::qWait(200);
+    QTest::qWait(100);
     for (const auto &command : std::as_const(m_fake->commands))
         QVERIFY2(!command.startsWith("$J="), command.constData());
 }
@@ -993,8 +1185,13 @@ QByteArray TestProbingIntegration::jogOnce(GrblJogController::JogDirection direc
     // GRBL answered ok and was released at once: Idle again for the next one.
     if (!QTest::qWaitFor([&] { return !m_fake->commands.isEmpty(); }, 2000))
         return { };
+    if (!QTest::qWaitFor([&] { return m_serial->status() == GrblSerial::Status::Idle; }, 2000))
+        return { };
     m_engine->jog()->cancel();
     QTest::qWait(20);
+    const auto pos = m_engine->grblStatus()->mPos();
+    report("<Idle|MPos:" + TestSupport::number(pos.x()) + "," + TestSupport::number(pos.y()) + ","
+           + TestSupport::number(pos.z()) + "|FS:0,0>\r\n");
     return m_fake->commands.first();
 }
 void TestProbingIntegration::configureJog(bool softLimits)

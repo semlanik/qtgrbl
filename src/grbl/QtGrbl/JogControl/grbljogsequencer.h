@@ -28,35 +28,55 @@
 #include "qtgrblcommon.h"
 
 #include <QByteArray>
-#include <QElapsedTimer>
+#include <QByteArrayView>
 
+#include <cstdint>
 #include <functional>
 
 namespace QtGrbl {
 
-// Puts jogs on the wire the way GRBL can follow them: a jog pressed while
-// another is still cancelling waits for Idle, and a cancel that may arrive
-// before GRBL has parsed its jog is repeated once the jog is acknowledged.
+// Puts jogs on the wire as an explicit per-jog state machine so GRBL never
+// sees more than one 0x85 per jog:
+//   - a release before ok waits for ok (~8 ms) and sends strictly one 0x85;
+//   - once cancelling, further jog presses and releases are ignored (no second
+//     0x85 and no delayed queued jog) until a fresh Idle status report confirms
+//     GRBL has left Jog (and finished st_reset() / delay_ms($1)).
 // Runs beside the transport (GrblController); GrblJogController builds the
 // jog lines.
 class GrblJogSequencer
 {
 public:
+    enum class State : uint8_t {
+        Idle,            // No jog in flight or cancelling.
+        AwaitingAck,     // $J= sent, waiting for GRBL's ok/error.
+        CancelBeforeAck, // $J= sent, cancelled before ok; will send 0x85 on ok.
+        Active,          // Jog acknowledged (or external Jog reported), not yet cancelled.
+        Cancelling,      // Post-ok 0x85 sent; waiting for GRBL to leave Jog.
+    };
+
     using Send = std::function<void(const QByteArray &command, CommandPriority priority)>;
-    // Drops the jog lines still waiting in the transport queue; returns how many.
-    using Withdraw = std::function<int()>;
+    // Drops one unsent copy of the exact jog line from the transport queue.
+    using Withdraw = std::function<bool(const QByteArray &line)>;
 
     GrblJogSequencer(Send send, Withdraw withdraw);
 
-    // A $J= line; state is the last reported GRBL state name.
-    void jog(const QByteArray &command, QByteArrayView state);
-    void cancel();
-    // Every reported state change.
-    void stateChanged(QByteArrayView state);
+    State state() const { return m_state; }
+
+    // A $J= line; grblState is the last reported GRBL state name.
+    void jog(const QByteArray &command, QByteArrayView grblState);
+    void cancel(QByteArrayView grblState);
+    // Feed hold ('!') sent: in GRBL, '!' during Jog runs the same jog-cancel
+    // path as 0x85; keep cancelling without sending 0x85, and keep a pre-ok
+    // jog armed to cancel if Resume later parses it.
+    void hold(QByteArrayView grblState);
+    // Transport cleared its queue (e.g. clearCommandQueue()): any unacked jog
+    // will never receive an acknowledgement.
+    void discarded();
+    // Every reported GRBL status state name (including unchanged repeats).
+    void statusReported(QByteArrayView grblState);
     // Every acknowledged line.
     void acknowledged(const QByteArray &command, bool success);
-    // Forgets the waiting jog and the unacknowledged one: on a hold, stop,
-    // reset, reboot or disconnect, where no jog may go out afterwards.
+    // Forgets any active jog: on an alarm, stop, reset, reboot or disconnect.
     void reset();
 
 private:
@@ -65,12 +85,8 @@ private:
 
     Send m_send;
     Withdraw m_withdraw;
-    QByteArray m_pendingJog; // Waits for the previous jog's cancel to complete.
-    // The last $J= sent, until GRBL acknowledges it; GRBL enters Jog only when
-    // it parses the line, and drops a 0x85 that arrives before then.
-    QByteArray m_unackedJog;
-    QElapsedTimer m_unackedSince;
-    bool m_cancelOnAck = false;
+    State m_state = State::Idle;
+    QByteArray m_activeJog; // $J= awaiting its ok in AwaitingAck / CancelBeforeAck.
 };
 
 } // namespace QtGrbl

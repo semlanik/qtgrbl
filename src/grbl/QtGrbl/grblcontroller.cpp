@@ -91,7 +91,9 @@ GrblController::GrblController(QObject *parent)
       m_positionTracker(std::make_unique<GrblPositionTracker>(this)),
       m_jog([this](const QByteArray &command,
                    CommandPriority priority) { send(command, priority); },
-            [this] { return m_serial ? m_serial->withdrawQueued("$J=") : 0; })
+            [this](const QByteArray &line) {
+                return m_serial && m_serial->withdrawQueuedLine(line);
+            })
 {
     m_statusTimer.setInterval(StatusUpdateInterval);
     m_statusTimer.setSingleShot(false);
@@ -180,6 +182,8 @@ void GrblController::attach(GrblSerial *serial)
         updatePolling(); // Polls only while connected.
     });
     connect(serial, &GrblSerial::queueCleared, this, [this] {
+        m_jog.discarded();
+        updatePolling();
         if (busy())
             abortOperation(tr("Command queue cleared"));
     });
@@ -378,6 +382,7 @@ void GrblController::commandFinished(const QByteArray &command, bool success)
 {
     m_positionTracker->commandAcknowledged(command, success);
     m_jog.acknowledged(command, success);
+    updatePolling();
     // A refused $$ (error:8, or failed by an alarm) read nothing: the next
     // reset banner asks again.
     if (success && command.trimmed() == "$$")
@@ -744,8 +749,13 @@ void GrblController::receiveReply(const GrblResponse &reply)
     }
     receiveOperationResponse(reply);
     switch (reply.kind()) {
+    case Kind::Alarm:
+        m_jog.reset();
+        updatePolling();
+        break;
     case Kind::Banner:
         m_jog.reset();
+        updatePolling();
         // A reset restores GRBL's default modal state. GrblSerial clears its
         // queue for the welcome line after this signal, so query afterwards.
         // A reset also drops a $$ still queued (sent while GRBL was locked,
@@ -762,10 +772,13 @@ void GrblController::receiveReply(const GrblResponse &reply)
     case Kind::Status: {
         emit reportReceived(reply);
         const auto state = reply.stateName();
-        if (state != m_state) {
+        if (state != m_state)
             m_state = state.toByteArray();
-            m_jog.stateChanged(state);
-        }
+        // Forward every report, including repeated Idle: a jog cancelled
+        // between two 200 ms polls may never report Jog, so Cancelling relies
+        // on the next fresh Idle report to confirm GRBL finished st_reset().
+        m_jog.statusReported(state);
+        updatePolling();
         break;
     }
     case Kind::GCodeState:
@@ -779,10 +792,13 @@ void GrblController::receiveReply(const GrblResponse &reply)
 
 void GrblController::hold()
 {
-    // GRBL cancels a jog on a hold (protocol.c) and reports Idle: a jog
-    // waiting for that must not go out. The held status reports that follow
-    // keep restarting the session deadlines.
-    m_jog.reset();
+    // In GRBL, '!' during Jog cancels the jog through the same st_reset() path
+    // as 0x85; keep the sequencer in Cancelling (or CancelBeforeAck if the $J=
+    // is still unacked) so no 0x85 is sent into st_reset() and Resume cannot
+    // run a pre-ok jog uncancelled. Held status reports keep restarting
+    // session deadlines.
+    m_jog.hold(m_state);
+    updatePolling();
     send(QByteArray("!"), CommandPriority::Realtime);
 }
 
@@ -803,8 +819,9 @@ void GrblController::stop()
 {
     if (!m_serial)
         return;
-    // A hold ends a jog in Idle, where a jog waiting for it would go out.
+    // Stop claims the transport (blocking jogs) until its own reset finishes.
     m_jog.reset();
+    updatePolling();
     if (busy()) {
         abortOperation(tr("Operation stopped"));
         return;
@@ -826,6 +843,7 @@ void GrblController::reset()
         abortOperation(tr("Controller reset"));
     endStop(); // The user's reset replaces the one awaiting the stop.
     m_jog.reset();
+    updatePolling();
     m_positionTracker->userReset();
     send(QByteArray("\x18"), CommandPriority::Realtime);
 }
@@ -850,11 +868,12 @@ void GrblController::unsubscribeStatusUpdate()
 }
 
 // Polling runs while anyone needs it: the UI (connected), a session's
-// watchdog or a stop waiting for its hold. One ending must not stop it for
-// the others. Called whenever one of them changes.
+// watchdog, a stop waiting for its hold, or a jog cancel waiting for Idle.
+// One ending must not stop it for the others. Called whenever one changes.
 void GrblController::updatePolling()
 {
-    if (connected() && (m_pollingRequested || watching() || stopping())) {
+    const bool cancellingJog = m_jog.state() == GrblJogSequencer::State::Cancelling;
+    if (connected() && (m_pollingRequested || watching() || stopping() || cancellingJog)) {
         if (!m_statusTimer.isActive())
             m_statusTimer.start();
     } else {
@@ -870,12 +889,22 @@ void GrblController::requestSettings()
 
 void GrblController::jog(const QByteArray &command)
 {
+    // Refuse while disconnected, owned by a session/stop, or not accepting
+    // queued lines: otherwise GrblSerial silently drops the line and leaves
+    // the sequencer stuck in AwaitingAck.
+    if (!connected() || busy() || stopping() || m_serial->isOwned()
+        || (m_serial->status() != GrblSerial::Status::Idle
+            && m_serial->status() != GrblSerial::Status::Busy)) {
+        return;
+    }
     m_jog.jog(command, m_state);
+    updatePolling();
 }
 
 void GrblController::cancelJog()
 {
-    m_jog.cancel();
+    m_jog.cancel(m_state);
+    updatePolling();
 }
 
 } // namespace QtGrbl

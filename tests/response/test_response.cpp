@@ -23,6 +23,7 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
+#include "JogControl/grbljogsequencer.h"
 #include "grblpositiontracker.h"
 #include "grblresponse.h"
 
@@ -50,6 +51,10 @@ private slots:
     void trackerStateChanges();
     void trackerResets();
     void trackerPositionEvents();
+
+    void jogSequencerSingleCancelPerJog();
+    void jogSequencerQuickTapBeforeAck();
+    void jogSequencerCornerCases();
 };
 
 void ResponseTest::classifies_data()
@@ -308,6 +313,268 @@ void ResponseTest::trackerPositionEvents()
     m.tracker.disconnected();
     QCOMPARE(m.lost.size(), 5);
     QCOMPARE(m.compensation.size(), 2);
+}
+
+namespace {
+struct SequencerHarness
+{
+    QByteArrayList sentLines;
+    QByteArrayList queuedLines;
+    int cancels = 0;
+    GrblJogSequencer seq{
+        [this](const QByteArray &command, CommandPriority priority) {
+            if (priority == CommandPriority::Realtime && command == "\x85")
+                ++cancels;
+            else
+                sentLines.append(command);
+        },
+        [this](const QByteArray &line) {
+            for (qsizetype i = queuedLines.size() - 1; i >= 0; --i) {
+                if (queuedLines.at(i).trimmed() == line.trimmed()) {
+                    queuedLines.removeAt(i);
+                    return true;
+                }
+            }
+            return false;
+        }
+    };
+};
+} // namespace
+
+// Re-pressing and releasing while GRBL is still cancelling must never send a
+// second 0x85 (which could land inside GRBL's st_reset()/delay_ms($1) window).
+void ResponseTest::jogSequencerSingleCancelPerJog()
+{
+    using S = GrblJogSequencer::State;
+    SequencerHarness h;
+    QCOMPARE(h.seq.state(), S::Idle);
+
+    // Exact replay of the 2026-12-11 hang sequence:
+    // press #1 -> ok -> release #1 -> Jog -> press #2 -> release #2 -> Idle -> press #3.
+    h.seq.jog("$J=G21G91 Z-28.000 F500.000", "Idle");
+    QCOMPARE(h.seq.state(), S::AwaitingAck);
+    QCOMPARE(h.sentLines.size(), 1);
+    QCOMPARE(h.cancels, 0);
+
+    h.seq.acknowledged("$J=G21G91 Z-28.000 F500.000\n", true);
+    QCOMPARE(h.seq.state(), S::Active);
+
+    h.seq.cancel("Idle");
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    QCOMPARE(h.cancels, 1);
+
+    h.seq.statusReported("Jog");
+    QCOMPARE(h.seq.state(), S::Cancelling);
+
+    h.seq.jog("$J=G21G91 Z-27.883 F500.000", "Jog");
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    QCOMPARE(h.cancels, 1);
+    QCOMPARE(h.sentLines.size(), 1);
+
+    h.seq.cancel("Jog");
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    QCOMPARE(h.cancels, 1); // Still strictly one 0x85.
+
+    h.seq.statusReported("Idle");
+    QCOMPARE(h.seq.state(), S::Idle);
+    QCOMPARE(h.sentLines.size(), 1); // Released press #2 was dropped.
+
+    h.seq.jog("$J=G21G91 Z-27.745 F500.000", "Idle");
+    QCOMPARE(h.seq.state(), S::AwaitingAck);
+    QCOMPARE(h.sentLines.size(), 2);
+
+    // Fast click-release-click-release within one 200 ms poll interval (stale
+    // "Idle" reported): press #2 is ignored until a fresh Idle arrives, and
+    // no delayed jog starts automatically on Idle.
+    h.seq.acknowledged("$J=G21G91 Z-27.745 F500.000\n", true);
+    h.seq.cancel("Idle");
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    QCOMPARE(h.cancels, 2);
+
+    h.seq.jog("$J=G21G91 Z-10.000 F500.000", "Idle");
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    QCOMPARE(h.sentLines.size(), 2); // Ignored until fresh Idle confirms cancel.
+    QCOMPARE(h.cancels, 2);
+
+    h.seq.cancel("Idle");
+    QCOMPARE(h.cancels, 2); // No second 0x85 during cancel.
+
+    h.seq.statusReported("Idle");
+    QCOMPARE(h.seq.state(), S::Idle);
+    QCOMPARE(h.sentLines.size(), 2); // No surprise motion on Idle.
+
+    // Once Idle has been confirmed, a fresh press starts a new jog.
+    h.seq.jog("$J=G21G91 X10.000 F500.000", "Idle");
+    QCOMPARE(h.seq.state(), S::AwaitingAck);
+    QCOMPARE(h.sentLines.size(), 3);
+    QCOMPARE(h.sentLines.last(), QByteArray("$J=G21G91 X10.000 F500.000"));
+}
+
+// Releasing before ok waits for ok (or a Jog report if ok is lost) and sends
+// strictly one 0x85; any press before Idle is ignored.
+void ResponseTest::jogSequencerQuickTapBeforeAck()
+{
+    using S = GrblJogSequencer::State;
+    SequencerHarness h;
+
+    h.seq.jog("$J=G21G91 X-10.000 F500.000", "Idle");
+    QCOMPARE(h.seq.state(), S::AwaitingAck);
+    h.seq.cancel("Idle");
+    QCOMPARE(h.seq.state(), S::CancelBeforeAck);
+    QCOMPARE(h.cancels, 0); // Waits for ok instead of sending twice.
+
+    // Re-pressed before ok: ignored, still no 0x85.
+    h.seq.jog("$J=G21G91 X10.000 F500.000", "Idle");
+    QCOMPARE(h.seq.state(), S::CancelBeforeAck);
+    QCOMPARE(h.cancels, 0);
+    QCOMPARE(h.sentLines.size(), 1);
+
+    // First jog's ok arrives: strictly one 0x85, enters Cancelling.
+    h.seq.acknowledged("$J=G21G91 X-10.000 F500.000\n", true);
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    QCOMPARE(h.cancels, 1);
+    QCOMPARE(h.sentLines.size(), 1);
+
+    // Fresh Idle confirms cancel finished; no delayed jog fires.
+    h.seq.statusReported("Idle");
+    QCOMPARE(h.seq.state(), S::Idle);
+    QCOMPARE(h.sentLines.size(), 1);
+
+    // Lost ok while in CancelBeforeAck: a Jog report proves GRBL parsed the
+    // line and triggers the single 0x85 immediately (late ok does not repeat).
+    h.seq.jog("$J=G21G91 X10.000 F500.000", "Idle");
+    h.seq.cancel("Idle");
+    QCOMPARE(h.seq.state(), S::CancelBeforeAck);
+    h.seq.statusReported("Jog");
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    QCOMPARE(h.cancels, 2);
+    h.seq.acknowledged("$J=G21G91 X10.000 F500.000\n", true);
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    QCOMPARE(h.cancels, 2);
+    h.seq.statusReported("Idle");
+    QCOMPARE(h.seq.state(), S::Idle);
+
+    // Lost ok while in AwaitingAck: a Jog report promotes to Active so release cancels.
+    h.seq.jog("$J=G21G91 Y-10.000 F500.000", "Idle");
+    h.seq.statusReported("Jog");
+    QCOMPARE(h.seq.state(), S::Active);
+    h.seq.cancel("Jog");
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    QCOMPARE(h.cancels, 3);
+    h.seq.statusReported("Idle");
+    QCOMPARE(h.seq.state(), S::Idle);
+
+    // Rejected before ok (error:15): sends no 0x85 and returns cleanly to Idle.
+    h.seq.jog("$J=G21G91 X10.000 F500.000", "Idle");
+    h.seq.cancel("Idle");
+    QCOMPARE(h.seq.state(), S::CancelBeforeAck);
+    h.seq.acknowledged("$J=G21G91 X10.000 F500.000\n", false);
+    QCOMPARE(h.seq.state(), S::Idle);
+    QCOMPARE(h.cancels, 3);
+}
+
+// Queued exact-line withdrawal, other-line error unlock, active "Jog to"
+// interruption, external console $J= isolation, hold() safety, and Idle cancel.
+void ResponseTest::jogSequencerCornerCases()
+{
+    using S = GrblJogSequencer::State;
+    SequencerHarness h;
+
+    // Cancel in Idle while GRBL is Idle sends no spurious 0x85.
+    h.seq.cancel("Idle");
+    QCOMPARE(h.seq.state(), S::Idle);
+    QCOMPARE(h.cancels, 0);
+
+    // Exact-line withdraw: a different console $J= queued behind our on-the-wire
+    // jog must not fool cancel() into thinking our jog was withdrawn.
+    h.seq.jog("$J=G21G91 X-10.000 F500.000", "Idle");
+    h.queuedLines.append("$J=G21G91 Y5.000 F100.000\n");
+    h.seq.cancel("Idle");
+    QCOMPARE(h.seq.state(), S::CancelBeforeAck);
+    QCOMPARE(h.queuedLines.size(), 1);
+    h.seq.acknowledged("$J=G21G91 X-10.000 F500.000\n", true);
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    QCOMPARE(h.cancels, 1);
+    // An external console $J= ok arriving during Cancelling must NOT promote to Active.
+    h.seq.acknowledged("$J=G21G91 Y5.000 F100.000\n", true);
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    h.seq.cancel("Jog");
+    QCOMPARE(h.cancels, 1);
+    h.seq.statusReported("Idle");
+    QCOMPARE(h.seq.state(), S::Idle);
+    h.queuedLines.clear();
+
+    // Still queued behind another line (e.g. G4): exact cancel withdraws without 0x85.
+    h.seq.jog("$J=G21G91 X-10.000 F500.000", "Idle");
+    h.queuedLines.append("$J=G21G91 X-10.000 F500.000\n");
+    h.seq.cancel("Idle");
+    QCOMPARE(h.seq.state(), S::Idle);
+    QCOMPARE(h.cancels, 1);
+    QVERIFY(h.queuedLines.isEmpty());
+
+    // Still queued behind another line: new jog replaces it directly.
+    h.seq.jog("$J=G21G91 X-10.000 F500.000", "Idle");
+    h.queuedLines.append("$J=G21G91 X-10.000 F500.000\n");
+    h.seq.jog("$J=G21G91 Y-10.000 F500.000", "Idle");
+    QCOMPARE(h.seq.state(), S::AwaitingAck);
+    QCOMPARE(h.cancels, 1);
+    QCOMPARE(h.sentLines.last(), QByteArray("$J=G21G91 Y-10.000 F500.000"));
+
+    // An earlier line's error discards our queued $J= without matching its text:
+    // sequencer must unlock back to Idle rather than staying stuck in AwaitingAck.
+    h.seq.acknowledged("G0 X999\n", false);
+    QCOMPARE(h.seq.state(), S::Idle);
+
+    // Active "Jog to" followed by another jog before the 200 ms poll (stale
+    // "Idle"): cancels the first move once and ignores the new jog until Idle.
+    h.seq.jog("$J=G21G91 Y-10.000 F500.000", "Idle");
+    h.seq.acknowledged("$J=G21G91 Y-10.000 F500.000\n", true);
+    QCOMPARE(h.seq.state(), S::Active);
+    h.seq.jog("$J=G21G53 X-5.000 Y-5.000 Z-5.000 F500.000", "Idle");
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    QCOMPARE(h.cancels, 2);
+    h.seq.statusReported("Idle");
+    QCOMPARE(h.seq.state(), S::Idle);
+
+    // hold() during Active moves to Cancelling (no 0x85 on subsequent press/release).
+    h.seq.jog("$J=G21G91 Z-5.000 F500.000", "Idle");
+    h.seq.acknowledged("$J=G21G91 Z-5.000 F500.000\n", true);
+    h.seq.hold("Jog");
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    QCOMPARE(h.cancels, 2);
+    h.seq.jog("$J=G21G91 Z-5.000 F500.000", "Jog");
+    h.seq.cancel("Jog");
+    QCOMPARE(h.cancels, 2);
+    h.seq.statusReported("Idle");
+    QCOMPARE(h.seq.state(), S::Idle);
+
+    // hold() while CancelBeforeAck keeps it armed so Resume cannot run the jog.
+    h.seq.jog("$J=G21G91 Z-5.000 F500.000", "Idle");
+    h.seq.cancel("Idle");
+    QCOMPARE(h.seq.state(), S::CancelBeforeAck);
+    h.seq.hold("Idle");
+    QCOMPARE(h.seq.state(), S::CancelBeforeAck);
+    h.seq.acknowledged("$J=G21G91 Z-5.000 F500.000\n", true);
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    QCOMPARE(h.cancels, 3);
+    h.seq.statusReported("Idle");
+    QCOMPARE(h.seq.state(), S::Idle);
+
+    // discarded() clears unacked jogs without disturbing Active/Cancelling.
+    h.seq.jog("$J=G21G91 Z-5.000 F500.000", "Idle");
+    h.seq.discarded();
+    QCOMPARE(h.seq.state(), S::Idle);
+
+    // External console $J= accepted in Idle moves Idle -> Active so cancel works once.
+    h.seq.acknowledged("$J=G21G91 X5 F100\n", true);
+    QCOMPARE(h.seq.state(), S::Active);
+    h.seq.cancel("Jog");
+    QCOMPARE(h.seq.state(), S::Cancelling);
+    QCOMPARE(h.cancels, 4);
+    h.seq.cancel("Jog");
+    QCOMPARE(h.cancels, 4);
+    h.seq.reset();
+    QCOMPARE(h.seq.state(), S::Idle);
 }
 
 QTEST_GUILESS_MAIN(ResponseTest)

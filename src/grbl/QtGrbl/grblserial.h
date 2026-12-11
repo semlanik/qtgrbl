@@ -81,8 +81,9 @@ public:
     void release(QObject *owner);
     void sendOwnedCommand(QObject *owner, const QByteArray &command);
     void discardPendingCommands(bool keepActive = false);
-    // Drops unsent queued lines that start with prefix; returns how many.
-    int withdrawQueued(const QByteArray &prefix);
+    // Drops one unsent queued line whose trimmed text equals line.
+    bool withdrawQueuedLine(const QByteArray &line);
+    bool isOwned() const { return !m_owner.isNull(); }
     bool hasPendingCommands() const { return !m_queue.isEmpty() || !m_activeCommand.isEmpty(); }
 
     void sendCommand(const QString &command,

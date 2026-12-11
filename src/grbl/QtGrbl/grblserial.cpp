@@ -230,10 +230,18 @@ void GrblSerial::discardPendingCommands(bool keepActive)
         m_activeCommand.clear();
 }
 
-int GrblSerial::withdrawQueued(const QByteArray &prefix)
+bool GrblSerial::withdrawQueuedLine(const QByteArray &line)
 {
-    return int(m_queue.removeIf(
-            [&prefix](const QByteArray &command) { return command.startsWith(prefix); }));
+    const auto trimmed = line.trimmed();
+    if (trimmed.isEmpty())
+        return false;
+    for (qsizetype i = m_queue.size() - 1; i >= 0; --i) {
+        if (m_queue.at(i).trimmed() == trimmed) {
+            m_queue.removeAt(i);
+            return true;
+        }
+    }
+    return false;
 }
 
 void GrblSerial::sendCommand(QByteArrayList commands, QtGrbl::CommandPriority prio)
