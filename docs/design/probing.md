@@ -118,8 +118,8 @@ again. "Reset to 0" (`G92 X0 Y0 Z0`) afterwards replaces the Z zero again.
 `HeightMap` stores double Z values row-major: `row * columns + column`.
 Rectangular grids require at least 2×2 vertices; missing samples are NaN and
 cannot form a valid map. Index/allocation bounds and finite rectangle endpoints
-are validated. `interpolate2D()` retains Catmull-Rom behavior for existing callers;
-`interpolateBilinear()` drives machining and stays within the local sample range.
+are validated. `interpolateBilinear()` is the only interpolation: it drives
+machining and stays within the local sample range; the preview draws the samples.
 Invalid/uncovered queries return NaN; only roundoff at rectangle edges is clamped.
 
 Maps store measured **work Z**, so generated `Z = nominal Z + measured surface Z`

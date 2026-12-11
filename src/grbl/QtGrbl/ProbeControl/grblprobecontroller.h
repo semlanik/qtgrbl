@@ -122,8 +122,6 @@ public:
         return hasMap() && probeContextMatches(m_mapContext, context);
     }
     void setError(const QString &error);
-    // No implicit current XY: Z correction always needs both horizontal coordinates.
-    double translate(double x, double y, double z) const;
     Q_INVOKABLE bool configure(double x, double y, double width, double height, int columns,
                                int rows, double clearance, double depth, double feed);
     Q_INVOKABLE bool save(const QUrl &url);

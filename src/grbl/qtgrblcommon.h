@@ -27,7 +27,6 @@
 
 #include <QByteArray>
 #include <QList>
-#include <QMetaEnum>
 #include <QString>
 #include <string_view>
 
@@ -110,11 +109,4 @@ constexpr std::string_view GCodeStatePrefix = "[GC:";
 constexpr std::string_view GCodeStatePostfix = "]";
 
 constexpr std::string_view GrblStatusPrefix = "<";
-constexpr std::string_view GrblStatusPostfix = ">\r\n";
-
-template <typename T>
-QString enumToString(T value, bool isValid = true)
-{
-    return isValid ? QMetaEnum::fromType<T>().valueToKey(quint64(value)) : "-";
-}
 } // namespace QtGrbl

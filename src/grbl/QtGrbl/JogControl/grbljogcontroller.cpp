@@ -89,14 +89,13 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
             break;
         case 25: {
             // Unknown (after a disconnect) or 0: GRBL rejects a jog at F0.
-            const auto *setting = static_cast<const FloatSetting *>(settings->setting(code));
-            setFeedRate(setting && setting->value > 0 ? setting->value : DefaultFeedRate);
+            const auto feed = settings->value(code).value_or(0);
+            setFeedRate(feed > 0 ? feed : DefaultFeedRate);
             return;
         }
         case 13:
         case 20: {
-            const auto *setting = static_cast<const BoolSetting *>(settings->setting(code));
-            const bool value = setting && setting->value;
+            const bool value = settings->value(code).value_or(0) != 0;
             if (code == 20) {
                 m_softLimits = value;
             } else if (m_reportInches != value) {
@@ -111,14 +110,14 @@ GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *en
 
         if (setter) {
             qDebug() << "settingUpdated" << code;
-            const auto *setting = static_cast<const FloatSetting *>(settings->setting(code));
+            const auto travel = settings->value(code).value_or(0);
             // No travel ($13x=0, or unknown) is no envelope, not a 1 mm one.
             // Stay 1 mm off the home switch, or half a shorter travel: the
             // envelope is never empty or inverted.
-            if (!setting || !(setting->value > 0)) {
+            if (!(travel > 0)) {
                 (this->*setter)(0.0, 0.0);
             } else {
-                (this->*setter)(setting->value * -1.0, -envelopeMargin(setting->value));
+                (this->*setter)(-travel, -envelopeMargin(travel));
             }
         }
     });
@@ -129,7 +128,16 @@ bool GrblJogController::jog(QString x, QString y, QString z)
     // Machine coordinates within a travel that is not known yet: refuse.
     if (!limitsKnown())
         return false;
-    return jogImpl(x.toDouble(), y.toDouble(), z.toDouble());
+    // Plain numbers only: "1,500" (a decimal comma) must not jog to 0.
+    bool okX = false, okY = false, okZ = false;
+    const double targetX = x.toDouble(&okX);
+    const double targetY = y.toDouble(&okY);
+    const double targetZ = z.toDouble(&okZ);
+    if (!okX || !okY || !okZ) {
+        qWarning() << "Refusing a jog to an invalid target" << x << y << z;
+        return false;
+    }
+    return jogImpl(targetX, targetY, targetZ);
 }
 
 bool GrblJogController::jog(JogDirections directions)

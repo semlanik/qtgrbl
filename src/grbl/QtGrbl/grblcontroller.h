@@ -57,9 +57,7 @@ public:
     ~GrblController() override;
 
     void attach(GrblSerial *serial);
-    GrblSerial *serial() const;
     GrblProbeSession *probeSession() const { return m_probeSession.get(); }
-    GrblPositionTracker *positionTracker() const { return m_positionTracker.get(); }
 
     bool busy() const { return m_operation != Operation::None; }
     bool stopping() const { return m_stopState != StopState::None; }
@@ -99,12 +97,6 @@ signals:
     void errorChanged(const QString &error);
     void jobProgressChanged(double progress);
     void operationCompleted();
-    // Every acknowledged line (ok or error), session or not.
-    void commandAcknowledged(const QByteArray &command, bool success);
-    // Every ALARM:<code> line GRBL sends.
-    void alarmReceived(int code);
-    // GRBL started up without a reset of ours: its position is lost.
-    void controllerRebooted();
     void referenceChanged(bool homed, bool homingEnabled);
     // Status reports, $G and $$ lines, for the models GrblEngine shows.
     void reportReceived(const QtGrbl::GrblResponse &reply);

@@ -52,8 +52,8 @@ class TestProbeController : public QObject
     Q_OBJECT
 private slots:
     void scanCompletionAdoptsItsGrid();
-    void testHeigtMap_data();
-    void testHeigtMap();
+    void heightMapInterpolation_data();
+    void heightMapInterpolation();
     void boundsAndMissingSamples();
     void bilinearPlaneAndEdges();
     void snapshotUnitsAndOffsets();
@@ -143,7 +143,7 @@ ZeroRun runFindZero(TestSupport::ProbeHarness &probe, const QtGrbl::MachineSnaps
 }
 } // namespace
 
-void TestProbeController::testHeigtMap_data()
+void TestProbeController::heightMapInterpolation_data()
 {
     QTest::addColumn<QRectF>("rect");
     QTest::addColumn<QtGrbl::GridSize>("grid");
@@ -172,21 +172,23 @@ void TestProbeController::testHeigtMap_data()
                                         {0, 2, 8.00},{1, 2, 9.00},{2, 2, 16.0},{3, 2, 35.0},{4, 2, 72.00},
                                         {0, 3, 27.0},{1, 3, 28.0},{2, 3, 35.0},{3, 3, 54.0},{4, 3, 91.00},
                                         {0, 4, 64.0},{1, 4, 65.0},{2, 4, 72.0},{3, 4, 91.0},{4, 4, 128.0}}
-        << std::vector<TestPoint>{{1.500 + 1.023, 1.50 + 0.63, 6.75},
-                                  {2.250 + 1.023, 1.750 + 0.63, 16.75},
-                                  {1.200 + 1.023, 3.400 + 0.63, 44.104},
-                                  {2.800 + 1.023, 2.100 + 0.63, 31.189},
-                                  {3.500 + 1.023, 0.500 + 0.63, 46.75},
-                                  {1.500 + 1.023, 1.500 + 0.63, 6.75},
-                                  {1.200 + 1.023, 1.800 + 0.63, 7.56},
-                                  {2.000 + 1.023, 1.500 + 0.63, 11.375},
-                                  {1.750 + 1.023, 1.250 + 0.63, 7.3125},
-                                  {1.500 + 1.023, 2.000 + 0.63, 11.375},
+        // Bilinear: linear between grid lines, so x^3 + y^3 sampled at the
+        // integers reads as the sum of the two linear interpolations.
+        << std::vector<TestPoint>{{1.500 + 1.023, 1.50 + 0.63, 9.0},
+                                  {2.250 + 1.023, 1.750 + 0.63, 19.0},
+                                  {1.200 + 1.023, 3.400 + 0.63, 44.2},
+                                  {2.800 + 1.023, 2.100 + 0.63, 33.1},
+                                  {3.500 + 1.023, 0.500 + 0.63, 46.0},
+                                  {1.500 + 1.023, 1.500 + 0.63, 9.0},
+                                  {1.200 + 1.023, 1.800 + 0.63, 9.0},
+                                  {2.000 + 1.023, 1.500 + 0.63, 12.5},
+                                  {1.750 + 1.023, 1.250 + 0.63, 9.0},
+                                  {1.500 + 1.023, 2.000 + 0.63, 12.5},
                                   {4.000 + 1.023, 4.000 + 0.63, 128.0},
                                   {2.000 + 1.023, 3.000 + 0.63, 35.0},};
 }
 
-void TestProbeController::testHeigtMap()
+void TestProbeController::heightMapInterpolation()
 {
     QFETCH(QRectF, rect);
     QFETCH(QtGrbl::GridSize, grid);
@@ -200,7 +202,7 @@ void TestProbeController::testHeigtMap()
         map.setVertexHeight(vertex.col, vertex.row, vertex.z);
 
     for (const auto &point : points) {
-        const auto actual = map.interpolate2D(point.x, point.y);
+        const auto actual = map.interpolateBilinear(point.x, point.y);
         if (!map.contains(point.x, point.y)) {
             QVERIFY(std::isnan(actual));
         } else {
@@ -224,7 +226,7 @@ void TestProbeController::boundsAndMissingSamples()
     QVERIFY(map.setRect({ 0, 0, 1, 1 }));
     QVERIFY(map.setSize({ 2, 2 }));
     QVERIFY(!map.isValid());
-    QVERIFY(std::isnan(map.interpolate2D(0.5, 0.5)));
+    QVERIFY(std::isnan(map.interpolateBilinear(0.5, 0.5)));
     QVERIFY(!map.setVertexHeight(2, 0, 1));
     QVERIFY(!map.setVertexHeight(0, 2, 1));
     QVERIFY(!map.setVertexHeight(-1, 0, 1));
@@ -307,9 +309,9 @@ void TestProbeController::scanAndPersistence()
         QVERIFY(positions[4].contains("X2.000000 Y1.000000"));
         QVERIFY(positions[6].contains("X0.000000 Y1.000000"));
         QVERIFY(TestSupport::near(probe.referenceZ(), 0));
-        QVERIFY(TestSupport::near(probe.translate(0.5, 0.25, -0.1), TestSupport::plane(0, 0),
-                                  1e-12));
-        QVERIFY(std::isnan(probe.translate(3, 0, 0)));
+        QVERIFY(TestSupport::near(probe.map().interpolateBilinear(0.5, 0.25) - probe.referenceZ(),
+                                  TestSupport::plane(0.5, 0.25), 1e-12));
+        QVERIFY(std::isnan(probe.map().interpolateBilinear(3, 0)));
         auto changed = context;
         changed.offset[0] += 0.001;
         QVERIFY(!probe.matches(changed));

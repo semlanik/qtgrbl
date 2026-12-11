@@ -30,6 +30,8 @@
 
 #include <QDebug>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QThread>
 #include <QUrl>
@@ -42,11 +44,8 @@ GrblEngine::GrblEngine(QObject *parent)
       m_gcodeState(std::make_unique<GrblGCodeState>()),
       m_grblStatus(std::make_unique<GrblStatus>()),
       m_settings(std::make_unique<GrblSettingsModel>()),
-      m_settingsProxy(std::make_unique<GrblSettingsSortingModel>()),
       m_jog(std::make_unique<GrblJogController>(m_settings.get(), this))
 {
-    m_settingsProxy->setSourceModel(m_settings.get());
-    m_settingsProxy->sort(0, Qt::AscendingOrder);
     // Model text is translated when read: re-announce it in the new language.
     connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this, [this] {
         m_gcodeState->retranslate();
@@ -68,11 +67,6 @@ GrblEngine::GrblEngine(QObject *parent)
     });
     connect(controller, &GrblController::operationCompleted, this,
             &GrblEngine::operationCompleted);
-    connect(controller, &GrblController::commandAcknowledged, this,
-            &GrblEngine::commandAcknowledged);
-    connect(controller, &GrblController::alarmReceived, this, &GrblEngine::alarmReceived);
-    connect(controller, &GrblController::controllerRebooted, this,
-            &GrblEngine::controllerRebooted);
     connect(controller, &GrblController::referenceChanged, this,
             [this](bool homed, bool homingEnabled) {
                 m_homed = homed;
@@ -150,9 +144,17 @@ void GrblEngine::setFilePath(const QString &fileUrl)
         setError(tr("Wait for the current operation before selecting a file"));
         return;
     }
-    QString filePath = QUrl(fileUrl).toLocalFile();
-    m_file.close();
-    m_file.setFileName("");
+    // A file: URL (the file dialog) or a plain local path, as filePath()
+    // returns it, so the property can be written back.
+    const QUrl url(fileUrl);
+    const QString filePath = url.isLocalFile() ? url.toLocalFile() : fileUrl;
+    m_filePath.clear();
+    // No file: no job selected, and nothing to report.
+    if (fileUrl.isEmpty()) {
+        setError({ });
+        emit filePathChanged();
+        return;
+    }
     if (!QFile::exists(filePath)) {
         qCritical() << "File doesn't exists" << filePath;
         setError(tr("File not found: %1").arg(filePath));
@@ -160,14 +162,17 @@ void GrblEngine::setFilePath(const QString &fileUrl)
         return;
     }
 
-    m_file.setFileName(filePath);
-    if (!m_file.open(QFile::ReadOnly)) {
+    // Only a check that it can be read: the job reopens the file by path
+    // when it starts (in the hardware thread). Keeping it open would stop
+    // other programs replacing it (on Windows) while it is selected.
+    QFile file(filePath);
+    if (!file.open(QFile::ReadOnly)) {
         qCritical() << "Unable to open file" << filePath;
-        setError(tr("Unable to open file %1: %2").arg(filePath, m_file.errorString()));
-        m_file.setFileName("");
+        setError(tr("Unable to open file %1: %2").arg(filePath, file.errorString()));
         emit filePathChanged();
         return;
     }
+    m_filePath = QFileInfo(filePath).absoluteFilePath();
     setError({ });
     emit filePathChanged();
 }
@@ -220,8 +225,7 @@ void GrblEngine::saveSettings(const QUrl &fileUrl) const
 
 void GrblEngine::start()
 {
-    const auto path = m_file.isOpen() ? QFileInfo(m_file).absoluteFilePath() : QString();
-    toController([controller = m_controller.get(), path,
+    toController([controller = m_controller.get(), path = m_filePath,
                   segment = m_probe->maximumSegmentLength()] {
         controller->startFile(path, segment);
     });
@@ -304,7 +308,7 @@ void GrblEngine::stop()
 void GrblEngine::returnToZero()
 {
     if (!m_attached) {
-        qCritical() << "Unable to resume, serial engine is null";
+        qCritical() << "Unable to return to zero, serial engine is null";
         return;
     }
     // Lift by 5 mm whatever the modal units: in G20 "G0 Z5" would be 5 inches

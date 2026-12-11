@@ -164,10 +164,8 @@ void GrblController::attach(GrblSerial *serial)
         return;
     }
     m_serial = serial;
-    connect(serial, &GrblSerial::controllerRebooted, this, [this] {
-        m_positionTracker->controllerRebooted();
-        emit controllerRebooted();
-    });
+    connect(serial, &GrblSerial::controllerRebooted, m_positionTracker.get(),
+            &GrblPositionTracker::controllerRebooted);
     connect(serial, &GrblSerial::commandFinished, this, &GrblController::commandFinished);
     connect(serial, &GrblSerial::isConnectedChanged, this, [this] {
         if (!connected()) {
@@ -186,11 +184,6 @@ void GrblController::attach(GrblSerial *serial)
             abortOperation(tr("Command queue cleared"));
     });
     connect(serial, &GrblSerial::replyReceived, this, &GrblController::receiveReply);
-}
-
-GrblSerial *GrblController::serial() const
-{
-    return m_serial;
 }
 
 bool GrblController::connected() const
@@ -383,7 +376,6 @@ void GrblController::receiveOperationResponse(const GrblResponse &reply)
 
 void GrblController::commandFinished(const QByteArray &command, bool success)
 {
-    emit commandAcknowledged(command, success);
     m_positionTracker->commandAcknowledged(command, success);
     m_jog.acknowledged(command, success);
     // A refused $$ (error:8, or failed by an alarm) read nothing: the next
@@ -752,9 +744,6 @@ void GrblController::receiveReply(const GrblResponse &reply)
     }
     receiveOperationResponse(reply);
     switch (reply.kind()) {
-    case Kind::Alarm:
-        emit alarmReceived(reply.code());
-        break;
     case Kind::Banner:
         m_jog.reset();
         // A reset restores GRBL's default modal state. GrblSerial clears its

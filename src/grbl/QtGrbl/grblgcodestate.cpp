@@ -28,103 +28,88 @@
 
 #include <QLoggingCategory>
 
-#include <string>
-#include <unordered_map>
 
 Q_STATIC_LOGGING_CATEGORY(GCodeStateTrace, "qtgrbl.gcodestate", QtWarningMsg)
 
 namespace QtGrbl {
 
 namespace {
-template <typename T>
-std::pair<QByteArray, QVariant> make_pair(const char *code, T value)
+// The modal group a $G token sets, and the value it sets it to.
+enum class Field : uint8_t {
+    Motion,
+    CoordinateSystem,
+    Plane,
+    Distance,
+    FeedRateMode,
+    Units,
+    Program,
+    Spindle,
+    Coolant,
+    Ignored,
+};
+struct Token
 {
-    return { code, QVariant::fromValue<T>(value) };
-}
+    const char *code;
+    Field field;
+    int value;
+};
+// clang-format off: one token per line, kept as a table.
+constexpr Token Tokens[] = {
+    { "G0",    Field::Motion,           GrblGCodeState::RapidPositioning },
+    { "G1",    Field::Motion,           GrblGCodeState::LinearInterpolation },
+    { "G2",    Field::Motion,           GrblGCodeState::CircularInterpolationCW },
+    { "G3",    Field::Motion,           GrblGCodeState::CircularInterpolationCCW },
+    { "G38.2", Field::Motion,           GrblGCodeState::ProbeToward },
+    { "G38.3", Field::Motion,           GrblGCodeState::ProbeTowardNoError },
+    { "G38.4", Field::Motion,           GrblGCodeState::ProbeAway },
+    { "G38.5", Field::Motion,           GrblGCodeState::ProbeAwayNoError },
+    { "G80",   Field::Motion,           GrblGCodeState::CancelCannedCycle },
+    { "G54",   Field::CoordinateSystem, 54 },
+    { "G55",   Field::CoordinateSystem, 55 },
+    { "G56",   Field::CoordinateSystem, 56 },
+    { "G57",   Field::CoordinateSystem, 57 },
+    { "G58",   Field::CoordinateSystem, 58 },
+    { "G59",   Field::CoordinateSystem, 59 },
+    { "G17",   Field::Plane,            GrblGCodeState::XYPlane },
+    { "G18",   Field::Plane,            GrblGCodeState::ZXPlane },
+    { "G19",   Field::Plane,            GrblGCodeState::YZPlane },
+    { "G90",   Field::Distance,         GrblGCodeState::AbsoluteProgramming },
+    { "G91",   Field::Distance,         GrblGCodeState::IncrementalProgramming },
+    { "G93",   Field::FeedRateMode,     GrblGCodeState::InverseTime },
+    { "G94",   Field::FeedRateMode,     GrblGCodeState::PerMinute },
+    { "G20",   Field::Units,            GrblGCodeState::Inches },
+    { "G21",   Field::Units,            GrblGCodeState::Millimeters },
+    { "M0",    Field::Program,          GrblGCodeState::CompulsoryStop },
+    { "M1",    Field::Program,          GrblGCodeState::OptionalStop },
+    { "M2",    Field::Program,          GrblGCodeState::EndOfProgram },
+    { "M30",   Field::Program,          GrblGCodeState::EndOfProgramWithReturn },
+    { "M3",    Field::Spindle,          GrblGCodeState::SpindleOnCW },
+    { "M4",    Field::Spindle,          GrblGCodeState::SpindleOnCCW },
+    { "M5",    Field::Spindle,          GrblGCodeState::SpindleStop },
+    { "M7",    Field::Coolant,          GrblGCodeState::CoolantMist },
+    { "M8",    Field::Coolant,          GrblGCodeState::CoolantFlood },
+    { "M9",    Field::Coolant,          GrblGCodeState::CoolantOff },
+    // The only modes GRBL has (cutter compensation off, incremental arc
+    // centres): GRBL 1.1 does not report them, other firmware may.
+    { "G40",   Field::Ignored,          0 },
+    { "G91.1", Field::Ignored,          0 },
+};
+// clang-format on
 
-static std::unordered_map<QByteArray, QVariant> valueMap = {
-    make_pair("G0", GrblGCodeState::RapidPositioning),
-    make_pair("G1", GrblGCodeState::LinearInterpolation),
-    make_pair("G2", GrblGCodeState::CircularInterpolationCW),
-    make_pair("G3", GrblGCodeState::CircularInterpolationCCW),
-    make_pair("G38.2", GrblGCodeState::ProbeToward),
-    make_pair("G38.3", GrblGCodeState::ProbeTowardNoError),
-    make_pair("G38.4", GrblGCodeState::ProbeAway),
-    make_pair("G38.5", GrblGCodeState::ProbeAwayNoError),
-    make_pair("G80", GrblGCodeState::CancelCannedCycle),
-    make_pair("G54", 54),
-    make_pair("G55", 55),
-    make_pair("G56", 56),
-    make_pair("G57", 57),
-    make_pair("G58", 58),
-    make_pair("G59", 59),
-    make_pair("G17", GrblGCodeState::XYPlane),
-    make_pair("G18", GrblGCodeState::ZXPlane),
-    make_pair("G19", GrblGCodeState::YZPlane),
-    make_pair("G90", GrblGCodeState::AbsoluteProgramming),
-    make_pair("G91", GrblGCodeState::IncrementalProgramming),
-    make_pair("G91.1", true),
-    make_pair("G93", GrblGCodeState::InverseTime),
-    make_pair("G94", GrblGCodeState::PerMinute),
-    make_pair("G20", GrblGCodeState::Inches),
-    make_pair("G21", GrblGCodeState::Millimeters),
-    make_pair("G40", true),
-    make_pair("M0", GrblGCodeState::CompulsoryStop),
-    make_pair("M1", GrblGCodeState::OptionalStop),
-    make_pair("M2", GrblGCodeState::EndOfProgram),
-    make_pair("M30", GrblGCodeState::EndOfProgramWithReturn),
-    make_pair("M3", GrblGCodeState::SpindleOnCW),
-    make_pair("M4", GrblGCodeState::SpindleOnCCW),
-    make_pair("M5", GrblGCodeState::SpindleStop),
-    make_pair("M7", GrblGCodeState::CoolantMist),
-    make_pair("M8", GrblGCodeState::CoolantFlood),
-    make_pair("M9", GrblGCodeState::CoolantOff)
-};
-static std::unordered_map<QByteArray, QByteArray> propertyMap = {
-    { "G0",    "motionMode"               },
-    { "G1",    "motionMode"               },
-    { "G2",    "motionMode"               },
-    { "G3",    "motionMode"               },
-    { "G38.2", "motionMode"               },
-    { "G38.3", "motionMode"               },
-    { "G38.4", "motionMode"               },
-    { "G38.5", "motionMode"               },
-    { "G80",   "motionMode"               },
-    { "G54",   "coordinateSystem"         },
-    { "G55",   "coordinateSystem"         },
-    { "G56",   "coordinateSystem"         },
-    { "G57",   "coordinateSystem"         },
-    { "G58",   "coordinateSystem"         },
-    { "G59",   "coordinateSystem"         },
-    { "G17",   "planeSelect"              },
-    { "G18",   "planeSelect"              },
-    { "G19",   "planeSelect"              },
-    { "G90",   "distanceMode"             },
-    { "G91",   "distanceMode"             },
-    { "G91.1", "arcIJKDistanceMode"       },
-    { "G93",   "feedRateMode"             },
-    { "G94",   "feedRateMode"             },
-    { "G20",   "unitsMode"                },
-    { "G21",   "unitsMode"                },
-    { "G40",   "cutterRadiusCompensation" },
-    { "M0",    "programMode"              },
-    { "M1",    "programMode"              },
-    { "M2",    "programMode"              },
-    { "M30",   "programMode"              },
-    { "M3",    "spindleState"             },
-    { "M4",    "spindleState"             },
-    { "M5",    "spindleState"             },
-    { "M7",    "coolantState"             },
-    { "M8",    "coolantState"             },
-    { "M9",    "coolantState"             }
-};
+const Token *findToken(QByteArrayView code)
+{
+    for (const auto &token : Tokens) {
+        if (code == QByteArrayView(token.code))
+            return &token;
+    }
+    return nullptr;
+}
 }
 
 GrblGCodeState::GrblGCodeState(const QByteArray &stateData, QObject *parent)
     : GrblAbstractDataModel(parent), m_motionMode(CancelCannedCycle), m_planeSelect(XYPlane),
-      m_distanceMode(AbsoluteProgramming), m_arcIJKDistanceMode(true), m_feedRateMode(PerMinute),
-      m_feedRate(0), m_toolNumber(0), m_unitsMode(Millimeters), m_cutterRadiusCompensation(true),
-      m_coordinateSystem(54), m_programMode(ProgramRunning), m_spindleState(SpindleStop),
+      m_distanceMode(AbsoluteProgramming), m_feedRateMode(PerMinute), m_feedRate(0),
+      m_toolNumber(0), m_unitsMode(Millimeters), m_coordinateSystem(54), m_programMode(ProgramRunning), m_spindleState(SpindleStop),
       m_spindleSpeed(0), m_coolantState(CoolantOff)
 {
     // The display strings read "-" until the state is valid, so they change
@@ -219,35 +204,44 @@ bool GrblGCodeState::parseData()
             break;
         }
 
-        auto found = valueMap.find(param);
-        if (found == std::end(valueMap)) {
-            qWarning() << "Unknown paramerter received in G-code state string" << param;
+        const auto *token = findToken(param);
+        if (!token) {
+            qWarning() << "Unknown token in G-code state report" << param;
             continue;
         }
-
-        auto propertyName = propertyMap.find(param);
-        if (propertyName == std::end(propertyMap)) {
-            qWarning() << "Paramerter is not found in property map" << param;
-            continue;
-        }
-
-        if (propertyName->second.isEmpty()) {
-            qWarning() << "Paramerter is not supported" << param;
-            continue;
-        }
-
-        qCDebug(GCodeStateTrace) << "Parameter: " << param << " is mapped to " << propertyName->second
-                 << found->second;
-        if (propertyName->second == "programMode") {
-            programMode = found->second.value<ProgramMode>();
-        } else if (propertyName->second == "coolantState") {
-            const auto coolant = found->second.value<CoolantState>();
-            mist = mist || coolant == CoolantMist;
-            flood = flood || coolant == CoolantFlood;
-        } else if (propertyName->second == "coordinateSystem") {
-            setCoordinateSystem(found->second.toInt());
-        } else {
-            setProperty(propertyName->second.data(), found->second);
+        qCDebug(GCodeStateTrace) << "Token" << param << "sets field" << int(token->field)
+                                 << "to" << token->value;
+        switch (token->field) {
+        case Field::Motion:
+            setMotionMode(MotionMode(token->value));
+            break;
+        case Field::CoordinateSystem:
+            setCoordinateSystem(token->value);
+            break;
+        case Field::Plane:
+            setPlaneSelect(PlaneSelect(token->value));
+            break;
+        case Field::Distance:
+            setDistanceMode(DistanceMode(token->value));
+            break;
+        case Field::FeedRateMode:
+            setFeedRateMode(FeedRateMode(token->value));
+            break;
+        case Field::Units:
+            setUnitsMode(UnitsMode(token->value));
+            break;
+        case Field::Program:
+            programMode = ProgramMode(token->value);
+            break;
+        case Field::Spindle:
+            setSpindleState(SpindleState(token->value));
+            break;
+        case Field::Coolant:
+            mist = mist || token->value == CoolantMist;
+            flood = flood || token->value == CoolantFlood;
+            break;
+        case Field::Ignored:
+            break;
         }
     }
 
@@ -365,24 +359,6 @@ void GrblGCodeState::setCoolantState(QtGrbl::GrblGCodeState::CoolantState coolan
 
     m_coolantState = coolantState;
     emit coolantStateChanged();
-}
-
-void GrblGCodeState::setCutterRadiusCompensation(bool cutterRadiusCompensation)
-{
-    if (m_cutterRadiusCompensation == cutterRadiusCompensation)
-        return;
-
-    m_cutterRadiusCompensation = cutterRadiusCompensation;
-    emit cutterRadiusCompensationChanged();
-}
-
-void GrblGCodeState::setArcIJKDistanceMode(bool arcIJKDistanceMode)
-{
-    if (m_arcIJKDistanceMode == arcIJKDistanceMode)
-        return;
-
-    m_arcIJKDistanceMode = arcIJKDistanceMode;
-    emit arcIJKDistanceModeChanged();
 }
 
 namespace {

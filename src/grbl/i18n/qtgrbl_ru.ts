@@ -815,7 +815,7 @@
 <context>
     <name>GrblSettingsModel</name>
     <message>
-        <location filename="../QtGrbl/grblsettingsmodel.cpp" line="+37"/>
+        <location filename="../QtGrbl/grblsettingsmodel.cpp" line="+52"/>
         <source>Step pulse time</source>
         <translation>Длительность импульса шага</translation>
     </message>
@@ -831,7 +831,7 @@
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1"/>
+        <location line="+16"/>
         <source>ms</source>
         <translation>мс</translation>
     </message>
@@ -841,46 +841,46 @@
         <translation>Антидребезг поиска нуля</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-9"/>
         <source>Junction deviation</source>
         <translation>Отклонение на стыках</translation>
     </message>
     <message>
         <location line="+0"/>
         <location line="+1"/>
-        <location line="+3"/>
-        <location line="+12"/>
+        <location line="+9"/>
+        <location line="+13"/>
         <location line="+1"/>
         <location line="+1"/>
         <source>mm</source>
         <translation>мм</translation>
     </message>
     <message>
-        <location line="-17"/>
+        <location line="-24"/>
         <source>Arc tolerance</source>
         <translation>Точность дуг</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+6"/>
         <source>Homing feed</source>
         <translation>Подача поиска нуля</translation>
     </message>
     <message>
         <location line="+0"/>
         <location line="+1"/>
-        <location line="+7"/>
+        <location line="+9"/>
         <location line="+1"/>
         <location line="+1"/>
         <source>mm/min</source>
         <translation>мм/мин</translation>
     </message>
     <message>
-        <location line="-9"/>
+        <location line="-11"/>
         <source>Homing seek</source>
         <translation>Скорость поиска нуля</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Homing pulloff</source>
         <translation>Отъезд после поиска нуля</translation>
     </message>
@@ -901,7 +901,7 @@
         <translation>Мин. обороты шпинделя</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Step per millimeter X</source>
         <translation>Шагов на мм X</translation>
     </message>
@@ -975,7 +975,7 @@
         <translation>Макс. ход Z</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-29"/>
         <source>Step enable invert</source>
         <translation>Инверсия сигнала Enable</translation>
     </message>
@@ -990,7 +990,7 @@
         <translation>Инверсия входа щупа</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+4"/>
         <source>Report inches</source>
         <translation>Отчёты в дюймах</translation>
     </message>
@@ -1010,12 +1010,12 @@
         <translation>Поиск нуля</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+8"/>
         <source>Laser mode</source>
         <translation>Лазерный режим</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-19"/>
         <source>Step port invert</source>
         <translation>Инверсия сигналов Step</translation>
     </message>
@@ -1025,12 +1025,12 @@
         <translation>Инверсия направления</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+4"/>
         <source>Status report</source>
         <translation>Отчёт о состоянии</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+7"/>
         <source>Homing dir invert</source>
         <translation>Инверсия направления поиска нуля</translation>
     </message>
@@ -1063,7 +1063,7 @@
         <translation>Значения читаются из контроллера командой $$. Изменённые значения отмечаются; «Применить» записывает только их и перечитывает настройки. «Сохранить как…» сохраняет все настройки вместе с правками в файл .sgrbl. «Отмена» отбрасывает правки.</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+90"/>
         <source>Apply</source>
         <translation>Применить</translation>
     </message>
@@ -1122,7 +1122,7 @@
 <context>
     <name>JogTextInput</name>
     <message>
-        <location filename="../QtGrbl/JogControl/JogTextInput.qml" line="+64"/>
+        <location filename="../QtGrbl/JogControl/JogTextInput.qml" line="+66"/>
         <source>Value out of bounds</source>
         <translation>Значение вне допустимых пределов</translation>
     </message>
@@ -1248,7 +1248,7 @@
         <translation>Журнал</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+59"/>
         <source>Command line</source>
         <translation>Командная строка</translation>
     </message>
@@ -1528,7 +1528,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblController</name>
     <message>
-        <location filename="../QtGrbl/grblcontroller.cpp" line="+102"/>
+        <location filename="../QtGrbl/grblcontroller.cpp" line="+103"/>
         <location line="+12"/>
         <source>Controller response timed out</source>
         <translation>Истекло время ожидания ответа контроллера</translation>
@@ -1539,7 +1539,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Завершение работы</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+55"/>
         <source>Application closing</source>
         <translation>Приложение закрывается</translation>
     </message>
@@ -1549,23 +1549,23 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Настройки можно применить, только когда станок простаивает</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+55"/>
         <source>Operation cancelled</source>
         <translation>Операция отменена</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="-13"/>
         <source>An operation is already active</source>
         <translation>Операция уже выполняется</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+472"/>
+        <location line="+502"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="-468"/>
+        <location line="-474"/>
         <source>Select a G-code file first</source>
         <translation>Сначала выберите файл G-кода</translation>
     </message>
@@ -1590,7 +1590,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Требуется полный снимок состояния станка в ожидании</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+38"/>
         <source>Controller rejected a command: %1</source>
         <translation>Контроллер отклонил команду: %1</translation>
     </message>
@@ -1626,17 +1626,17 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="-311"/>
+        <location line="-321"/>
         <source>Serial port disconnected</source>
         <translation>Последовательный порт отключён</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Command queue cleared</source>
         <translation>Очередь команд очищена</translation>
     </message>
     <message>
-        <location line="+607"/>
+        <location line="+625"/>
         <source>Operation stopped</source>
         <translation>Операция остановлена</translation>
     </message>
@@ -1649,7 +1649,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+90"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+84"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Карта есть в памяти, но автосохранение не удалось: %1</translation>
     </message>
@@ -1659,12 +1659,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Дождитесь завершения текущей операции перед выбором файла</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+16"/>
         <source>File not found: %1</source>
         <translation>Файл не найден: %1</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+11"/>
         <source>Unable to open file %1: %2</source>
         <translation>Не удалось открыть файл %1: %2</translation>
     </message>
@@ -1672,7 +1672,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblGCodeState</name>
     <message>
-        <location filename="../QtGrbl/grblgcodestate.cpp" line="+403"/>
+        <location filename="../QtGrbl/grblgcodestate.cpp" line="+379"/>
         <source>rapid</source>
         <translation>ускоренно</translation>
     </message>
@@ -1800,7 +1800,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblProbeController</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+145"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+156"/>
         <source>Map dimensions must be finite and positive</source>
         <translation>Размеры карты должны быть конечными и положительными</translation>
     </message>
@@ -1815,7 +1815,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Неверные параметры измерения: нужны конечные границы, от 2 точек по каждой оси, положительная подача и безопасная высота выше глубины</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+15"/>
         <source>A completed map and local file are required</source>
         <translation>Нужны готовая карта и локальный файл</translation>
     </message>
@@ -1830,7 +1830,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Нужен локальный файл карты</translation>
     </message>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+10"/>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+12"/>
         <source>Unable to read map file or file too large</source>
         <translation>Не удалось прочитать файл карты, или он слишком большой</translation>
     </message>
@@ -1843,12 +1843,12 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblProbeSession</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+66"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+67"/>
         <source>Probe command timed out</source>
         <translation>Истекло время команды щупа</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+60"/>
         <source>Invalid probing configuration: finite bounds, 2+ points per axis, positive feed, and clearance above depth are required</source>
         <translation>Неверные параметры измерения: нужны конечные границы, от 2 точек по каждой оси, положительная подача и безопасная высота выше глубины</translation>
     </message>
@@ -1903,7 +1903,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Ниже текущего положения не осталось хода по Z в пределах программных ограничений</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+8"/>
         <location line="+44"/>
         <location line="+14"/>
         <source>Invalid Find Z 0 configuration</source>

@@ -31,7 +31,7 @@ DSM.State {
     id: root
     property string name: ""
     property DSM.StateMachine stateMachine: null
-    property string previousState: "" //TODO: make private in Qt6
+    property string previousState: ""
     // Entry/exit traces, off by default
     // (QT_LOGGING_RULES="qtgrbl.statemachine.debug=true").
     LoggingCategory {
@@ -42,7 +42,6 @@ DSM.State {
     onEntered: {
         if (root.name == "") {
             console.error("GrblStateMachine: State doesn't have name assigned.");
-            //TODO: Return to previous state here
             return;
         }
 

@@ -54,5 +54,3 @@ protected:
 };
 
 } // namespace QtGrbl
-
-//Q_DECLARE_METATYPE(QtGrbl::GrblAbstractDataModel)

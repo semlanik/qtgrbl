@@ -207,9 +207,12 @@ private slots:
     void sidePanelsCollapse_data();
     void sidePanelsCollapse();
     void jogControlsStayEnabled();
+    void jobFileNotKeptOpen();
+    void settingEditsAtReportedPrecision();
+    void homingWrittenBeforeSoftLimits();
     void displayedLimits_data();
     void displayedLimits();
-    void displayNeverRepeatsNegative();
+    void displayShowsFittingText();
     void latePolicyCreation();
     void policyChanges_data();
     void policyChanges();
@@ -942,13 +945,9 @@ void TestStateMachine::cancelReachableWithRightPanelCollapsed()
     QVERIFY(QTest::qWaitForWindowExposed(window));
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    QFile dummy(dir.filePath("clear.nc"));
-    QVERIFY(dummy.open(QFile::WriteOnly));
-    dummy.close();
     auto *engine = QtGrbl::GrblEngine::instance();
-    const auto clearError = qScopeGuard([&] {
-        engine->setFilePath(QUrl::fromLocalFile(dummy.fileName()).toString());
-    });
+    // No job selected and no error afterwards.
+    const auto clearError = qScopeGuard([engine] { engine->setFilePath({ }); });
     engine->setFilePath(QUrl::fromLocalFile(dir.filePath("missing.nc")).toString());
     QVERIFY(!engine->error().isEmpty());
     auto *tab = window->findChild<QQuickItem *>("rightPanelTab");
@@ -990,14 +989,8 @@ void TestStateMachine::findZeroControls()
         probe->setZeroDistance(10);
         probe->setFeedRate(100);
     });
-    QTemporaryDir dir;
-    QVERIFY(dir.isValid());
-    QFile dummy(dir.filePath("clear.nc"));
-    QVERIFY(dummy.open(QFile::WriteOnly));
-    dummy.close();
-    const auto clearError = qScopeGuard([&] {
-        engine->setFilePath(QUrl::fromLocalFile(dummy.fileName()).toString());
-    });
+    // No job selected and no error afterwards.
+    const auto clearError = qScopeGuard([engine] { engine->setFilePath({ }); });
 
     auto *section = window->findChild<QQuickItem *>("workZeroSection");
     auto *toolbarButton = window->findChild<QQuickItem *>("findZeroButton");
@@ -1467,6 +1460,97 @@ void TestStateMachine::sidePanelsCollapse()
     QVERIFY(!side->property("collapsed").toBool());
     QCOMPARE(preview->width(), openWidth);
 }
+// The selected job is remembered by path; the hardware thread reopens it at
+// start. No handle stays open (it would block replacing the file on Windows).
+void TestStateMachine::jobFileNotKeptOpen()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QFile job(dir.filePath("job.nc"));
+    QVERIFY(job.open(QFile::WriteOnly));
+    job.write("G0 X0\n");
+    job.close();
+    auto *engine = QtGrbl::GrblEngine::instance();
+    const auto forget = qScopeGuard([engine] { engine->setFilePath({ }); });
+    engine->setFilePath(QUrl::fromLocalFile(job.fileName()).toString());
+    QVERIFY2(engine->error().isEmpty(), qPrintable(engine->error()));
+    QCOMPARE(engine->filePath(), QFileInfo(job.fileName()).absoluteFilePath());
+#ifdef Q_OS_LINUX
+    const auto target = QFileInfo(job.fileName()).canonicalFilePath();
+    for (const auto &fd : QDir("/proc/self/fd").entryInfoList(QDir::Files | QDir::System | QDir::NoDotAndDotDot))
+        QVERIFY2(fd.symLinkTarget() != target, qPrintable(fd.filePath()));
+#endif
+    // A failed selection leaves no job selected.
+    engine->setFilePath(QUrl::fromLocalFile(dir.filePath("missing.nc")).toString());
+    QVERIFY(!engine->error().isEmpty());
+    QVERIFY(engine->filePath().isEmpty());
+    // The property reads a plain path and takes it back.
+    engine->setFilePath(QUrl::fromLocalFile(job.fileName()).toString());
+    engine->setFilePath(engine->filePath());
+    QVERIFY2(engine->error().isEmpty(), qPrintable(engine->error()));
+    QCOMPARE(engine->filePath(), QFileInfo(job.fileName()).absoluteFilePath());
+    // An empty URL clears the selection and the error.
+    engine->setFilePath(QUrl::fromLocalFile(job.fileName()).toString());
+    QSignalSpy changed(engine, &QtGrbl::GrblEngine::filePathChanged);
+    engine->setFilePath({ });
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(engine->filePath().isEmpty());
+    QVERIFY(engine->error().isEmpty());
+}
+// An edit is written as GRBL reports the setting: spindle speeds ($30/$31)
+// without decimals, other numbers with three.
+void TestStateMachine::settingEditsAtReportedPrecision()
+{
+    QtGrbl::GrblSettingsModel model;
+    model.parseItemData("$30=1000");
+    model.parseItemData("$100=80.000");
+    const int data = model.roleNames().key("data");
+    const int userValue = model.roleNames().key("userValue");
+    const auto edit = [&](int code, const QString &text) {
+        for (int row = 0; row < model.rowCount(); ++row) {
+            const auto setting = model.data(model.index(row), data).value<QtGrbl::FloatSetting>();
+            if (setting.code() == code)
+                return model.setData(model.index(row), text, userValue);
+        }
+        return false;
+    };
+    QVERIFY(edit(30, "12000.4"));
+    QVERIFY(edit(100, "80.5"));
+    QCOMPARE(model.serialize(QtGrbl::GrblSettingsModel::SerializeMode::Changed),
+             QByteArrayList({ "$30=12000", "$100=80.500" }));
+
+    // A decimal comma is no number, not 1000x the value; nor is a readback
+    // with a group separator.
+    model.parseItemData("$27=1.000");
+    edit(27, "1,500");
+    QVERIFY(!model.serialize(QtGrbl::GrblSettingsModel::SerializeMode::Changed)
+                     .contains("$27=1500.000"));
+    QCOMPARE(model.serialize(QtGrbl::GrblSettingsModel::SerializeMode::Changed).size(), 2);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Ignoring malformed setting"));
+    QVERIFY(!model.parseItemData("$27=1,500"));
+    QCOMPARE(model.value(27), std::optional<double>(1.0));
+}
+// GRBL refuses $20=1 (soft limits) while $22 (homing) is off, and the error
+// drops the rest of the batch: enabling both writes homing first.
+void TestStateMachine::homingWrittenBeforeSoftLimits()
+{
+    QtGrbl::GrblSettingsModel model;
+    for (const char *line : { "$20=0", "$21=0", "$22=0" })
+        model.parseItemData(line);
+    const int data = model.roleNames().key("data");
+    const int userValue = model.roleNames().key("userValue");
+    for (int row = 0; row < model.rowCount(); ++row) {
+        const auto code = model.data(model.index(row), data).value<QtGrbl::BoolSetting>().code();
+        if (code == 20 || code == 21 || code == 22)
+            QVERIFY(model.setData(model.index(row), true, userValue));
+    }
+    using Mode = QtGrbl::GrblSettingsModel::SerializeMode;
+    QCOMPARE(model.serialize(Mode::Changed), QByteArrayList({ "$22=1", "$20=1", "$21=1" }));
+    // The rows themselves stay in $ code order.
+    QCOMPARE(model.data(model.index(0), data).value<QtGrbl::IntSetting>().code(), 0);
+    const auto saved = model.serialize(Mode::Saved);
+    QCOMPARE(saved, QByteArrayList({ "$22=0", "$20=0", "$21=0" }));
+}
 void TestStateMachine::displayedLimits_data()
 {
     QTest::addColumn<double>("value");
@@ -1477,8 +1561,8 @@ void TestStateMachine::displayedLimits_data()
     QTest::newRow("whole") << 12.0 << true << 12 << 0;
     QTest::newRow("fraction") << 0.125 << true << 0 << 125;
     QTest::newRow("negative") << -12.25 << true << 12 << 250;
-    // The QML view zero-pads the decimal part, so leading zeros are not stored.
     QTest::newRow("leading-zero-decimal") << 0.05 << true << 0 << 50;
+    QTest::newRow("rounds-to-zero") << -0.0001 << true << 0 << 0;
     QTest::newRow("rounding-carry") << 2.999999 << true << 3 << 0;
     QTest::newRow("rounding-carry-overflow") << 999.9996 << false << 0 << 0;
     QTest::newRow("field-overflow") << 1000.0 << false << 0 << 0;
@@ -1496,37 +1580,27 @@ void TestStateMachine::displayedLimits()
     display.setValue(value);
     QCOMPARE(display.fits(), fits);
     if (fits) {
-        QCOMPARE(display.integerValue(), integer);
-        QCOMPARE(display.decimalValue(), decimal);
-        QVERIFY(display.calculatedBefore() >= 1);
-        QVERIFY(display.calculatedAfter() >= 1);
-        QCOMPARE(display.calculatedAfter(), decimal ? int(QByteArray::number(decimal).size()) : 1);
+        // As the QML view used to build them from the integer and decimal
+        // parts: one 4-space cell per missing digit and for the absent sign,
+        // the decimal part zero-padded.
+        const bool negative = value < 0 && (integer || decimal);
+        const auto digits = QString::number(integer);
+        const int blank = (negative ? 0 : 1) + display.before() - int(digits.size());
+        QCOMPARE(display.integerText(),
+                 QString(blank * 4, u' ') + (negative ? "-" : "") + digits + ".");
+        QCOMPARE(display.decimalText(), QString("%1").arg(decimal, display.after(), 10, u'0'));
+    } else {
+        QVERIFY(display.integerText().isEmpty() && display.decimalText().isEmpty());
     }
     display.setAfter(std::numeric_limits<int>::max());
     QVERIFY(!display.fits());
     display.setAfter(3);
     QCOMPARE(display.fits(), fits);
 }
-// While a value stops fitting, QML must never see the new digit count with
-// fits still true: the padding count goes negative (RangeError in repeat()).
-void TestStateMachine::displayNeverRepeatsNegative()
+// Values that stop and start fitting: the view shows the strings it is given
+// (or dashes), with no script errors and no binding loop.
+void TestStateMachine::displayShowsFittingText()
 {
-    DigitalNumberDisplayImpl display;
-    display.setBefore(3);
-    display.setValue(-5.0);
-    bool consistent = true;
-    auto check = [&] {
-        if (display.fits() && display.calculatedBefore() > display.before() + (display.negative() ? 0 : 1))
-            consistent = false;
-    };
-    connect(&display, &DigitalNumberDisplayImpl::calculatedBeforeChanged, this, check);
-    connect(&display, &DigitalNumberDisplayImpl::integerValueChanged, this, check);
-    connect(&display, &DigitalNumberDisplayImpl::negativeChanged, this, check);
-    display.setValue(12345.0);
-    display.setValue(-5.0);
-    display.setValue(-1000.0);
-    QVERIFY(consistent);
-
     QQmlComponent component(qml.get());
     component.setData("import QtQuick\nimport QtGrbl\nDigitalNumberDisplay { isValid: true; "
                       "digitsBefore: 3; value: -5 }",
@@ -1538,6 +1612,15 @@ void TestStateMachine::displayNeverRepeatsNegative()
     QVERIFY(object);
     for (double value : { 12345.0, -5.0, -1000.0, 7.0 })
         object->setProperty("value", value);
+    auto *integer = object->findChild<QObject *>("integerText");
+    auto *decimal = object->findChild<QObject *>("decimalText");
+    QVERIFY(integer && decimal);
+    // Three blank cells (the sign's and two digits') of 4 spaces each.
+    QCOMPARE(integer->property("text").toString(), QString(12, u' ') + "7.");
+    QCOMPARE(decimal->property("text").toString(), QString("000"));
+    object->setProperty("value", 12345.0);
+    QCOMPARE(integer->property("text").toString(), QString("---."));
+    QCOMPARE(decimal->property("text").toString(), QString("---"));
     // Its width comes from the LCD masks, not from its own children.
     QVERIFY(object->property("implicitWidth").toDouble() > 0);
     for (const auto &args : *warnings) {

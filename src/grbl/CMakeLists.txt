@@ -46,7 +46,6 @@ qt_add_resources(qtgrbl res
 qt_add_library(QtGrblCommon SHARED
     grblabstractdatamodel.cpp grblabstractdatamodel.h
     qtgrblcommon.h
-    qtgrblcommon.cpp
 )
 
 target_link_libraries(QtGrblCommon PUBLIC Qt::Core)

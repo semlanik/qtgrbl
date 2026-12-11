@@ -27,7 +27,6 @@ qt_add_qml_module(QtGrbl
         Settings/SettingUnitView.qml
         Settings/SettingFloatView.qml
         Settings/SettingBoolView.qml
-        Settings/SettingMaskView.qml
         ProbeControl/ProbeView.qml
         ProbeControl/ProbeDialog.qml
         WorkEnvelopeView.qml

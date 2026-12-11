@@ -27,8 +27,6 @@
 
 #include <memory>
 
-#include <QFile>
-#include <QFileInfo>
 
 #include "JogControl/grbljogcontroller.h"
 #include "ProbeControl/grblprobecontroller.h"
@@ -58,7 +56,6 @@ class GrblEngine : public QObject
     Q_PROPERTY(QtGrbl::GrblGCodeState *gcodeState READ gcodeState CONSTANT)
     Q_PROPERTY(QtGrbl::GrblStatus *grblStatus READ grblStatus CONSTANT)
     Q_PROPERTY(QtGrbl::GrblSettingsModel *settings READ settings CONSTANT)
-    Q_PROPERTY(QtGrbl::GrblSettingsSortingModel *settingsProxy READ settingsProxy CONSTANT)
     Q_PROPERTY(QtGrbl::GrblJogController *jog READ jog CONSTANT)
 public:
     explicit GrblEngine(QObject *parent = nullptr);
@@ -99,7 +96,7 @@ public:
     Q_INVOKABLE void requestSettings();
     Q_INVOKABLE void clearSettings();
 
-    QString filePath() const { return QFileInfo(m_file).absoluteFilePath(); }
+    QString filePath() const { return m_filePath; }
 
     GrblGCodeState *gcodeState() const { return m_gcodeState.get(); }
 
@@ -109,7 +106,6 @@ public:
 
     QtGrbl::GrblSettingsModel *settings() const { return m_settings.get(); }
 
-    GrblSettingsSortingModel *settingsProxy() const { return m_settingsProxy.get(); }
 
     QtGrbl::GrblJogController *jog() const { return m_jog.get(); }
 
@@ -135,19 +131,10 @@ signals:
     void errorChanged();
     void jobProgressChanged();
     void operationCompleted();
-    void consoleOutputChanged();
     void filePathChanged();
 
     void sendCommand(const QByteArray &command, QtGrbl::CommandPriority prio);
     void sendCommand(const QByteArrayList &command, QtGrbl::CommandPriority prio);
-    void gcodeStateChanged();
-    void grblStateChanged();
-    // Every acknowledged line (ok or error), session or not.
-    void commandAcknowledged(const QByteArray &command, bool success);
-    // Every ALARM:<code> line GRBL sends.
-    void alarmReceived(int code);
-    // GRBL started up without a reset of ours: its position is lost.
-    void controllerRebooted();
 
 private:
     // Runs request in the controller's thread: at once when it is this one.
@@ -169,12 +156,11 @@ private:
     bool m_homingEnabled = false;
     std::unique_ptr<GrblProbeController> m_probe;
 
-    QFile m_file;
+    // The selected job, absolute; empty when none.
+    QString m_filePath;
     std::unique_ptr<GrblGCodeState> m_gcodeState;
     std::unique_ptr<GrblStatus> m_grblStatus;
     std::unique_ptr<GrblSettingsModel> m_settings;
-    std::unique_ptr<GrblSettingsSortingModel> m_settingsProxy;
-    inline static QJSEngine *s_engine = nullptr;
     std::unique_ptr<QtGrbl::GrblJogController> m_jog;
 };
 

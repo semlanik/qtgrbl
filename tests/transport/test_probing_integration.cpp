@@ -219,6 +219,7 @@ private slots:
     void gcodeStateReport();
     void statusReport();
     void jogUsesMetricUnits();
+    void jogToRefusesGroupedNumber();
     void jogCancelIsRealtime();
     void modalStateRefreshAfterCommand();
     void modalStateRefreshAfterReset();
@@ -553,6 +554,25 @@ void TestProbingIntegration::gcodeStateReport()
     QCOMPARE(gcode.motionMode(), GrblGCodeState::ProbeToward);
     QCOMPARE(gcode.motionModeString(), QString("G38.2 probe"));
 
+    // Every group from the token table; G40 and G91.1 (GRBL's only modes,
+    // reported by other firmware) are accepted and change nothing.
+    gcode.parseRawData("[GC:G3 G59 G19 G20 G91 G91.1 G40 G94 M4 M7 M30 T0 F50 S0]\r\n");
+    QVERIFY(gcode.isValid());
+    QCOMPARE(gcode.motionMode(), GrblGCodeState::CircularInterpolationCCW);
+    QCOMPARE(gcode.coordinateSystem(), 59);
+    QCOMPARE(gcode.planeSelect(), GrblGCodeState::YZPlane);
+    QCOMPARE(gcode.unitsMode(), GrblGCodeState::Inches);
+    QCOMPARE(gcode.distanceMode(), GrblGCodeState::IncrementalProgramming);
+    QCOMPARE(gcode.spindleState(), GrblGCodeState::SpindleOnCCW);
+    QCOMPARE(gcode.coolantState(), GrblGCodeState::CoolantMist);
+    QCOMPARE(gcode.programMode(), GrblGCodeState::EndOfProgramWithReturn);
+    // An unknown token is skipped with a warning; the rest still applies.
+    QTest::ignoreMessage(QtWarningMsg,
+                         QRegularExpression("Unknown token in G-code state report.*G99"));
+    gcode.parseRawData("[GC:G1 G54 G17 G21 G90 G99 G94 M5 M9 T0 F50 S0]\r\n");
+    QCOMPARE(gcode.motionMode(), GrblGCodeState::LinearInterpolation);
+    QCOMPARE(gcode.unitsMode(), GrblGCodeState::Millimeters);
+
     // A report cut short is rejected rather than read with a damaged last value.
     gcode.parseRawData("[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F0 S1200\r\n");
     QVERIFY(!gcode.isValid());
@@ -571,6 +591,22 @@ void TestProbingIntegration::jogLeft()
     report("<Idle|MPos:0,0,0|FS:0,0>\r\n");
     QVERIFY(m_engine->jog()
                 ->jog(GrblJogController::JogDirections(GrblJogController::JogDirection::Left)));
+}
+// "1,500" (a decimal comma) is not a number GRBL reads; QString::toDouble()
+// fails on it and returns 0, which must not become a jog to machine 0.
+void TestProbingIntegration::jogToRefusesGroupedNumber()
+{
+    for (const char *line : { "$130=200.000", "$131=200.000", "$132=200.000" })
+        m_engine->settings()->parseItemData(line);
+    report("<Idle|MPos:-10,-10,-10|FS:0,0>\r\n");
+    QVERIFY(m_engine->jog()->limitsKnown());
+    m_fake->commands.clear();
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Refusing a jog to an invalid target"));
+    QVERIFY(!m_engine->jog()->jog("-1,500", "-10", "-10"));
+    QVERIFY(m_engine->jog()->jog("-1.500", "-10", "-10"));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->commands.size(), 1, 2000);
+    QVERIFY2(m_fake->commands[0].startsWith("$J=G21G53"), m_fake->commands[0].constData());
+    QVERIFY2(m_fake->commands[0].contains("X-1.5"), m_fake->commands[0].constData());
 }
 void TestProbingIntegration::jogUsesMetricUnits()
 {

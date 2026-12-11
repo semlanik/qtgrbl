@@ -36,7 +36,9 @@ Column {
     property real upperLimit
     property real lowerLimit
     property alias value: value.text
-    property bool isValid: value.acceptableInput
+    // DoubleValidator accepts group separators even in the C locale
+    // ("1,500"); the target is read as a plain number, so refuse them.
+    property bool isValid: value.acceptableInput && !value.text.includes(",")
     DigitalNumberDisplay {
         height: Theme.grid
         pointSize: 8
@@ -59,8 +61,8 @@ Column {
             decimals: 3
             locale: "C"
         }
-        color: value.acceptableInput || value.text === "" ? Theme.ink : Theme.redPencil
-        ToolTip.visible: !value.acceptableInput && hovered && value.text !== ""
+        color: root.isValid || value.text === "" ? Theme.ink : Theme.redPencil
+        ToolTip.visible: !root.isValid && hovered && value.text !== ""
         ToolTip.text: qsTr("Value out of bounds")
     }
     DigitalNumberDisplay {

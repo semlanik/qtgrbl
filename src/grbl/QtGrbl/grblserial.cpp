@@ -294,9 +294,7 @@ void GrblSerial::enqueue(QObject *owner, QByteArrayList commands, QtGrbl::Comman
         }
         grblSerialDump("[O] command: %s Prio: %d", qPrintable(command), prio);
 
-        command.append('\n'); /* TODO: add setting to switch carriage
-                               * return symbol
-                               */
+        command.append('\n'); // GRBL ends a line at '\n' or '\r' (protocol.c).
         if (prio == QtGrbl::CommandPriority::Front) {
             m_queue.push_front(command);
         } else {

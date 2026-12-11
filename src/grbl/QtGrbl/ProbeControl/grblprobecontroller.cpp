@@ -237,13 +237,6 @@ bool GrblProbeController::configure(double x, double y, double width, double hei
     setError({ });
     return true;
 }
-double GrblProbeController::translate(double x, double y, double z) const
-{
-    if (!enabled() || !std::isfinite(z))
-        return std::numeric_limits<double>::quiet_NaN();
-    const double corrected = z + m_map.interpolateBilinear(x, y) - m_referenceZ;
-    return std::isfinite(corrected) ? corrected : std::numeric_limits<double>::quiet_NaN();
-}
 bool GrblProbeController::save(const QUrl &url)
 {
     if (busy() || !hasMap() || !url.isLocalFile()) {

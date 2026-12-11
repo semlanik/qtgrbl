@@ -238,7 +238,6 @@ Window {
     Item {
         id: preview
         objectName: "preview"
-        property int minWidth: 200
         WorkEnvelopeView {
             anchors { fill: parent; margins: Theme.grid }
         }
@@ -254,7 +253,7 @@ Window {
         id: fileSelection
         fileMode: FileDialog.OpenFile
         onAccepted: {
-            GrblEngine.filePath = fileSelection.selectedFile;//TODO: not a SerialEngine functionality
+            GrblEngine.filePath = fileSelection.selectedFile;
         }
     }
 

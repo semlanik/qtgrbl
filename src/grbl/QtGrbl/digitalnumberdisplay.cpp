@@ -27,13 +27,10 @@
 
 #include <QByteArray>
 #include <QLoggingCategory>
+#include <algorithm>
 #include <cmath>
 
 Q_STATIC_LOGGING_CATEGORY(DigitDisplay, "qtgrbl.digitdisplay", QtWarningMsg)
-
-DigitalNumberDisplayImpl::DigitalNumberDisplayImpl()
-{
-}
 
 void DigitalNumberDisplayImpl::setValue(qreal newValue)
 {
@@ -65,107 +62,38 @@ void DigitalNumberDisplayImpl::setAfter(int newAfter)
     recalculate();
 }
 
-void DigitalNumberDisplayImpl::setDecimalValue(int newDecimalValue)
-{
-    if (m_decimalValue == newDecimalValue)
-        return;
-    m_decimalValue = newDecimalValue;
-    emit decimalValueChanged();
-}
-
-void DigitalNumberDisplayImpl::setIntegerValue(int newIntegerValue)
-{
-    if (m_integerValue == newIntegerValue)
-        return;
-    m_integerValue = newIntegerValue;
-    emit integerValueChanged();
-}
-
-void DigitalNumberDisplayImpl::setCalculatedBefore(int newCalculatedBefore)
-{
-    if (m_calculatedBefore == newCalculatedBefore)
-        return;
-    m_calculatedBefore = newCalculatedBefore;
-    emit calculatedBeforeChanged();
-}
-
-void DigitalNumberDisplayImpl::setCalculatedAfter(int newCalculatedAfter)
-{
-    if (m_calculatedAfter == newCalculatedAfter)
-        return;
-    m_calculatedAfter = newCalculatedAfter;
-    emit calculatedAfterChanged();
-}
-
-void DigitalNumberDisplayImpl::setFits(bool newFits)
-{
-    if (m_fits == newFits)
-        return;
-    m_fits = newFits;
-    emit fitsChanged();
-}
-
-void DigitalNumberDisplayImpl::setNegative(bool newNegative)
-{
-    if (m_negative == newNegative)
-        return;
-    m_negative = newNegative;
-    emit negativeChanged();
-}
-
 void DigitalNumberDisplayImpl::recalculate()
 {
-    // QML pads with (before - calculatedBefore) characters while fits is
-    // true: never let it see new counts with a stale fits. Turning false is
-    // announced before the counts change, turning true after.
-    auto invalid = [this] {
-        setFits(false);
-        setNegative(false);
-        setIntegerValue(0);
-        setDecimalValue(0);
-        setCalculatedBefore(-1);
-        setCalculatedAfter(-1);
-    };
-    // Both components are stored as int. Bound precision before formatting,
-    // and let checked decimal parsing reject values outside that storage range.
-    if (!m_value || !std::isfinite(*m_value) || m_before < 1 || m_before > 10 || m_after < 1
-        || m_after > 9) {
-        invalid();
-        return;
+    QString integerText;
+    QString decimalText;
+    bool fits = false;
+    // A double holds about 15 significant digits: wider fields would show
+    // noise, and a huge precision would only cost memory.
+    if (m_value && std::isfinite(*m_value) && m_before >= 1 && m_before <= 10 && m_after >= 1
+        && m_after <= 9) {
+        const auto text = QByteArray::number(std::abs(*m_value), 'f', m_after);
+        const auto point = text.indexOf('.');
+        if (point > 0 && point <= m_before) {
+            const auto integer = text.first(point);
+            const auto decimal = text.sliced(point + 1);
+            // Below zero once rounded: -0.0001 shows as 0.000, without a sign.
+            const bool negative = *m_value < 0
+                && std::any_of(text.cbegin(), text.cend(), [](char c) { return c >= '1' && c <= '9'; });
+            // The sign takes one cell; blank cells fill up to `before` digits.
+            const auto blankCells = (negative ? 0 : 1) + m_before - int(point);
+            integerText = QString(blankCells * SpacingSize, u' ')
+                + (negative ? QStringLiteral("-") : QString()) + QString::fromLatin1(integer)
+                + u'.';
+            decimalText = QString::fromLatin1(decimal);
+            fits = true;
+        }
     }
-    const auto text = QByteArray::number(std::abs(*m_value), 'f', m_after);
-    const auto point = text.indexOf('.');
-    if (point <= 0) {
-        invalid();
+    if (integerText == m_integerText && decimalText == m_decimalText && fits == m_fits)
         return;
-    }
-    bool integerOk = false, decimalOk = false;
-    const int integer = text.first(point).toInt(&integerOk);
-    const int decimal = text.sliced(point + 1).toInt(&decimalOk);
-    if (!integerOk || !decimalOk) {
-        invalid();
-        return;
-    }
-    int decimalDigits = 1;
-    for (int remaining = decimal; remaining >= 10; remaining /= 10)
-        ++decimalDigits;
-    const bool fits = int(point) <= m_before && decimalDigits <= m_after;
-    const bool negative = *m_value < 0 && (integer != 0 || decimal != 0);
-    if (!fits)
-        setFits(false);
-    // A minus sign takes the padding's first cell: drop it while it may still
-    // be short, add it once the counts are set.
-    if (!negative)
-        setNegative(false);
-    setIntegerValue(integer);
-    setDecimalValue(decimal);
-    setCalculatedBefore(int(point));
-    setCalculatedAfter(decimalDigits);
-    if (negative)
-        setNegative(true);
-    if (fits)
-        setFits(true);
-
+    m_integerText = integerText;
+    m_decimalText = decimalText;
+    m_fits = fits;
+    emit textChanged();
     qCDebug(DigitDisplay) << *this;
 }
 
@@ -174,9 +102,7 @@ QDebug operator<<(QDebug debug, const DigitalNumberDisplayImpl &data)
     const QDebugStateSaver save(debug);
     debug.nospace().noquote();
     debug << "DigitalNumberDisplayImpl(value: " << data.m_value << ", before: " << data.m_before
-          << ", after: " << data.m_after << ", decimalValue: " << data.m_decimalValue
-          << ", integerValue: " << data.m_integerValue
-          << ", calculatedBefore: " << data.m_calculatedBefore
-          << ", calculatedAfter: " << data.m_calculatedAfter << ", fits: " << data.m_fits << ")";
+          << ", after: " << data.m_after << ", integerText: \"" << data.m_integerText
+          << "\", decimalText: \"" << data.m_decimalText << "\", fits: " << data.m_fits << ")";
     return debug;
 }

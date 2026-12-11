@@ -49,7 +49,6 @@ Item {
 
     DigitalNumberDisplayImpl {
         id: privateRoot
-        readonly property int spacingSize : 4
     }
 
     Text {
@@ -101,6 +100,7 @@ Item {
     }
     Text {
         id: valueText
+        objectName: "integerText"
         anchors {
             verticalCenter: parent.verticalCenter
             right: decimalText.left
@@ -109,18 +109,12 @@ Item {
         color: Theme.ink
         height: implicitHeight
         width: implicitWidth
-        text: {
-            if (!privateRoot.fits || !root.isValid)
-                return "-".repeat(root.digitsBefore) + "."
-
-            var minusIndent = privateRoot.negative ? 0 : 1
-            var spacing =
-                    " ".repeat(Math.max(0, minusIndent + root.digitsBefore - privateRoot.calculatedBefore) * privateRoot.spacingSize)
-            return spacing + (minusIndent ? "" : "-") + privateRoot.integerValue + "."
-        }
+        text: privateRoot.fits && root.isValid ? privateRoot.integerText
+                                               : "-".repeat(root.digitsBefore) + "."
     }
     Text {
         id: decimalText
+        objectName: "decimalText"
         anchors {
             bottom: valueText.bottom
             right: parent.right
@@ -130,13 +124,7 @@ Item {
         color: valueText.color
         height: implicitHeight
         width: implicitWidth
-        text: {
-            if (!privateRoot.fits || !root.isValid)
-                return "-".repeat(root.digitsAfter)
-
-            var spacing =
-                    "0".repeat(Math.max(0, root.digitsAfter - privateRoot.calculatedAfter))
-            return spacing + privateRoot.decimalValue
-        }
+        text: privateRoot.fits && root.isValid ? privateRoot.decimalText
+                                               : "-".repeat(root.digitsAfter)
     }
 }

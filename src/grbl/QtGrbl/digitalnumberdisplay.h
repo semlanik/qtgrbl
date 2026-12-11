@@ -29,6 +29,9 @@
 #include <QtQmlIntegration>
 #include <optional>
 
+// The text of an LCD readout: the value rounded to `after` decimals, with
+// the integer part padded to `before` digit cells (plus one for the sign).
+// DigitalNumberDisplay.qml shows these strings as they are.
 class DigitalNumberDisplayImpl : public QObject
 {
     Q_OBJECT
@@ -37,60 +40,43 @@ class DigitalNumberDisplayImpl : public QObject
     Q_PROPERTY(qreal value READ value WRITE setValue NOTIFY valueChanged FINAL)
     Q_PROPERTY(int before READ before WRITE setBefore NOTIFY beforeChanged FINAL)
     Q_PROPERTY(int after READ after WRITE setAfter NOTIFY afterChanged FINAL)
+    // Spaces per digit cell in the LCD font: blank cells and the sign's cell.
+    Q_PROPERTY(int spacingSize READ spacingSize CONSTANT FINAL)
 
-    Q_PROPERTY(int decimalValue READ decimalValue NOTIFY decimalValueChanged FINAL)
-    Q_PROPERTY(int integerValue READ integerValue NOTIFY integerValueChanged FINAL)
-
-    Q_PROPERTY(int calculatedBefore READ calculatedBefore NOTIFY calculatedBeforeChanged FINAL)
-    Q_PROPERTY(int calculatedAfter READ calculatedAfter NOTIFY calculatedAfterChanged FINAL)
-
-    Q_PROPERTY(bool fits READ fits NOTIFY fitsChanged FINAL)
-    // Below zero once rounded: a value that rounds to 0 shows no minus sign.
-    Q_PROPERTY(bool negative READ negative NOTIFY negativeChanged FINAL)
+    // "   -12." and "250": padding, sign (below zero once rounded), digits.
+    // Empty while the value does not fit.
+    Q_PROPERTY(QString integerText READ integerText NOTIFY textChanged FINAL)
+    Q_PROPERTY(QString decimalText READ decimalText NOTIFY textChanged FINAL)
+    Q_PROPERTY(bool fits READ fits NOTIFY textChanged FINAL)
 public:
-    DigitalNumberDisplayImpl();
+    static constexpr int SpacingSize = 4;
+
     qreal value() const { return m_value.value_or(0); }
     int before() const { return m_before; }
     int after() const { return m_after; }
-    int decimalValue() const { return m_decimalValue; }
-    int integerValue() const { return m_integerValue; }
-    int calculatedBefore() const { return m_calculatedBefore; }
-    int calculatedAfter() const { return m_calculatedAfter; }
+    int spacingSize() const { return SpacingSize; }
+    QString integerText() const { return m_integerText; }
+    QString decimalText() const { return m_decimalText; }
     bool fits() const { return m_fits; }
-    bool negative() const { return m_negative; }
 
     void setValue(qreal newValue);
     void setBefore(int newBefore);
     void setAfter(int newAfter);
-    void setDecimalValue(int newDecimalValue);
-    void setIntegerValue(int newIntegerValue);
-    void setCalculatedBefore(int newCalculatedBefore);
-    void setCalculatedAfter(int newCalculatedAfter);
-    void setFits(bool newFits);
-    void setNegative(bool newNegative);
-
-    void recalculate();
 
     friend QDebug operator<<(QDebug debug, const DigitalNumberDisplayImpl &data);
 signals:
     void valueChanged();
     void beforeChanged();
     void afterChanged();
-    void decimalValueChanged();
-    void integerValueChanged();
-    void calculatedBeforeChanged();
-    void calculatedAfterChanged();
-    void fitsChanged();
-    void negativeChanged();
+    void textChanged();
 
 private:
+    void recalculate();
+
     std::optional<qreal> m_value;
     int m_before = 3;
     int m_after = 3;
-    int m_decimalValue = 0;
-    int m_integerValue = 0;
-    int m_calculatedBefore = -1;
-    int m_calculatedAfter = -1;
+    QString m_integerText;
+    QString m_decimalText;
     bool m_fits = false;
-    bool m_negative = false;
 };

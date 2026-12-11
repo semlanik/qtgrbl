@@ -26,66 +26,114 @@
 
 #include <QLocale>
 #include <QRegularExpression>
-#include <QStringLiteral>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 
 namespace {
+using Type = QtGrbl::GrblSettingsModel::SettingType;
+
+// A GRBL 1.1 setting as the model shows it. Names and units are translated
+// when read (context "GrblSettingsModel").
+struct Descriptor
+{
+    int code;
+    Type type;
+    const char *name;
+    const char *unit;
+    double defaultValue;
+};
+
 // clang-format off: one setting per line, kept as a table.
-std::array IntSettings {
-    QtGrbl::IntSetting{0, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step pulse time"), 10, QT_TRANSLATE_NOOP("GrblSettingsModel", "µs")},
-    QtGrbl::IntSetting{1, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step idle delay"), 255, QT_TRANSLATE_NOOP("GrblSettingsModel", "ms")},
-    QtGrbl::IntSetting{26, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing debounce"), 10, QT_TRANSLATE_NOOP("GrblSettingsModel", "ms")},
-};
-
-std::array FloatSettings {
-    QtGrbl::FloatSetting {11, QT_TRANSLATE_NOOP("GrblSettingsModel", "Junction deviation"), 0.010, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm")},
-    QtGrbl::FloatSetting {12, QT_TRANSLATE_NOOP("GrblSettingsModel", "Arc tolerance"), 0.002, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm")},
-    QtGrbl::FloatSetting {24, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing feed"), 25.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min")},
-    QtGrbl::FloatSetting {25, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing seek"), 500.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min")},
-    QtGrbl::FloatSetting {27, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing pulloff"), 1.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm")},
-    QtGrbl::FloatSetting {30, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max spindle speed"), 1000.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "RPM")},
-    QtGrbl::FloatSetting {31, QT_TRANSLATE_NOOP("GrblSettingsModel", "Min spindle speed"), 0.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "RPM")},
-    QtGrbl::FloatSetting {100, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step per millimeter X"), 250.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "steps/mm")},
-    QtGrbl::FloatSetting {101, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step per millimeter Y"), 250.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "steps/mm")},
-    QtGrbl::FloatSetting {102, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step per millimeter Z"), 250.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "steps/mm")},
-    QtGrbl::FloatSetting {110, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max rate X"), 500.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min")},
-    QtGrbl::FloatSetting {111, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max rate Y"), 500.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min")},
-    QtGrbl::FloatSetting {112, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max rate Z"), 500.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min")},
-    QtGrbl::FloatSetting {120, QT_TRANSLATE_NOOP("GrblSettingsModel", "Acceleration X"), 10.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/s²")},
-    QtGrbl::FloatSetting {121, QT_TRANSLATE_NOOP("GrblSettingsModel", "Acceleration Y"), 10.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/s²")},
-    QtGrbl::FloatSetting {122, QT_TRANSLATE_NOOP("GrblSettingsModel", "Acceleration Z"), 10.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/s²")},
-    QtGrbl::FloatSetting {130, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max travel X"), 200.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm")},
-    QtGrbl::FloatSetting {131, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max travel Y"), 200.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm")},
-    QtGrbl::FloatSetting {132, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max travel Z"), 200.0, QT_TRANSLATE_NOOP("GrblSettingsModel", "mm")},
-};
-
-std::array BoolSettings {
-    QtGrbl::BoolSetting {4, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step enable invert"), false},
-    QtGrbl::BoolSetting {5, QT_TRANSLATE_NOOP("GrblSettingsModel", "Limit pins invert"), false},
-    QtGrbl::BoolSetting {6, QT_TRANSLATE_NOOP("GrblSettingsModel", "Probe pin invert"), false},
-    QtGrbl::BoolSetting {13, QT_TRANSLATE_NOOP("GrblSettingsModel", "Report inches"), false},
-    QtGrbl::BoolSetting {20, QT_TRANSLATE_NOOP("GrblSettingsModel", "Soft limits"), false},
-    QtGrbl::BoolSetting {21, QT_TRANSLATE_NOOP("GrblSettingsModel", "Hard limits"), true},
-    QtGrbl::BoolSetting {22, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing cycle"), true},
-    QtGrbl::BoolSetting {32, QT_TRANSLATE_NOOP("GrblSettingsModel", "Laser mode"), false},
-};
-
-std::array MaskSettings {
-    QtGrbl::MaskSetting {2, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step port invert"), 0},
-    QtGrbl::MaskSetting {3, QT_TRANSLATE_NOOP("GrblSettingsModel", "Direction port invert"), 0},
-    QtGrbl::MaskSetting {10, QT_TRANSLATE_NOOP("GrblSettingsModel", "Status report"), 0},
-    QtGrbl::MaskSetting {23, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing dir invert"), 0},
+// Sorted by $ code: the rows of the model, in the order GRBL lists them.
+constexpr Descriptor Descriptors[] = {
+    { 0, Type::Int, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step pulse time"), QT_TRANSLATE_NOOP("GrblSettingsModel", "µs"), 10 },
+    { 1, Type::Int, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step idle delay"), QT_TRANSLATE_NOOP("GrblSettingsModel", "ms"), 255 },
+    { 2, Type::Mask, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step port invert"), nullptr, 0 },
+    { 3, Type::Mask, QT_TRANSLATE_NOOP("GrblSettingsModel", "Direction port invert"), nullptr, 0 },
+    { 4, Type::Bool, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step enable invert"), nullptr, 0 },
+    { 5, Type::Bool, QT_TRANSLATE_NOOP("GrblSettingsModel", "Limit pins invert"), nullptr, 0 },
+    { 6, Type::Bool, QT_TRANSLATE_NOOP("GrblSettingsModel", "Probe pin invert"), nullptr, 0 },
+    { 10, Type::Mask, QT_TRANSLATE_NOOP("GrblSettingsModel", "Status report"), nullptr, 0 },
+    { 11, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Junction deviation"), QT_TRANSLATE_NOOP("GrblSettingsModel", "mm"), 0.010 },
+    { 12, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Arc tolerance"), QT_TRANSLATE_NOOP("GrblSettingsModel", "mm"), 0.002 },
+    { 13, Type::Bool, QT_TRANSLATE_NOOP("GrblSettingsModel", "Report inches"), nullptr, 0 },
+    { 20, Type::Bool, QT_TRANSLATE_NOOP("GrblSettingsModel", "Soft limits"), nullptr, 0 },
+    { 21, Type::Bool, QT_TRANSLATE_NOOP("GrblSettingsModel", "Hard limits"), nullptr, 1 },
+    { 22, Type::Bool, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing cycle"), nullptr, 1 },
+    { 23, Type::Mask, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing dir invert"), nullptr, 0 },
+    { 24, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing feed"), QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min"), 25.0 },
+    { 25, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing seek"), QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min"), 500.0 },
+    { 26, Type::Int, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing debounce"), QT_TRANSLATE_NOOP("GrblSettingsModel", "ms"), 10 },
+    { 27, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Homing pulloff"), QT_TRANSLATE_NOOP("GrblSettingsModel", "mm"), 1.0 },
+    { 30, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max spindle speed"), QT_TRANSLATE_NOOP("GrblSettingsModel", "RPM"), 1000.0 },
+    { 31, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Min spindle speed"), QT_TRANSLATE_NOOP("GrblSettingsModel", "RPM"), 0.0 },
+    { 32, Type::Bool, QT_TRANSLATE_NOOP("GrblSettingsModel", "Laser mode"), nullptr, 0 },
+    { 100, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step per millimeter X"), QT_TRANSLATE_NOOP("GrblSettingsModel", "steps/mm"), 250.0 },
+    { 101, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step per millimeter Y"), QT_TRANSLATE_NOOP("GrblSettingsModel", "steps/mm"), 250.0 },
+    { 102, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Step per millimeter Z"), QT_TRANSLATE_NOOP("GrblSettingsModel", "steps/mm"), 250.0 },
+    { 110, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max rate X"), QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min"), 500.0 },
+    { 111, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max rate Y"), QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min"), 500.0 },
+    { 112, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max rate Z"), QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/min"), 500.0 },
+    { 120, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Acceleration X"), QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/s²"), 10.0 },
+    { 121, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Acceleration Y"), QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/s²"), 10.0 },
+    { 122, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Acceleration Z"), QT_TRANSLATE_NOOP("GrblSettingsModel", "mm/s²"), 10.0 },
+    { 130, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max travel X"), QT_TRANSLATE_NOOP("GrblSettingsModel", "mm"), 200.0 },
+    { 131, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max travel Y"), QT_TRANSLATE_NOOP("GrblSettingsModel", "mm"), 200.0 },
+    { 132, Type::Float, QT_TRANSLATE_NOOP("GrblSettingsModel", "Max travel Z"), QT_TRANSLATE_NOOP("GrblSettingsModel", "mm"), 200.0 },
 };
 // clang-format on
+constexpr int SettingsSize = int(std::size(Descriptors));
 
-constexpr size_t SettingsSize = IntSettings.size() + FloatSettings.size() + BoolSettings.size()
-    + MaskSettings.size();
-constexpr size_t IntSettintgsStartIndex = 0;
-constexpr size_t FloatSettingsStartIndex = IntSettintgsStartIndex + IntSettings.size();
-constexpr size_t BoolSettingsStartIndex = FloatSettingsStartIndex + FloatSettings.size();
-constexpr size_t MaskSettingsStartIndex = BoolSettingsStartIndex + BoolSettings.size();
+constexpr bool sortedByCode()
+{
+    for (int i = 1; i < SettingsSize; ++i) {
+        if (Descriptors[i - 1].code >= Descriptors[i].code)
+            return false;
+    }
+    return true;
+}
+static_assert(sortedByCode(), "rows are listed in $ code order");
+
+// SettingBase keeps the code in a byte and the name and unit as string views
+// (null is undefined behaviour for those).
+constexpr bool wellFormed()
+{
+    for (const auto &d : Descriptors) {
+        if (d.code < 0 || d.code > 255 || !d.name)
+            return false;
+        if ((d.type == Type::Int || d.type == Type::Float) && !d.unit)
+            return false;
+    }
+    return true;
+}
+static_assert(wellFormed(), "codes fit a byte; every row has a name, numeric rows a unit");
+
+// The rows in the order they are written to GRBL: by code, except $22
+// (homing) before $20 (soft limits). GRBL refuses $20=1 while homing is off
+// (error:10, settings.c), and that error drops the rest of the batch, so
+// enabling both in one Apply needs homing first. $22=0 also turns soft limits
+// off there, so homing first is right either way.
+constexpr std::array<int, SettingsSize> writeOrder()
+{
+    std::array<int, SettingsSize> order {};
+    int softLimits = -1, homing = -1;
+    for (int row = 0; row < SettingsSize; ++row) {
+        order[row] = row;
+        if (Descriptors[row].code == 20)
+            softLimits = row;
+        else if (Descriptors[row].code == 22)
+            homing = row;
+    }
+    // Rotate $22 into $20's place; $21 follows $20.
+    for (int row = homing; row > softLimits; --row)
+        order[row] = order[row - 1];
+    order[softLimits] = homing;
+    return order;
+}
+constexpr auto WriteOrder = writeOrder();
 
 enum SettingModelRoles {
     ControlType = Qt::UserRole + 1,
@@ -95,88 +143,51 @@ enum SettingModelRoles {
     UserValue,
 };
 
-std::optional<int> codeByIndex(int row)
+// GRBL's numbers: '.' for the decimal point and no grouping. The C locale
+// alone reads "1,500" as 1500, so a decimal comma would write 1000x the value.
+QLocale numberLocale()
 {
-    std::optional<int> result = std::nullopt;
-    if (row >= IntSettintgsStartIndex && row < FloatSettingsStartIndex) {
-        result.emplace(IntSettings.at(row - IntSettintgsStartIndex).code());
-    } else if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
-        result.emplace(FloatSettings.at(row - FloatSettingsStartIndex).code());
-    } else if (row >= BoolSettingsStartIndex && row < MaskSettingsStartIndex) {
-        result.emplace(BoolSettings.at(row - BoolSettingsStartIndex).code());
-    } else if (row >= MaskSettingsStartIndex && row < SettingsSize) {
-        result.emplace(MaskSettings.at(row - MaskSettingsStartIndex).code());
-    }
-    return result;
+    QLocale locale = QLocale::c();
+    locale.setNumberOptions(QLocale::RejectGroupSeparator);
+    return locale;
 }
 
-QVariant valueByIndex(int row)
-{
-    if (row >= IntSettintgsStartIndex && row < FloatSettingsStartIndex) {
-        return QVariant::fromValue(IntSettings.at(row - IntSettintgsStartIndex).value);
-    } else if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
-        return QVariant::fromValue(FloatSettings.at(row - FloatSettingsStartIndex).value);
-    } else if (row >= BoolSettingsStartIndex && row < MaskSettingsStartIndex) {
-        return QVariant::fromValue(BoolSettings.at(row - BoolSettingsStartIndex).value);
-    } else if (row >= MaskSettingsStartIndex && row < SettingsSize) {
-        return QVariant::fromValue(MaskSettings.at(row - MaskSettingsStartIndex).value);
-    }
-    return { };
-}
-
-QVariant dataByIndex(int row)
-{
-    if (row >= IntSettintgsStartIndex && row < FloatSettingsStartIndex) {
-        return QVariant::fromValue(IntSettings.at(row - IntSettintgsStartIndex));
-    } else if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
-        return QVariant::fromValue(FloatSettings.at(row - FloatSettingsStartIndex));
-    } else if (row >= BoolSettingsStartIndex && row < MaskSettingsStartIndex) {
-        return QVariant::fromValue(BoolSettings.at(row - BoolSettingsStartIndex));
-    } else if (row >= MaskSettingsStartIndex && row < SettingsSize) {
-        return QVariant::fromValue(MaskSettings.at(row - MaskSettingsStartIndex));
-    }
-    return { };
-}
-
-// The row's setting with an edited value in place of the controller's, so a
-// redrawn delegate still has the name and unit.
-QVariant dataWithValue(int row, const QVariant &value)
-{
-    if (row >= IntSettintgsStartIndex && row < FloatSettingsStartIndex) {
-        auto setting = IntSettings.at(row - IntSettintgsStartIndex);
-        setting.value = value.toInt();
-        return QVariant::fromValue(setting);
-    } else if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
-        auto setting = FloatSettings.at(row - FloatSettingsStartIndex);
-        setting.value = value.toDouble();
-        return QVariant::fromValue(setting);
-    } else if (row >= BoolSettingsStartIndex && row < MaskSettingsStartIndex) {
-        auto setting = BoolSettings.at(row - BoolSettingsStartIndex);
-        setting.value = value.toBool();
-        return QVariant::fromValue(setting);
-    } else if (row >= MaskSettingsStartIndex && row < SettingsSize) {
-        auto setting = MaskSettings.at(row - MaskSettingsStartIndex);
-        setting.value = value.toInt();
-        return QVariant::fromValue(setting);
-    }
-    return { };
-}
-
-inline bool isInRange(int row)
+bool isInRange(int row)
 {
     return row >= 0 && row < SettingsSize;
 }
 
-// The edited text as the setting's type, or a null QVariant when it is not a
-// complete, valid value. GRBL rejects negative values (settings.c) and stores
-// every non-axis setting through a byte, so $1=256 would become 0; $0 below 3
-// is error:6. Empty or half-typed text must never be applied as 0.
+int rowOf(int code)
+{
+    const auto *end = std::end(Descriptors);
+    const auto *it = std::find_if(std::begin(Descriptors), end,
+                                  [code](const Descriptor &d) { return d.code == code; });
+    return it == end ? -1 : int(it - std::begin(Descriptors));
+}
+
+// The row's setting as the QML delegates read it, with the given value.
+QVariant settingData(int row, double value)
+{
+    const auto &d = Descriptors[row];
+    switch (d.type) {
+    case Type::Bool:
+        return QVariant::fromValue(QtGrbl::BoolSetting(d.code, d.name, value != 0));
+    case Type::Int:
+        return QVariant::fromValue(QtGrbl::IntSetting(d.code, d.name, int(value), d.unit));
+    case Type::Float:
+        return QVariant::fromValue(QtGrbl::FloatSetting(d.code, d.name, value, d.unit));
+    case Type::Mask:
+        return QVariant::fromValue(QtGrbl::MaskSetting(d.code, d.name, int(value)));
+    }
+    return { };
+}
+
 // GRBL reports $30/$31 (spindle speeds) without decimals, others with 3
 // (report.c); an edit is kept, compared and sent at that precision.
-int decimalsByIndex(int row)
+int decimals(int row)
 {
-    const auto code = codeByIndex(row);
-    return code && (*code == 30 || *code == 31) ? 0 : 3;
+    const auto code = Descriptors[row].code;
+    return code == 30 || code == 31 ? 0 : 3;
 }
 
 double roundToDecimals(double value, int decimals)
@@ -185,44 +196,43 @@ double roundToDecimals(double value, int decimals)
 }
 
 // Whether two values of a row are the same setting value, as GRBL reports it.
-bool sameValue(int row, const QVariant &a, const QVariant &b)
+bool sameValue(int row, double a, double b)
 {
-    if (a.isNull() || b.isNull())
-        return a.isNull() == b.isNull();
-    if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
-        return QString::number(a.toDouble(), 'f', decimalsByIndex(row))
-            == QString::number(b.toDouble(), 'f', decimalsByIndex(row));
-    }
-    if (row >= BoolSettingsStartIndex && row < MaskSettingsStartIndex)
-        return a.toBool() == b.toBool();
-    return a.toInt() == b.toInt();
+    if (Descriptors[row].type == Type::Float)
+        return QString::number(a, 'f', decimals(row)) == QString::number(b, 'f', decimals(row));
+    return a == b;
 }
 
-QVariant typedUserValue(int row, const QVariant &value)
+// The edited text as the setting's value, or nothing when it is not a
+// complete, valid value. GRBL rejects negative values (settings.c) and stores
+// every non-axis setting through a byte, so $1=256 would become 0; $0 below 3
+// is error:6. Empty or half-typed text must never be applied as 0.
+std::optional<double> typedUserValue(int row, const QVariant &value)
 {
     if (value.isNull())
-        return { };
-    if (row >= BoolSettingsStartIndex && row < MaskSettingsStartIndex) {
+        return std::nullopt;
+    const auto &d = Descriptors[row];
+    if (d.type == Type::Bool) {
         if (value.typeId() == QMetaType::Bool)
-            return value;
+            return value.toBool() ? 1 : 0;
         const auto text = value.toString().trimmed();
         if (text == u"0" || text == u"1")
-            return text == u"1";
-        return { };
+            return text == u"1" ? 1 : 0;
+        return std::nullopt;
     }
     const auto text = value.toString().trimmed();
     bool ok = false;
-    if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
-        const double number = QLocale::c().toDouble(text, &ok);
+    if (d.type == Type::Float) {
+        const double number = numberLocale().toDouble(text, &ok);
         if (ok && std::isfinite(number) && number >= 0)
-            return roundToDecimals(number, decimalsByIndex(row));
-        return { };
+            return roundToDecimals(number, decimals(row));
+        return std::nullopt;
     }
-    const int number = QLocale::c().toInt(text, &ok);
-    const int minimum = codeByIndex(row) == 0 ? 3 : 0; // $0: step pulse time
+    const int number = numberLocale().toInt(text, &ok);
+    const int minimum = d.code == 0 ? 3 : 0; // $0: step pulse time
     if (ok && number >= minimum && number <= 255)
         return number;
-    return { };
+    return std::nullopt;
 }
 
 } // namespace
@@ -231,40 +241,37 @@ namespace QtGrbl {
 
 struct SettingsRawData
 {
-    QByteArray grblValues[SettingsSize];
-    QVariant userValues[SettingsSize];
+    SettingsRawData()
+    {
+        for (int row = 0; row < SettingsSize; ++row)
+            values[row] = Descriptors[row].defaultValue;
+    }
 
-    QByteArray serializeUserValue(int row);
+    // GRBL's value of each row, the default until reported.
+    std::array<double, SettingsSize> values;
+    // The line GRBL reported, empty while unknown.
+    std::array<QByteArray, SettingsSize> grblValues;
+    // The user's edit, if any.
+    std::array<std::optional<double>, SettingsSize> userValues;
+
+    QByteArray serializeUserValue(int row) const;
 };
 
-QByteArray SettingsRawData::serializeUserValue(int row)
+QByteArray SettingsRawData::serializeUserValue(int row) const
 {
-    if (!isInRange(row) || userValues[row].isNull())
+    if (!isInRange(row) || !userValues[row])
         return { };
-
-    const auto code = QString::number(*codeByIndex(row));
-    const QString baseString("$%1=%2");
-    if (row >= IntSettintgsStartIndex && row < FloatSettingsStartIndex) {
-        return baseString.arg(code, QString::number(userValues[row].toInt())).toLatin1();
-    } else if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
-        return baseString.arg(code, QString::number(userValues[row].toDouble(), 'f', 3)).toLatin1();
-    } else if (row >= BoolSettingsStartIndex && row < MaskSettingsStartIndex) {
-        return baseString.arg(code, QString::number(userValues[row].toInt())).toLatin1();
-    } else if (row >= MaskSettingsStartIndex && row < SettingsSize) {
-        return baseString.arg(code, QString::number(userValues[row].toInt())).toLatin1();
-    }
-    return { };
+    const auto value = *userValues[row];
+    // At GRBL's reported precision: $30=1000, $100=80.000.
+    const auto text = Descriptors[row].type == Type::Float
+            ? QString::number(value, 'f', decimals(row))
+            : QString::number(int(value));
+    return QStringLiteral("$%1=%2").arg(Descriptors[row].code).arg(text).toLatin1();
 }
 
-GrblSettingsModel::GrblSettingsModel()
-{
-    m_data = new SettingsRawData;
-}
+GrblSettingsModel::GrblSettingsModel() : m_data(std::make_unique<SettingsRawData>()) { }
 
-GrblSettingsModel::~GrblSettingsModel()
-{
-    delete m_data;
-}
+GrblSettingsModel::~GrblSettingsModel() = default;
 
 QHash<int, QByteArray> GrblSettingsModel::roleNames() const
 {
@@ -285,95 +292,63 @@ void GrblSettingsModel::retranslate()
 
 int GrblSettingsModel::rowCount(const QModelIndex &parent) const
 {
-    return SettingsSize;
+    return parent.isValid() ? 0 : SettingsSize;
 }
 
 QVariant GrblSettingsModel::data(const QModelIndex &index, int role) const
 {
-    if (const auto row = index.row(); isInRange(row)) {
-        switch (role) {
-        case SettingModelRoles::Data:
-            if (!m_data->userValues[row].isNull())
-                return dataWithValue(row, m_data->userValues[row]);
-            else
-                return dataByIndex(row);
-            break;
-        case SettingModelRoles::ControlType:
-            if (const auto row = index.row();
-                row >= IntSettintgsStartIndex && row < FloatSettingsStartIndex) {
-                return QVariant::fromValue(GrblSettingsModel::SettingType::Int);
-            } else if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
-                return QVariant::fromValue(GrblSettingsModel::SettingType::Float);
-            } else if (row >= BoolSettingsStartIndex && row < MaskSettingsStartIndex) {
-                return QVariant::fromValue(GrblSettingsModel::SettingType::Bool);
-            } else if (row >= MaskSettingsStartIndex && row < SettingsSize) {
-                return QVariant::fromValue(GrblSettingsModel::SettingType::Mask);
-            }
-            break;
-        case SettingModelRoles::Valid:
-            return QVariant::fromValue(!m_data->grblValues[row].isEmpty());
-        case SettingModelRoles::UserValue:
-            Q_ASSERT_X(false, "GrblSettingsModel::data",
-                       "Write only role userValue is attempted to read");
-            return { };
-        case SettingModelRoles::Changed:
-            return QVariant::fromValue(!m_data->userValues[row].isNull()
-                                       && !sameValue(row, m_data->userValues[row],
-                                                     valueByIndex(row)));
-        }
+    const auto row = index.row();
+    if (!isInRange(row))
+        return { };
+    switch (role) {
+    case SettingModelRoles::Data:
+        // An edit shows in place of the controller's value, with the same
+        // name and unit.
+        return settingData(row, m_data->userValues[row].value_or(m_data->values[row]));
+    case SettingModelRoles::ControlType:
+        return QVariant::fromValue(Descriptors[row].type);
+    case SettingModelRoles::Valid:
+        return !m_data->grblValues[row].isEmpty();
+    case SettingModelRoles::UserValue:
+        Q_ASSERT_X(false, "GrblSettingsModel::data",
+                   "Write only role userValue is attempted to read");
+        return { };
+    case SettingModelRoles::Changed:
+        return m_data->userValues[row].has_value()
+            && !sameValue(row, *m_data->userValues[row], m_data->values[row]);
     }
     return { };
 }
 
-const SettingBase *GrblSettingsModel::setting(int code) const
+std::optional<double> GrblSettingsModel::value(int code) const
 {
-    SettingBase *result = nullptr;
-    int row = -1;
-    const auto compare = [code](const QtGrbl::SettingBase &v) -> bool { return v.code() == code; };
-    if (auto it = std::find_if(IntSettings.begin(), IntSettings.end(), compare);
-        it != IntSettings.end()) {
-        row = IntSettintgsStartIndex + std::distance(IntSettings.begin(), it);
-        if (!m_data->grblValues[row].isEmpty())
-            result = it;
-    } else if (auto it = std::find_if(FloatSettings.begin(), FloatSettings.end(), compare);
-               it != FloatSettings.end()) {
-        row = FloatSettingsStartIndex + std::distance(FloatSettings.begin(), it);
-        if (!m_data->grblValues[row].isEmpty())
-            result = it;
-    } else if (auto it = std::find_if(BoolSettings.begin(), BoolSettings.end(), compare);
-               it != BoolSettings.cend()) {
-        row = BoolSettingsStartIndex + std::distance(BoolSettings.begin(), it);
-        if (!m_data->grblValues[row].isEmpty())
-            result = it;
-    } else if (auto it = std::find_if(MaskSettings.begin(), MaskSettings.end(), compare);
-               it != MaskSettings.end()) {
-        row = MaskSettingsStartIndex + std::distance(MaskSettings.begin(), it);
-        if (!m_data->grblValues[row].isEmpty())
-            result = it;
-    }
-
-    return result;
+    const auto row = rowOf(code);
+    if (!isInRange(row) || m_data->grblValues[row].isEmpty())
+        return std::nullopt;
+    return m_data->values[row];
 }
 
 QList<QByteArray> GrblSettingsModel::serialize(SerializeMode mode) const
 {
     QList<QByteArray> result;
     result.reserve(SettingsSize);
-    for (int i = 0; i < SettingsSize; ++i) {
+    for (const int row : WriteOrder) {
+        const bool edited = m_data->userValues[row].has_value();
+        const bool known = !m_data->grblValues[row].isEmpty();
         switch (mode) {
         case SerializeMode::All:
-            if (!m_data->userValues[i].isNull())
-                result.append(m_data->serializeUserValue(i));
-            else if (!m_data->grblValues[i].isEmpty())
-                result.append(m_data->grblValues[i]);
+            if (edited)
+                result.append(m_data->serializeUserValue(row));
+            else if (known)
+                result.append(m_data->grblValues[row]);
             break;
         case SerializeMode::Saved:
-            if (!m_data->grblValues[i].isEmpty())
-                result.append(m_data->grblValues[i]);
+            if (known)
+                result.append(m_data->grblValues[row]);
             break;
         case SerializeMode::Changed:
-            if (!m_data->userValues[i].isNull())
-                result.append(m_data->serializeUserValue(i));
+            if (edited)
+                result.append(m_data->serializeUserValue(row));
             break;
         }
     }
@@ -382,84 +357,49 @@ QList<QByteArray> GrblSettingsModel::serialize(SerializeMode mode) const
 
 bool GrblSettingsModel::parseItemData(const QByteArray &data)
 {
-    qDebug() << "parseItemData" << data;
     // The whole line: "$100=80.000", nothing before or after.
     static const QRegularExpression settingRegex("^\\$(\\d{1,3})=(\\S+)\\s*$");
-    bool result = false;
-    int row = -1;
-    int code = 0;
-    bool clearUserValue = false;
-    if (const auto match = settingRegex.match(QString::fromUtf8(data)); match.hasMatch()) {
-        qDebug() << "Has match";
-        code = match.captured(1).toInt(&result);
-        if (!result)
-            return result;
+    const auto match = settingRegex.match(QString::fromUtf8(data));
+    if (!match.hasMatch())
+        return false;
+    const int code = match.captured(1).toInt();
+    const int row = rowOf(code);
+    if (!isInRange(row))
+        return false; // Not a GRBL 1.1 setting: the caller reports it.
 
-        const auto compare = [code](const QtGrbl::SettingBase &v) -> bool {
-            return v.code() == code;
-        };
-        // Find the row first, then convert into a local: a malformed value
-        // changes nothing.
-        if (auto it = std::find_if(IntSettings.begin(), IntSettings.end(), compare);
-            it != IntSettings.end())
-            row = IntSettintgsStartIndex + std::distance(IntSettings.begin(), it);
-        else if (auto it = std::find_if(FloatSettings.begin(), FloatSettings.end(), compare);
-                 it != FloatSettings.end())
-            row = FloatSettingsStartIndex + std::distance(FloatSettings.begin(), it);
-        else if (auto it = std::find_if(BoolSettings.begin(), BoolSettings.end(), compare);
-                 it != BoolSettings.end())
-            row = BoolSettingsStartIndex + std::distance(BoolSettings.begin(), it);
-        else if (auto it = std::find_if(MaskSettings.begin(), MaskSettings.end(), compare);
-                 it != MaskSettings.end())
-            row = MaskSettingsStartIndex + std::distance(MaskSettings.begin(), it);
-        if (!isInRange(row))
-            return false; // Not a GRBL 1.1 setting: the caller reports it.
-        const auto text = match.captured(2);
-        QVariant value;
-        if (row >= FloatSettingsStartIndex && row < BoolSettingsStartIndex) {
-            const double number = QLocale::c().toDouble(text, &result);
-            result = result && std::isfinite(number) && number >= 0;
-            value = number;
-        } else {
-            const int number = QLocale::c().toInt(text, &result);
-            const bool isBool = row >= BoolSettingsStartIndex && row < MaskSettingsStartIndex;
-            result = result && number >= 0 && number <= (isBool ? 1 : 255);
-            value = number;
-        }
-        if (!result) {
-            qWarning() << "Ignoring malformed setting" << data;
-            return false;
-        }
-        if (row < FloatSettingsStartIndex)
-            IntSettings[row - IntSettintgsStartIndex].value = value.toInt();
-        else if (row < BoolSettingsStartIndex)
-            FloatSettings[row - FloatSettingsStartIndex].value = value.toDouble();
-        else if (row < MaskSettingsStartIndex)
-            BoolSettings[row - BoolSettingsStartIndex].value = value.toInt() != 0;
-        else
-            MaskSettings[row - MaskSettingsStartIndex].value = value.toInt();
-        // The readback confirms an edit (at GRBL's reported precision).
-        clearUserValue = !m_data->userValues[row].isNull()
-            && sameValue(row, m_data->userValues[row], valueByIndex(row));
-
-        qDebug() << "Row: " << row;
+    // Convert into a local first: a malformed value changes nothing.
+    const auto text = match.captured(2);
+    bool ok = false;
+    double value = 0;
+    if (Descriptors[row].type == Type::Float) {
+        value = numberLocale().toDouble(text, &ok);
+        ok = ok && std::isfinite(value) && value >= 0;
+    } else {
+        const int number = numberLocale().toInt(text, &ok);
+        ok = ok && number >= 0 && number <= (Descriptors[row].type == Type::Bool ? 1 : 255);
+        value = number;
     }
-    if (isInRange(row)) {
-        // Without the line ending, so serialized lines join cleanly.
-        m_data->grblValues[row] = data.trimmed();
-        // Clear a confirmed edit first: views and listeners refreshing on
-        // these signals must already see GRBL's value, not the edit.
-        if (clearUserValue)
-            m_data->userValues[row].clear();
-        emit dataChanged(index(row), index(row),
-                         { SettingModelRoles::Data, SettingModelRoles::Valid,
-                           SettingModelRoles::Changed });
-        emit settingUpdated(code);
-        if (clearUserValue)
-            emit hasChangesChanged();
+    if (!ok) {
+        qWarning() << "Ignoring malformed setting" << data;
+        return false;
     }
-
-    return result;
+    m_data->values[row] = value;
+    // The readback confirms an edit (at GRBL's reported precision).
+    const auto &edit = m_data->userValues[row];
+    const bool clearUserValue = edit && sameValue(row, *edit, value);
+    // Without the line ending, so serialized lines join cleanly.
+    m_data->grblValues[row] = data.trimmed();
+    // Clear a confirmed edit first: views and listeners refreshing on these
+    // signals must already see GRBL's value, not the edit.
+    if (clearUserValue)
+        m_data->userValues[row].reset();
+    emit dataChanged(index(row), index(row),
+                     { SettingModelRoles::Data, SettingModelRoles::Valid,
+                       SettingModelRoles::Changed });
+    emit settingUpdated(code);
+    if (clearUserValue)
+        emit hasChangesChanged();
+    return true;
 }
 
 void GrblSettingsModel::clear()
@@ -468,85 +408,63 @@ void GrblSettingsModel::clear()
     // edits staged for this one, and tell listeners (jog limits, feed) the
     // values are unknown again.
     const bool hadChanges = hasChanges();
-    for (auto &setting : m_data->grblValues)
-        setting.clear();
-    for (auto &value : m_data->userValues)
-        value.clear();
+    m_data->grblValues.fill({ });
+    m_data->userValues.fill(std::nullopt);
     emit dataChanged(index(0), index(SettingsSize - 1),
                      { SettingModelRoles::Data, SettingModelRoles::Valid,
                        SettingModelRoles::Changed });
     if (hadChanges)
         emit hasChangesChanged();
-    for (int row = 0; row < SettingsSize; ++row)
-        if (const auto code = codeByIndex(row))
-            emit settingUpdated(*code);
+    for (const auto &descriptor : Descriptors)
+        emit settingUpdated(descriptor.code);
 }
 
 bool GrblSettingsModel::setData(const QModelIndex &index, const QVariant &value, int role)
 {
-    if (role != SettingModelRoles::UserValue)
+    const auto row = index.row();
+    if (role != SettingModelRoles::UserValue || !isInRange(row))
         return false;
 
-    if (const auto row = index.row(); isInRange(row)) {
-        qDebug() << "set value" << row << value;
-        // Invalid text counts as no edit: Apply leaves that setting alone.
-        auto typed = typedUserValue(row, value);
-        if (!value.isNull() && typed.isNull())
-            qDebug() << "Ignoring incomplete or invalid value" << value;
-        // The controller's own value is no edit (once it is known).
-        if (!typed.isNull() && !m_data->grblValues[row].isEmpty()
-            && sameValue(row, typed, valueByIndex(row)))
-            typed = QVariant();
-        if (m_data->userValues[row] != typed) {
-            m_data->userValues[row] = typed;
-            auto roles = QList<int>{ SettingModelRoles::Changed };
-            // A reset shows the controller's value again. Invalid text does
-            // not: refreshing the field would overwrite what is being typed.
-            if (value.isNull())
-                roles << SettingModelRoles::Data;
-
-            emit dataChanged(index, index, roles);
-            emit hasChangesChanged();
-            return true;
-        } else if (typed.isNull()) {
-
-            emit dataChanged(index, index, { SettingModelRoles::Changed });
-            emit hasChangesChanged();
-            return true;
-        }
+    // Invalid text counts as no edit: Apply leaves that setting alone.
+    auto typed = typedUserValue(row, value);
+    if (!value.isNull() && !typed)
+        qDebug() << "Ignoring incomplete or invalid value" << value;
+    // The controller's own value is no edit (once it is known).
+    if (typed && !m_data->grblValues[row].isEmpty()
+        && sameValue(row, *typed, m_data->values[row])) {
+        typed.reset();
+    }
+    if (m_data->userValues[row] != typed) {
+        m_data->userValues[row] = typed;
+        auto roles = QList<int>{ SettingModelRoles::Changed };
+        // A reset shows the controller's value again. Invalid text does not:
+        // refreshing the field would overwrite what is being typed.
+        if (value.isNull())
+            roles << SettingModelRoles::Data;
+        emit dataChanged(index, index, roles);
+        emit hasChangesChanged();
+        return true;
+    }
+    if (!typed) {
+        emit dataChanged(index, index, { SettingModelRoles::Changed });
+        emit hasChangesChanged();
+        return true;
     }
     return false;
 }
 
 void GrblSettingsModel::resetChanges()
 {
-    for (auto &setting : m_data->userValues)
-        setting.clear();
+    m_data->userValues.fill(std::nullopt);
     emit dataChanged(index(0), index(SettingsSize - 1),
                      { SettingModelRoles::Data, SettingModelRoles::Changed });
     emit hasChangesChanged();
 }
 
-GrblSettingsSortingModel::GrblSettingsSortingModel(QObject *parent) : QSortFilterProxyModel(parent)
-{
-}
-
-bool GrblSettingsSortingModel::lessThan(const QModelIndex &sourceLeft,
-                                        const QModelIndex &sourceRight) const
-{
-    const auto codeLeft = codeByIndex(sourceLeft.row());
-    const auto codeRight = codeByIndex(sourceRight.row());
-    return *codeLeft < *codeRight;
-}
-
 bool GrblSettingsModel::hasChanges() const
 {
-    for (const auto &userValue : m_data->userValues) {
-        if (!userValue.isNull())
-            return true;
-    }
-
-    return false;
+    return std::any_of(m_data->userValues.cbegin(), m_data->userValues.cend(),
+                       [](const auto &edit) { return edit.has_value(); });
 }
 
 } // namespace QtGrbl

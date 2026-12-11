@@ -59,9 +59,8 @@ class HeightMap
 {
 public:
     static constexpr size_t MaximumVertices = 1000000;
-    // Legacy Catmull-Rom interpolation; NaN for invalid/uncovered queries.
-    double interpolate2D(double x, double y) const;
-    // Bounded interpolation for machining: no cubic overshoot between samples.
+    // Bounded interpolation for machining: never above or below the samples
+    // around it. NaN for invalid/uncovered queries.
     double interpolateBilinear(double x, double y) const;
     bool setVertexHeight(int column, int row, double z);
     bool isValid() const;

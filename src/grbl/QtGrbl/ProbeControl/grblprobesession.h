@@ -86,7 +86,6 @@ public:
     int samples() const { return m_samples; }
 
     bool zeroFound() const { return m_zeroFound; }
-    const ProbeZeroReference &zeroReference() const { return m_zeroReference; }
     // A non-finite reference forgets the zero instead.
     void setZeroReference(const ProbeZeroReference &reference);
     // The position or the offsets may have changed: disconnect, reboot,

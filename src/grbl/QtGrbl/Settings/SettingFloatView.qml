@@ -25,6 +25,9 @@
 import QtQuick
 
 SettingUnitView {
+    // C locale, like the parser. The validator still accepts a group
+    // separator ("1,500"); the model refuses it, so such text is no edit
+    // (never 1500).
     validator: DoubleValidator {
         notation: DoubleValidator.StandardNotation
         decimals: 3

@@ -57,10 +57,6 @@ class GrblGCodeState : public GrblAbstractDataModel
                    setSpindleState NOTIFY spindleStateChanged)
     Q_PROPERTY(QtGrbl::GrblGCodeState::CoolantState coolantState READ coolantState WRITE
                    setCoolantState NOTIFY coolantStateChanged)
-    Q_PROPERTY(bool cutterRadiusCompensation READ cutterRadiusCompensation WRITE
-                   setCutterRadiusCompensation NOTIFY cutterRadiusCompensationChanged)
-    Q_PROPERTY(bool arcIJKDistanceMode READ arcIJKDistanceMode WRITE setArcIJKDistanceMode NOTIFY
-                   arcIJKDistanceModeChanged)
 
     // Display text: the G/M code and a short name, or "-" while the state is
     // not read. Each also changes with isValid and the language (retranslate()).
@@ -149,10 +145,6 @@ public:
 
     QtGrbl::GrblGCodeState::CoolantState coolantState() const { return m_coolantState; }
 
-    bool cutterRadiusCompensation() const { return m_cutterRadiusCompensation; }
-
-    bool arcIJKDistanceMode() const { return m_arcIJKDistanceMode; }
-
     QString motionModeString() const;
     QString planeSelectString() const;
     QString distanceModeString() const;
@@ -176,8 +168,6 @@ public:
     void setProgramMode(QtGrbl::GrblGCodeState::ProgramMode programMode);
     void setSpindleState(QtGrbl::GrblGCodeState::SpindleState spindleState);
     void setCoolantState(QtGrbl::GrblGCodeState::CoolantState coolantState);
-    void setCutterRadiusCompensation(bool cutterRadiusCompensation);
-    void setArcIJKDistanceMode(bool arcIJKDistanceMode);
 
 signals:
     void toolNumberChanged();
@@ -192,8 +182,6 @@ signals:
     void programModeChanged();
     void spindleStateChanged();
     void coolantStateChanged();
-    void cutterRadiusCompensationChanged();
-    void arcIJKDistanceModeChanged();
 
 protected:
     bool parseData() override;
@@ -211,10 +199,6 @@ private:
     SpindleState m_spindleState;
     CoolantState m_coolantState;
     int m_coordinateSystem;
-    bool m_cutterRadiusCompensation;
-    bool m_arcIJKDistanceMode;
     bool m_wasValid = false;
 };
 } // namespace QtGrbl
-
-//Q_DECLARE_METATYPE(QtGrbl::GrblGCodeState)

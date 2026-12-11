@@ -26,7 +26,6 @@
 #include "grblheightmap.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <limits>
 
@@ -43,13 +42,6 @@ double tolerance(double a, double b)
 {
     return 16 * std::numeric_limits<double>::epsilon()
         * std::max({ 1.0, std::abs(a), std::abs(b) });
-}
-double cubic(const std::array<double, 4> &p, double t)
-{
-    return p[1]
-        + 0.5 * t
-        * (p[2] - p[0]
-           + t * (2 * p[0] - 5 * p[1] + 4 * p[2] - p[3] + t * (3 * (p[1] - p[2]) + p[3] - p[0])));
 }
 double blend(double a, double b, double t)
 {
@@ -164,24 +156,6 @@ double HeightMap::interpolateBilinear(double x, double y) const
         return missing;
     const double result = blend(blend(value(column, row), value(column + 1, row), tx),
                                 blend(value(column, row + 1), value(column + 1, row + 1), tx), ty);
-    return std::isfinite(result) ? result : missing;
-}
-
-double HeightMap::interpolate2D(double x, double y) const
-{
-    int column, row;
-    double tx, ty;
-    if (!cell(x, y, column, row, tx, ty))
-        return missing;
-    std::array<double, 4> rows;
-    for (int j = 0; j < 4; ++j) {
-        std::array<double, 4> samples;
-        for (int i = 0; i < 4; ++i)
-            samples[i] = value(std::clamp(column + i - 1, 0, m_size.columns - 1),
-                               std::clamp(row + j - 1, 0, m_size.rows - 1));
-        rows[j] = cubic(samples, tx);
-    }
-    const double result = cubic(rows, ty);
     return std::isfinite(result) ? result : missing;
 }
 } // namespace QtGrbl

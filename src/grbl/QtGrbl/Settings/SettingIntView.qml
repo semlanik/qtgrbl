@@ -28,5 +28,7 @@ SettingUnitView {
     // The lowest value GRBL accepts (3 µs for the $0 step pulse, settings.c).
     property int minimum: 0
     // GRBL stores a byte; C locale, like the parser ("1.000" is not 1000).
+    // The validator still accepts "1,0"-style grouping: the model refuses
+    // it, so such text is no edit.
     validator: IntValidator { bottom: minimum; top: 255; locale: "C" }
 }

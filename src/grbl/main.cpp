@@ -34,8 +34,6 @@
 #include "grbllanguage.h"
 #include "grblserial.h"
 
-#include <QSurfaceFormat>
-//#include <QQuick3D>
 
 int main(int argc, char *argv[])
 {
@@ -46,7 +44,6 @@ int main(int argc, char *argv[])
                                           + QLatin1StringView(font));
     // Blueprint drawing style; controls it does not define fall back to Basic.
     QQuickStyle::setStyle(QStringLiteral("Blueprint"));
-    //    QSurfaceFormat::setDefaultFormat(QQuick3D::idealSurfaceFormat());
     // All talking to GRBL runs in its own thread: the transport and the
     // controller driving it (jobs, probing, stops, polling), so a busy GUI
     // never delays a stop or a deadline. The GUI side follows them through

@@ -815,7 +815,7 @@
 <context>
     <name>GrblSettingsModel</name>
     <message>
-        <location filename="../QtGrbl/grblsettingsmodel.cpp" line="+37"/>
+        <location filename="../QtGrbl/grblsettingsmodel.cpp" line="+52"/>
         <source>Step pulse time</source>
         <translation>Schrittimpulsdauer</translation>
     </message>
@@ -831,7 +831,7 @@
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1"/>
+        <location line="+16"/>
         <source>ms</source>
         <translation>ms</translation>
     </message>
@@ -841,46 +841,46 @@
         <translation>Entprellzeit Referenzfahrt</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-9"/>
         <source>Junction deviation</source>
         <translation>Eckenabweichung</translation>
     </message>
     <message>
         <location line="+0"/>
         <location line="+1"/>
-        <location line="+3"/>
-        <location line="+12"/>
+        <location line="+9"/>
+        <location line="+13"/>
         <location line="+1"/>
         <location line="+1"/>
         <source>mm</source>
         <translation>mm</translation>
     </message>
     <message>
-        <location line="-17"/>
+        <location line="-24"/>
         <source>Arc tolerance</source>
         <translation>Bogentoleranz</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+6"/>
         <source>Homing feed</source>
         <translation>Referenzfahrt: Vorschub</translation>
     </message>
     <message>
         <location line="+0"/>
         <location line="+1"/>
-        <location line="+7"/>
+        <location line="+9"/>
         <location line="+1"/>
         <location line="+1"/>
         <source>mm/min</source>
         <translation>mm/min</translation>
     </message>
     <message>
-        <location line="-9"/>
+        <location line="-11"/>
         <source>Homing seek</source>
         <translation>Referenzfahrt: Suchgeschwindigkeit</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Homing pulloff</source>
         <translation>Referenzfahrt: Freifahrweg</translation>
     </message>
@@ -901,7 +901,7 @@
         <translation>Min. Spindeldrehzahl</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Step per millimeter X</source>
         <translation>Schritte pro mm X</translation>
     </message>
@@ -975,7 +975,7 @@
         <translation>Max. Verfahrweg Z</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-29"/>
         <source>Step enable invert</source>
         <translation>Enable-Signal invertieren</translation>
     </message>
@@ -990,7 +990,7 @@
         <translation>Tastereingang invertieren</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+4"/>
         <source>Report inches</source>
         <translation>Berichte in Zoll</translation>
     </message>
@@ -1010,12 +1010,12 @@
         <translation>Referenzfahrt</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+8"/>
         <source>Laser mode</source>
         <translation>Lasermodus</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-19"/>
         <source>Step port invert</source>
         <translation>Schrittsignale invertieren</translation>
     </message>
@@ -1025,12 +1025,12 @@
         <translation>Richtung invertieren</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+4"/>
         <source>Status report</source>
         <translation>Statusbericht</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+7"/>
         <source>Homing dir invert</source>
         <translation>Referenzrichtung invertieren</translation>
     </message>
@@ -1063,7 +1063,7 @@
         <translation>Die Werte werden mit $$ vom Controller gelesen. Geänderte Werte werden markiert; „Übernehmen“ schreibt nur diese und liest die Einstellungen neu. „Speichern unter…“ speichert alle Einstellungen samt Änderungen in einer .sgrbl-Datei. „Abbrechen“ verwirft die Änderungen.</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+90"/>
         <source>Apply</source>
         <translation>Übernehmen</translation>
     </message>
@@ -1122,7 +1122,7 @@
 <context>
     <name>JogTextInput</name>
     <message>
-        <location filename="../QtGrbl/JogControl/JogTextInput.qml" line="+64"/>
+        <location filename="../QtGrbl/JogControl/JogTextInput.qml" line="+66"/>
         <source>Value out of bounds</source>
         <translation>Wert außerhalb der Grenzen</translation>
     </message>
@@ -1248,7 +1248,7 @@
         <translation>Protokoll</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+59"/>
         <source>Command line</source>
         <translation>Befehlszeile</translation>
     </message>
@@ -1528,7 +1528,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblController</name>
     <message>
-        <location filename="../QtGrbl/grblcontroller.cpp" line="+102"/>
+        <location filename="../QtGrbl/grblcontroller.cpp" line="+103"/>
         <location line="+12"/>
         <source>Controller response timed out</source>
         <translation>Zeitüberschreitung bei der Controller-Antwort</translation>
@@ -1539,7 +1539,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Wird beendet</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+55"/>
         <source>Application closing</source>
         <translation>Anwendung wird beendet</translation>
     </message>
@@ -1549,23 +1549,23 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Einstellungen können nur übernommen werden, wenn die Maschine im Leerlauf ist</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+55"/>
         <source>Operation cancelled</source>
         <translation>Vorgang abgebrochen</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="-13"/>
         <source>An operation is already active</source>
         <translation>Es läuft bereits ein Vorgang</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+472"/>
+        <location line="+502"/>
         <source>Wait until the machine has stopped</source>
         <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
-        <location line="-468"/>
+        <location line="-474"/>
         <source>Select a G-code file first</source>
         <translation>Zuerst eine G-Code-Datei wählen</translation>
     </message>
@@ -1590,7 +1590,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ein vollständiger Maschinenzustand im Zustand Bereit ist erforderlich</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+38"/>
         <source>Controller rejected a command: %1</source>
         <translation>Der Controller hat einen Befehl abgelehnt: %1</translation>
     </message>
@@ -1626,17 +1626,17 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="-311"/>
+        <location line="-321"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Command queue cleared</source>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+607"/>
+        <location line="+625"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>
@@ -1649,7 +1649,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+90"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+84"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Die Karte ist im Speicher, aber das automatische Speichern ist fehlgeschlagen: %1</translation>
     </message>
@@ -1659,12 +1659,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Vor der Dateiauswahl den laufenden Vorgang abwarten</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+16"/>
         <source>File not found: %1</source>
         <translation>Datei nicht gefunden: %1</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+11"/>
         <source>Unable to open file %1: %2</source>
         <translation>Datei %1 kann nicht geöffnet werden: %2</translation>
     </message>
@@ -1672,7 +1672,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblGCodeState</name>
     <message>
-        <location filename="../QtGrbl/grblgcodestate.cpp" line="+403"/>
+        <location filename="../QtGrbl/grblgcodestate.cpp" line="+379"/>
         <source>rapid</source>
         <translation>Eilgang</translation>
     </message>
@@ -1800,7 +1800,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblProbeController</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+145"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+156"/>
         <source>Map dimensions must be finite and positive</source>
         <translation>Kartenabmessungen müssen endlich und positiv sein</translation>
     </message>
@@ -1815,7 +1815,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ungültige Antastkonfiguration: endliche Grenzen, mindestens 2 Punkte pro Achse, positiver Vorschub und Sicherheitshöhe über der Tiefe sind erforderlich</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+15"/>
         <source>A completed map and local file are required</source>
         <translation>Eine vollständige Karte und eine lokale Datei sind erforderlich</translation>
     </message>
@@ -1830,7 +1830,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Eine lokale Kartendatei ist erforderlich</translation>
     </message>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+10"/>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+12"/>
         <source>Unable to read map file or file too large</source>
         <translation>Kartendatei nicht lesbar oder zu groß</translation>
     </message>
@@ -1843,12 +1843,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblProbeSession</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+66"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+67"/>
         <source>Probe command timed out</source>
         <translation>Zeitüberschreitung beim Tastbefehl</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+60"/>
         <source>Invalid probing configuration: finite bounds, 2+ points per axis, positive feed, and clearance above depth are required</source>
         <translation>Ungültige Antastkonfiguration: endliche Grenzen, mindestens 2 Punkte pro Achse, positiver Vorschub und Sicherheitshöhe über der Tiefe sind erforderlich</translation>
     </message>
@@ -1903,7 +1903,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Innerhalb der Software-Endschalter ist unter der aktuellen Position kein Z-Weg mehr frei</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+8"/>
         <location line="+44"/>
         <location line="+14"/>
         <source>Invalid Find Z 0 configuration</source>
