@@ -25,37 +25,18 @@
 
 #pragma once
 
-#include <QDateTime>
 #include <QObject>
 #include <QtQmlIntegration>
 
 namespace QtGrbl {
 
-class GrblConsoleRecord : public QObject
-{
-    Q_OBJECT
-    QML_ELEMENT
-    QML_UNCREATABLE("Only can be created in C++")
+//! The kind of a console record, exposed to QML as GrblConsoleRecord.Command...
+namespace GrblConsoleRecord {
+Q_NAMESPACE
+QML_ELEMENT
 
-    Q_PROPERTY(Type type READ type CONSTANT)
-    Q_PROPERTY(QDateTime timestamp READ timestamp CONSTANT)
-    Q_PROPERTY(QString log READ log CONSTANT)
-public:
-    enum Type { Command, Response, Status };
-    Q_ENUM(Type)
-
-    GrblConsoleRecord(Type type, const QDateTime &timestamp, const QString &log);
-
-    Type type() const { return m_type; }
-
-    QDateTime timestamp() const { return m_timestamp; }
-
-    QString log() const { return m_log; }
-
-private:
-    Type m_type;
-    QDateTime m_timestamp;
-    QString m_log;
-};
+enum Type { Command, Response, Status };
+Q_ENUM_NS(Type)
+} // namespace GrblConsoleRecord
 
 } // namespace QtGrbl

@@ -26,10 +26,37 @@
 #pragma once
 #include "grblmachinesnapshot.h"
 #include "grblprobecontroller.h"
+#include "grblprobesession.h"
 #include <QRegularExpression>
 #include <cmath>
 
 namespace TestSupport {
+// A probe controller with its own session in this thread, driven as
+// GrblEngine drives the session: the operation's settings are the
+// controller's, and the test plays GRBL.
+class ProbeHarness : public QtGrbl::GrblProbeController
+{
+public:
+    ProbeHarness() { attach(&m_session); }
+    QtGrbl::GrblProbeSession *session() { return &m_session; }
+    bool begin(const QtGrbl::MachineSnapshot &context)
+    {
+        return m_session.begin(settings(), context);
+    }
+    bool beginFindZero(const QtGrbl::MachineSnapshot &context)
+    {
+        return m_session.beginFindZero(settings(), context);
+    }
+    void receiveResponse(const QByteArray &response) { m_session.receiveResponse(response); }
+    void commandFinished(const QByteArray &command, bool success)
+    {
+        m_session.commandFinished(command, success);
+    }
+    void abort(const QString &reason) { m_session.abort(reason); }
+
+private:
+    QtGrbl::GrblProbeSession m_session;
+};
 inline QByteArray number(double value)
 {
     return QByteArray::number(value, 'g', 17);
@@ -83,11 +110,12 @@ inline void foundZero(QtGrbl::GrblProbeController &probe, const QtGrbl::MachineS
     foundZero(probe, state.offset, state.coordinateSystem);
 }
 // Finds the zero first unless the test already did.
-inline bool completeScan(QtGrbl::GrblProbeController &probe, const QtGrbl::MachineSnapshot &state,
+inline bool completeScan(ProbeHarness &probe, const QtGrbl::MachineSnapshot &state,
                          QByteArrayList *transcript = nullptr)
 {
     QByteArrayList requests;
-    const auto connection = QObject::connect(&probe, &QtGrbl::GrblProbeController::commandRequested,
+    const auto connection = QObject::connect(probe.session(),
+                                             &QtGrbl::GrblProbeSession::commandRequested,
                                              &probe, [&](const QByteArray &command) {
                                                  requests.append(command);
                                              });

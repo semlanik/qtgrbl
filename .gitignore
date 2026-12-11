@@ -83,3 +83,6 @@ AGENTS.md
 CODE_REVIEW.md
 TODO.md
 tests/review/
+
+# Local investigations: session logs and firmware excerpts
+investigations/

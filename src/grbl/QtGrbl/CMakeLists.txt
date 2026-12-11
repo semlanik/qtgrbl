@@ -27,18 +27,22 @@ qt_add_qml_module(QtGrbl
         Settings/SettingUnitView.qml
         Settings/SettingFloatView.qml
         Settings/SettingBoolView.qml
-        Settings/SettingMaskView.qml
         ProbeControl/ProbeView.qml
         ProbeControl/ProbeDialog.qml
         WorkEnvelopeView.qml
     SOURCES
         JogControl/grbljogcontroller.cpp JogControl/grbljogcontroller.h
         JogControl/grblmachinereference.h
+        JogControl/grbljogsequencer.cpp JogControl/grbljogsequencer.h
         grblserial.cpp grblserial.h
+        grblconnection.cpp grblconnection.h
+        grblresponse.h
+        grblpositiontracker.cpp grblpositiontracker.h
         grblgcodestate.cpp grblgcodestate.h
-        grblconsolerecord.cpp grblconsolerecord.h
+        grblconsolerecord.h
         grblstatus.cpp grblstatus.h
         grblengine.cpp grblengine.h
+        grblcontroller.cpp grblcontroller.h
         grblconsole.cpp grblconsole.h
         grblsettingsmodel.h grblsettingsmodel.cpp
         grblerrorcodemapper.h grblerrorcodemapper.cpp
@@ -46,10 +50,12 @@ qt_add_qml_module(QtGrbl
         grbllanguage.h grbllanguage.cpp
         digitalnumberdisplay.h digitalnumberdisplay.cpp
         ProbeControl/grblprobecontroller.cpp ProbeControl/grblprobecontroller.h
+        ProbeControl/grblprobesession.cpp ProbeControl/grblprobesession.h
         ProbeControl/grblnumeric.h
         ProbeControl/grblmachinesnapshot.cpp ProbeControl/grblmachinesnapshot.h
         ProbeControl/grblgcodecompensator.cpp ProbeControl/grblgcodecompensator.h
         ProbeControl/grblheightmap.h ProbeControl/grblheightmap.cpp
+        ProbeControl/grblheightmapstore.h ProbeControl/grblheightmapstore.cpp
         ProbeControl/grblheightmapsurface.h ProbeControl/grblheightmapsurface.cpp
 )
 

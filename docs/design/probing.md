@@ -1,11 +1,15 @@
 # Probing and compensation
 
-Sources: `src/grbl/QtGrbl/ProbeControl/`, `grblengine.{h,cpp}` and the related
+Sources: `src/grbl/QtGrbl/ProbeControl/`, `grblcontroller.{h,cpp}` and the related
 test suites described in [build and checks](build-and-checks.md).
 
 ## Workflow and coordinate frame
 
-`GrblEngine.probe` owns configuration, scan progress and completed maps. Progress
+`GrblEngine.probe` (`GrblProbeController`, GUI thread) owns configuration and
+completed maps, and mirrors progress, the found zero and the compensation
+switch from `GrblProbeSession` (hardware thread), which runs the session and
+holds its own copy of the active map. Turning compensation on sends the map
+along; a finished scan comes back as a value (`scanCompleted`). Progress
 returns to 0 whenever the map is dropped (a grid change, a new scan) or a scan
 is cancelled; a loaded map shows 100 %. The
 probe dialog configures an XY rectangle, columns/rows, absolute work-coordinate
@@ -38,8 +42,8 @@ without a feed (error:22). G0 and G80 are kept. The compensator's final
 restore does the same.
 
 Each command has a deadline: G38.2 gets its travel time plus 15 s, other
-commands 300 s. It pauses while GRBL reports `Hold` or `Door`
-(`GrblProbeController::setHeld`), and the engine's 30 s silence watchdog also
+commands 300 s. Each status report of `Hold` or `Door` restarts it
+(`GrblProbeSession::holdReported`), and the controller's 30 s silence watchdog also
 applies (see the transport note).
 
 A map becomes usable only after the entire scan and restoration succeed.
@@ -52,7 +56,7 @@ once it has stopped (see the transport note).
 `GrblEngine::findZero()` (the Work zero section's **Find Z 0** and the probe
 dialog's) runs a probe session like a scan: same ownership, snapshot, deadlines,
 hold handling, and hold-then-reset stop on Cancel. It never touches the map, its
-progress or the compensation switch. `GrblProbeController::beginFindZero()` sends
+progress or the compensation switch. `GrblProbeSession::beginFindZero()` sends
 `G21 G90 G94 M5`, then `G91 G38.2 Z-<distance> F<probe feed>`: relative, since
 the old zero may be anything. With soft limits (`$20=1`, `$132` known) the
 distance stops short of machine Z -`$132`, because GRBL checks a probe's target
@@ -81,7 +85,8 @@ system, or a total Z offset off by more than `positionTolerance(2)`, means a
 G10/G92/G43.1 since (console, job, `$N` lines) or a soft reset, which clears
 G92 and the tool length offset (`gc_init()`). The scan is refused and the
 zero forgotten. Comparing offsets needs no command parsing.
-The engine forgets it where the offsets cannot show the change: disconnect, a
+`GrblPositionTracker` (controller-owned) forgets it where the offsets cannot show
+the change, through `positionLost`/`homingCompleted`: disconnect, a
 reboot (`controllerRebooted`), an acknowledged `$H` (homing redefines machine
 coordinates) or `$100`–`$102` write (steps/mm rescale it), an `ALARM:` that
 loses position (all but 2, 4 and 5, as `alarmKeepsPosition()`), an `Alarm`
@@ -113,8 +118,8 @@ again. "Reset to 0" (`G92 X0 Y0 Z0`) afterwards replaces the Z zero again.
 `HeightMap` stores double Z values row-major: `row * columns + column`.
 Rectangular grids require at least 2×2 vertices; missing samples are NaN and
 cannot form a valid map. Index/allocation bounds and finite rectangle endpoints
-are validated. `interpolate2D()` retains Catmull-Rom behavior for existing callers;
-`interpolateBilinear()` drives machining and stays within the local sample range.
+are validated. `interpolateBilinear()` is the only interpolation: it drives
+machining and stays within the local sample range; the preview draws the samples.
 Invalid/uncovered queries return NaN; only roundoff at rectangle edges is clamped.
 
 Maps store measured **work Z**, so generated `Z = nominal Z + measured surface Z`
@@ -133,7 +138,9 @@ coordinate shifts.
 Load [`tests/data/probe-mesh-demo.json`](../../tests/data/probe-mesh-demo.json)
 with **Load grid…** for the synthetic 9×7 surface used by the GPU preview test.
 
-`ProbeView.qml` displays complete scanned or loaded grids. `HeightMapSurface`
+`ProbeView.qml` displays complete scanned or loaded grids. `ProbeDialog` loads it
+only while the dialog is visible, so the `View3D` and its multisampled target
+are not kept when the dialog is closed (camera and view options reset). `HeightMapSurface`
 builds triangles from adjacent row-major samples, centers XY and the height
 midpoint in double, then uploads display floats. `minimumHeight`/`maximumHeight`
 retain the uncentered work Z minus reference Z for the legend. Normalized height

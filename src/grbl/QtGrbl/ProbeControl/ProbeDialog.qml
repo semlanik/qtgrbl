@@ -191,14 +191,19 @@ Popup {
                               : qsTr("Run Find Z 0 before probing the grid")
                     }
                 }
-                ProbeView {
-                    objectName: "probeView"
+                // The 3D view (View3D, height-map mesh, multisampled
+                // offscreen target) exists only while the dialog is shown.
+                Loader {
                     Layout.row: 0
                     Layout.column: panels.columns - 1
                     Layout.fillWidth: true
                     Layout.minimumWidth: 300
                     Layout.preferredHeight: 360
-                    controller: root.probe
+                    active: root.visible
+                    sourceComponent: ProbeView {
+                        objectName: "probeView"
+                        controller: root.probe
+                    }
                 }
             }
         }

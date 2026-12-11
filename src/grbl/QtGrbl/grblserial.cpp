@@ -24,12 +24,9 @@
  */
 
 #include "grblserial.h"
-#include "grblalarmcodemapper.h"
-#include "grblerrorcodemapper.h"
 
 #include <QDebug>
 #include <QSerialPort>
-#include <QSerialPortInfo>
 #include <qloggingcategory.h>
 #include <utility>
 
@@ -38,54 +35,21 @@ Q_STATIC_LOGGING_CATEGORY(SerialDumps, "qtgrbl.serial.dump")
 
 using namespace QtGrbl;
 
-GrblSerial::GrblSerial() : QObject()
-{
-    updatePortList();
-}
+GrblSerial::GrblSerial() : QObject() { }
 
 GrblSerial::~GrblSerial()
 {
     disconnectPort();
 }
 
-void GrblSerial::updatePortList()
-{
-    m_portList.clear();
-    emit portListChanged();
-
-    auto ports = QSerialPortInfo::availablePorts();
-    for (const auto &port : ports)
-        m_portList.append(port.portName());
-    emit portListChanged();
-}
-
-void GrblSerial::connectPort()
-{
-    GrblSerial::connectPort(m_selectedPort);
-}
-
-void GrblSerial::connectPort(int portIndex)
+bool GrblSerial::connectPortName(const QString &name)
 {
     if (m_port) {
         qCritical() << "Port is already opened" << m_port->portName();
-        return;
-    }
-
-    // The index is into the list the user picked from. Enumerating again here
-    // could shift the index onto another port when one is plugged in or out.
-    if (portIndex >= m_portList.size() || portIndex < 0) {
-        qCritical() << "invalid port index" << portIndex;
-        emit isConnectedChanged();
-        return;
-    }
-    connectPortName(m_portList[portIndex]);
-}
-
-bool GrblSerial::connectPortName(const QString &name)
-{
-    if (m_port)
         return false;
-    m_port = std::make_unique<QSerialPort>(name);
+    }
+    // A child: it moves with the transport to another thread.
+    m_port = std::make_unique<QSerialPort>(name, this);
     m_port->setBaudRate(QSerialPort::Baud115200);
     m_port->setFlowControl(QSerialPort::NoFlowControl);
     m_port->setDataBits(QSerialPort::Data8);
@@ -95,11 +59,11 @@ bool GrblSerial::connectPortName(const QString &name)
     if (!m_port->open(QSerialPort::ReadWrite)) {
         qCritical() << "Unable to open" << m_port->portName() << m_port->errorString();
         m_port.reset();
-        emit isConnectedChanged();
+        emit isConnectedChanged(false);
         return false;
     }
 
-    emit isConnectedChanged();
+    emit isConnectedChanged(true);
     setStatus(Status::Idle);
 
     QObject::connect(m_port.get(), &QSerialPort::readyRead, this, [this]() {
@@ -110,12 +74,15 @@ bool GrblSerial::connectPortName(const QString &name)
 
             // GRBL resets itself (mc_reset(), then the banner) after these:
             // that banner is no reboot.
-            if (grblData.startsWith("[MSG:Disabled]")
-                || grblData.startsWith("[MSG:Restoring defaults]")) {
+            const GrblResponse reply(grblData);
+            if (reply.is(GrblResponse::Kind::Message)
+                && (reply.message() == "Disabled" || reply.message() == "Restoring defaults")) {
                 m_bannerExpected = true;
             }
             emit responseReceived(grblData);
-            if (grblData.trimmed() == "ok") {
+            emit replyReceived(reply);
+            switch (reply.kind()) {
+            case GrblResponse::Kind::Ok:
                 if (m_status == Status::Busy && !m_activeCommand.isEmpty()) {
                     const auto command = m_activeCommand;
                     m_activeCommand.clear();
@@ -123,9 +90,8 @@ bool GrblSerial::connectPortName(const QString &name)
                     emit commandFinished(command, true);
                     processQueue();
                 }
-                continue;
-            }
-            if (grblData.startsWith("Grbl ")) {
+                break;
+            case GrblResponse::Kind::Banner:
                 if (!std::exchange(m_bannerExpected, false))
                     emit controllerRebooted();
                 discardPendingCommands();
@@ -134,17 +100,13 @@ bool GrblSerial::connectPortName(const QString &name)
                 // is cleared, or its popup could no longer be dismissed.
                 if (m_status != Status::Alarm)
                     setStatus(Status::Idle);
-                continue;
-            }
-
-            static constexpr QByteArrayView AlarmIdentifier("ALARM:");
-            if (grblData.startsWith(AlarmIdentifier)) {
+                break;
+            case GrblResponse::Kind::Alarm: {
                 qCritical() << "Alarm occured: " << QString::fromLatin1(grblData)
                             << " active command: " << m_activeCommand;
-                const int alarmCode = std::atoi(grblData.data() + AlarmIdentifier.size());
-                qCritical("%s. %s",
-                          qPrintable(GrblAlarmCodeMapper::instance()->getString(alarmCode)),
-                          qPrintable(GrblAlarmCodeMapper::instance()->getDetails(alarmCode)));
+                // Described by GrblConnection: the code mappers are QML
+                // singletons of the GUI thread.
+                const int alarmCode = reply.code();
                 setStatus(Status::Alarm);
                 setAlarmCode(alarmCode);
                 // A failed homing (6-9) resets GRBL (limits.c), and ALARM:3
@@ -158,17 +120,12 @@ bool GrblSerial::connectPortName(const QString &name)
                 const auto command = m_activeCommand;
                 discardPendingCommands();
                 emit commandFinished(command, false);
-                continue;
+                break;
             }
-
-            static constexpr QByteArrayView ErrorIdentifier("error:");
-            if (grblData.startsWith(ErrorIdentifier)) {
+            case GrblResponse::Kind::Error: {
                 qCritical("Error occured: %s Active command: %s", qPrintable(grblData),
                           qPrintable(m_activeCommand));
-                const int errorCode = std::atoi(grblData.data() + ErrorIdentifier.size());
-                qCritical("%s. %s",
-                          qPrintable(GrblErrorCodeMapper::instance()->getString(errorCode)),
-                          qPrintable(GrblErrorCodeMapper::instance()->getDetails(errorCode)));
+                const int errorCode = reply.code();
                 // During an alarm GRBL answers every command with error:9
                 // (locked out). Keep the Alarm status: only the alarm's reset
                 // unlocks the controller, so clearing this error must not.
@@ -179,9 +136,12 @@ bool GrblSerial::connectPortName(const QString &name)
                 discardPendingCommands();
                 // No feed hold here: a rejected line while idle would leave
                 // GRBL in Hold. A running job or scan is stopped by its owner
-                // (GrblEngine holds, then resets once stopped).
+                // (GrblController holds, then resets once stopped).
                 emit commandFinished(command, false);
-                continue;
+                break;
+            }
+            default:
+                break;
             }
         }
     });
@@ -205,7 +165,7 @@ void GrblSerial::disconnectPort()
             m_port->close();
         }
         m_port.reset();
-        emit isConnectedChanged();
+        emit isConnectedChanged(false);
     }
     discardPendingCommands();
     m_owner.clear();
@@ -266,15 +226,22 @@ void GrblSerial::sendOwnedCommand(QObject *owner, const QByteArray &command)
 void GrblSerial::discardPendingCommands(bool keepActive)
 {
     m_queue.clear();
-    m_sent.clear();
     if (!keepActive)
         m_activeCommand.clear();
 }
 
-int GrblSerial::withdrawQueued(const QByteArray &prefix)
+bool GrblSerial::withdrawQueuedLine(const QByteArray &line)
 {
-    return int(m_queue.removeIf(
-            [&prefix](const QByteArray &command) { return command.startsWith(prefix); }));
+    const auto trimmed = line.trimmed();
+    if (trimmed.isEmpty())
+        return false;
+    for (qsizetype i = m_queue.size() - 1; i >= 0; --i) {
+        if (m_queue.at(i).trimmed() == trimmed) {
+            m_queue.removeAt(i);
+            return true;
+        }
+    }
+    return false;
 }
 
 void GrblSerial::sendCommand(QByteArrayList commands, QtGrbl::CommandPriority prio)
@@ -335,9 +302,7 @@ void GrblSerial::enqueue(QObject *owner, QByteArrayList commands, QtGrbl::Comman
         }
         grblSerialDump("[O] command: %s Prio: %d", qPrintable(command), prio);
 
-        command.append('\n'); /* TODO: add setting to switch carriage
-                               * return symbol
-                               */
+        command.append('\n'); // GRBL ends a line at '\n' or '\r' (protocol.c).
         if (prio == QtGrbl::CommandPriority::Front) {
             m_queue.push_front(command);
         } else {
@@ -458,7 +423,6 @@ void GrblSerial::clearCommandQueue()
 {
     emit queueCleared();
     m_queue.clear();
-    m_sent.clear();
     sendCommand(QByteArray("\x85"), CommandPriority::Realtime);
 }
 
@@ -466,7 +430,7 @@ void GrblSerial::setStatus(Status status)
 {
     if (status != m_status) {
         m_status = status;
-        emit statusChanged();
+        emit statusChanged(m_status);
     }
 }
 
@@ -476,7 +440,7 @@ void GrblSerial::setErrorCode(int code)
         return;
 
     m_errorCode = code;
-    emit errorCodeChanged();
+    emit errorCodeChanged(m_errorCode);
 }
 
 void GrblSerial::setAlarmCode(int code)
@@ -485,14 +449,5 @@ void GrblSerial::setAlarmCode(int code)
         return;
 
     m_alarmCode = code;
-    emit alarmCodeChanged();
-}
-
-void GrblSerial::setSelectedPort(int selectedPort)
-{
-    if (m_selectedPort == selectedPort)
-        return;
-
-    m_selectedPort = selectedPort;
-    emit selectedPortChanged(m_selectedPort);
+    emit alarmCodeChanged(m_alarmCode);
 }

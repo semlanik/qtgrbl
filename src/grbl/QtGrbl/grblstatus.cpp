@@ -28,9 +28,10 @@
 #include "qtgrblcommon.h"
 
 #include "ProbeControl/grblnumeric.h"
-#include <QByteArrayList>
 #include <QDebug>
 #include <QMetaEnum>
+
+#include <cmath>
 #include <optional>
 
 Q_STATIC_LOGGING_CATEGORY(StatusParsing, "qtgrbl.status.parsing")
@@ -81,17 +82,23 @@ namespace {
 // send extra values after Z; those are ignored rather than rejecting X/Y/Z.
 std::optional<GrblCoordinates> xyz(QByteArrayView value)
 {
-    auto fields = value.toByteArray().split(',');
-    if (fields.size() < 3)
-        return std::nullopt;
-    fields.resize(3);
-    const auto text = fields.join(',');
-    Numeric::Position parsed;
-    if (!Numeric::triplet(text, parsed))
-        return std::nullopt;
-    GrblCoordinates result;
-    result.update(text);
-    return result;
+    // Parsed in place: no split, join or copy of the report text.
+    double parsed[3];
+    qsizetype start = 0;
+    for (int i = 0; i < 3; ++i) {
+        qsizetype end = value.indexOf(',', start);
+        if (end < 0) {
+            if (i < 2)
+                return std::nullopt;
+            end = value.size();
+        }
+        bool ok = false;
+        parsed[i] = value.sliced(start, end - start).toDouble(&ok);
+        if (!ok || !std::isfinite(parsed[i]))
+            return std::nullopt;
+        start = end + 1;
+    }
+    return GrblCoordinates(parsed[0], parsed[1], parsed[2]);
 }
 } // namespace
 

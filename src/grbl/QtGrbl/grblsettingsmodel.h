@@ -28,12 +28,13 @@
 #include <QAbstractListModel>
 #include <QCoreApplication>
 #include <QMetaObject>
-#include <QSortFilterProxyModel>
 #include <QString>
 #include <QtQmlIntegration>
 #include <QtTypes>
 
 #include <cstdint>
+#include <memory>
+#include <optional>
 #include <string_view>
 
 namespace QtGrbl {
@@ -162,7 +163,9 @@ public:
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
 
-    const SettingBase *setting(int code) const;
+    // GRBL's value of $code, or nothing while it is unknown (not yet read,
+    // or after clear()).
+    std::optional<double> value(int code) const;
 
     QList<QByteArray> serialize(SerializeMode mode = SerializeMode::All) const;
 
@@ -181,19 +184,6 @@ signals:
     void settingUpdated(int code);
 
 private:
-    SettingsRawData *m_data;
-};
-
-class GrblSettingsSortingModel : public QSortFilterProxyModel
-{
-    Q_OBJECT
-    QML_ELEMENT
-    QML_UNCREATABLE("Can be only created in C++")
-
-public:
-    GrblSettingsSortingModel(QObject *parent = nullptr);
-
-protected:
-    bool lessThan(const QModelIndex &sourceLeft, const QModelIndex &sourceRight) const override;
+    std::unique_ptr<SettingsRawData> m_data;
 };
 } // namespace QtGrbl

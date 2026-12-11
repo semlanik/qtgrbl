@@ -63,7 +63,7 @@ Popup {
 
             ScrollBar.vertical: ScrollBar { }
 
-            model: GrblEngine.settingsProxy
+            model: GrblEngine.settings
             DelegateChooser {
                 id: chooser
                 role: "type"
@@ -121,7 +121,8 @@ Popup {
                 }
                 DelegateChoice {
                     roleValue: GrblSettingsModel.Mask
-                    SettingMaskView {
+                    // A bit mask, stored by GRBL in one byte; no unit.
+                    SettingIntView {
                         width: settingList.width
                         name: model.data.name
                         value: model.data.value

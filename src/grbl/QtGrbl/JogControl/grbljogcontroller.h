@@ -25,9 +25,6 @@
 
 #pragma once
 
-#include "grblmachinereference.h"
-
-#include <QElapsedTimer>
 #include <QObject>
 #include <QtQmlIntegration>
 
@@ -76,8 +73,14 @@ public:
 
     GrblJogController(GrblSettingsModel *settings, GrblEngine *engine, QObject *parent = nullptr);
 
+    // True when a jog line was built and handed to the controller. The
+    // controller decides in the hardware thread, after this returns, whether
+    // it goes out: it ignores a press while a jog is still being cancelled
+    // and refuses one while the transport is busy, owned or in error.
     Q_INVOKABLE bool jog(JogDirections directions);
     Q_INVOKABLE bool jog(const QString x, const QString y, const QString z);
+    // Always true: the release is handed to the controller, which sends at
+    // most one 0x85 per jog.
     Q_INVOKABLE bool cancel();
 
     qreal xUpperLimit() const;
@@ -119,11 +122,6 @@ signals:
 private:
     bool jogImpl(qreal x, qreal y, qreal z);
     bool jogImpl(const QByteArray &command);
-    void sendCancel();
-    void send(const QByteArray &command);
-    void acknowledged(const QByteArray &command, bool success);
-    void updateReference(MachineReferenceEvent event);
-    bool homed() const { return m_reference != MachineReference::NotHomed; }
 
     qreal m_xUpperLimit = 0.0;
     qreal m_xLowerLimit = 0.0;
@@ -133,19 +131,9 @@ private:
     qreal m_zLowerLimit = 0.0;
     qreal m_feedRate = 250.0; // DefaultFeedRate in the .cpp
     GrblEngine *m_engine = nullptr;
-    QByteArray m_pendingJog; // Waits for the previous jog's cancel to complete.
-    // The last $J= sent, until GRBL acknowledges it; GRBL enters Jog only when
-    // it parses the line, and drops a 0x85 that arrives before then.
-    QByteArray m_unackedJog;
-    QElapsedTimer m_unackedSince;
-    bool m_cancelOnAck = false;
-    bool m_homingEnabled = false; // $22: homing is available.
     // $20: GRBL refuses (error:15) a jog whose target leaves [-travel, 0],
     // homed or not.
     bool m_softLimits = false;
-    // Homed: machine coordinates mean the envelope [-travel, 0]. $22 alone
-    // does not ($X unlocks too). See grblmachinereference.h.
-    MachineReference m_reference = MachineReference::NotHomed;
     bool m_reportInches = false; // $13: status positions are in inches.
 };
 

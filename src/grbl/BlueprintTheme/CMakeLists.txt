@@ -14,6 +14,8 @@ qt_add_qml_module(BlueprintTheme
         BlueprintSection.qml
         BlueprintPaper.qml
         BlueprintPanel.qml
+    SOURCES
+        blueprintgrid.cpp blueprintgrid.h
     OUTPUT_DIRECTORY
         ${CMAKE_BINARY_DIR}/src/grbl/BlueprintTheme
 )

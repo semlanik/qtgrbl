@@ -27,13 +27,10 @@
 
 #include <memory>
 
-#include <QFile>
-#include <QFileInfo>
-#include <QPointer>
-#include <QTimer>
 
 #include "JogControl/grbljogcontroller.h"
 #include "ProbeControl/grblprobecontroller.h"
+#include "grblcontroller.h"
 #include "grblgcodestate.h"
 #include "grblsettingsmodel.h"
 #include "grblstatus.h"
@@ -44,6 +41,10 @@ namespace QtGrbl {
 
 class GrblSerial;
 
+// The machine for QML: its models (status, modal state, settings), the jog
+// and probe controllers, the selected file and the running operation. All
+// talking to GRBL is GrblController's, which may run in another thread: the
+// engine asks it through queued invocations and shows what it reports.
 class GrblEngine : public QObject
 {
     Q_OBJECT
@@ -55,7 +56,6 @@ class GrblEngine : public QObject
     Q_PROPERTY(QtGrbl::GrblGCodeState *gcodeState READ gcodeState CONSTANT)
     Q_PROPERTY(QtGrbl::GrblStatus *grblStatus READ grblStatus CONSTANT)
     Q_PROPERTY(QtGrbl::GrblSettingsModel *settings READ settings CONSTANT)
-    Q_PROPERTY(QtGrbl::GrblSettingsSortingModel *settingsProxy READ settingsProxy CONSTANT)
     Q_PROPERTY(QtGrbl::GrblJogController *jog READ jog CONSTANT)
 public:
     explicit GrblEngine(QObject *parent = nullptr);
@@ -67,17 +67,21 @@ public:
         return &instance;
     }
 
+    // Wires the controller to the transport. Call before either moves to
+    // another thread.
     void attach(GrblSerial *serialEngine);
+    // Talks to GRBL; may be moved to the transport's thread.
+    GrblController *controller() const { return m_controller.get(); }
     Q_INVOKABLE void start();
     Q_INVOKABLE void startProbing();
     // Probes down at the current XY and sets the active WCS's Z zero there
-    // (GrblProbeController::beginFindZero()).
+    // (GrblProbeSession::beginFindZero()).
     Q_INVOKABLE void findZero();
     Q_INVOKABLE void cancelOperation();
     GrblProbeController *probe() const { return m_probe.get(); }
-    bool busy() const { return m_operation != Operation::None; }
+    bool busy() const { return m_busy; }
     QString error() const { return m_error; }
-    double jobProgress() const { return m_job.isEmpty() ? 0 : double(m_jobIndex) / m_job.size(); }
+    double jobProgress() const { return m_jobProgress; }
     Q_INVOKABLE void home();
     Q_INVOKABLE void returnToZero();
     Q_INVOKABLE void resetToZero();
@@ -92,7 +96,7 @@ public:
     Q_INVOKABLE void requestSettings();
     Q_INVOKABLE void clearSettings();
 
-    QString filePath() const { return QFileInfo(m_file).absoluteFilePath(); }
+    QString filePath() const { return m_filePath; }
 
     GrblGCodeState *gcodeState() const { return m_gcodeState.get(); }
 
@@ -102,112 +106,61 @@ public:
 
     QtGrbl::GrblSettingsModel *settings() const { return m_settings.get(); }
 
-    GrblSettingsSortingModel *settingsProxy() const { return m_settingsProxy.get(); }
 
     QtGrbl::GrblJogController *jog() const { return m_jog.get(); }
 
+    // As GrblPositionTracker last reported: a $H was acknowledged and nothing
+    // since lost the position; $22 enables homing.
+    bool homed() const { return m_homed; }
+    bool homingEnabled() const { return m_homingEnabled; }
+
     Q_INVOKABLE void resetState();
     // Before the application quits: hold a machine that may be moving and
-    // close the port once the '!' is written. Never resets (that would raise
-    // ALARM:3 mid-motion); GRBL keeps its position in the hold.
+    // close the port once the '!' is written (GrblController::shutdown()).
+    // Waits for the controller when it runs in another thread.
     void shutdown();
 
     Q_INVOKABLE void applySettings();
     Q_INVOKABLE void saveSettings(const QUrl &fileUrl) const;
-    // Drops jog lines still waiting in the transport queue; returns how many.
-    int withdrawQueuedJogs();
+    // GrblJogController's jog lines and button releases.
+    void sendJog(const QByteArray &command);
+    void cancelJog();
 
 signals:
     void busyChanged();
     void errorChanged();
     void jobProgressChanged();
     void operationCompleted();
-    void consoleOutputChanged();
     void filePathChanged();
 
     void sendCommand(const QByteArray &command, QtGrbl::CommandPriority prio);
     void sendCommand(const QByteArrayList &command, QtGrbl::CommandPriority prio);
-    void gcodeStateChanged();
-    void grblStateChanged();
-    // Every acknowledged line (ok or error), session or not.
-    void commandAcknowledged(const QByteArray &command, bool success);
-    // Every ALARM:<code> line GRBL sends.
-    void alarmReceived(int code);
-    // GRBL started up without a reset of ours: its position is lost.
-    void controllerRebooted();
 
 private:
-    enum class Operation { None, StartProbe, StartZero, StartFile, Probe, Stream, Finish };
-    // Reading $$, $G, $# and a status before a session's first line.
-    bool acquiringSnapshot() const
+    // Runs request in the controller's thread: at once when it is this one.
+    template<typename Request>
+    void toController(Request &&request)
     {
-        return m_operation == Operation::StartProbe || m_operation == Operation::StartZero
-            || m_operation == Operation::StartFile;
+        QMetaObject::invokeMethod(m_controller.get(), std::forward<Request>(request));
     }
-    void initStatusUpdates();
-    void beginOperation(Operation operation);
-    void prepareOperation();
-    void receiveOperationResponse(const QByteArray &response);
-    void refreshGCodeState();
-    void commandFinished(const QByteArray &command, bool success);
-    void sendNextLine();
-    void finishOperation();
-    // Ends the session without a stop: the controller left GRBL idle at
-    // clearance with its modes restored, having failed for `error`.
-    void endOperationWithError(const QString &error);
-    void abortOperation(const QString &reason, bool controllerStopped = false);
-    void startWatch();
-    void watchResponse(const QByteArray &line);
-    void startLineTimeout();
-    void updatePolling();
-    void endWatch();
-    void beginStop();
-    void receiveStopResponse(const QByteArray &response);
-    void resetStoppedMachine();
-    void endStop();
+    void receiveReport(const GrblResponse &reply);
     void setError(const QString &error);
     QString automaticMapPath() const;
-    Operation m_operation = Operation::None;
-    MachineSnapshot m_snapshot;
-    int m_queryStep = 0;
-    bool m_waitingForStatus = false;
-    bool m_sessionCommands = false;
+
+    std::unique_ptr<GrblController> m_controller;
+    bool m_attached = false;
+    bool m_busy = false;
     QString m_error;
-    QByteArrayList m_job;
-    qsizetype m_jobIndex = 0;
-    QTimer m_operationTimeout;
-    // Running sessions: a silence watchdog fed by every reply, and the current
-    // line's acknowledgement deadline, paused while GRBL reports Hold or Door.
-    QTimer m_silenceTimeout;
-    // GRBL answers status requests while it runs, holds, dwells or waits for
-    // planner space (protocol_execute_realtime() in its loops), so a running
-    // session hears from it every StatusUpdateInterval. Silence this long
-    // means it has gone away.
-    int m_silenceLimit = 30000;
-    int m_lineTimeout = 300000;
-    bool m_held = false;
-    bool m_homing = false;
-    bool m_watchPolling = false; // A session's watchdog needs status reports.
-    // An aborted session that may be moving is held first and reset only once
-    // GRBL reports it stopped; the transport stays owned until then.
-    bool m_stopping = false;
-    bool m_expectOwnBanner = false; // The stop's Ctrl-X: its banner keeps compensation.
-    bool m_stopSawJog = false; // Only a cancelled jog ends a stop in Idle.
-    bool m_resyncing = false; // After a snapshot query timed out.
-    bool m_stopPolling = false; // A stop waits for a stopped report.
-    bool m_pollingRequested = false; // subscribeStatusUpdate() (the UI).
-    bool m_settingsPending = false; // requestSettings() not yet acknowledged.
-    QTimer m_stopTimeout;
+    double m_jobProgress = 0;
+    bool m_homed = false;
+    bool m_homingEnabled = false;
     std::unique_ptr<GrblProbeController> m_probe;
 
-    QFile m_file;
-    QPointer<GrblSerial> m_serialEngine;
+    // The selected job, absolute; empty when none.
+    QString m_filePath;
     std::unique_ptr<GrblGCodeState> m_gcodeState;
     std::unique_ptr<GrblStatus> m_grblStatus;
     std::unique_ptr<GrblSettingsModel> m_settings;
-    std::unique_ptr<GrblSettingsSortingModel> m_settingsProxy;
-    QTimer m_statusTimer;
-    inline static QJSEngine *s_engine = nullptr;
     std::unique_ptr<QtGrbl::GrblJogController> m_jog;
 };
 
@@ -220,5 +173,3 @@ class QmlGrblEngine : public QmlSingletoneBase<GrblEngine>
 };
 
 } // namespace QtGrbl
-
-//Q_DECLARE_METATYPE(QtGrbl::GrblEngine)

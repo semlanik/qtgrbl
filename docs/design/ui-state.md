@@ -14,6 +14,9 @@ connecting / connected -> disconnecting -> disconnected
 
 `disconnected` refreshes ports and invalidates engine status/modal data.
 `openPort` calls `serial.connectPort()` and follows `isConnectedChanged`.
+`serial` is `GrblConnection`: the port opens in the hardware thread, and of
+a quick Connect, Cancel, Connect only the last request's outcome is announced
+(every attempt is answered, a failed one too).
 `readStatus` polls status. A controller that was not reset on open may be busy:
 Hold/Door/Sleep suspend GRBL's line processing, Home blocks it and Run rejects
 `$$`. Then the machine connects at once with `queriesDeferred`, and `$$`/`$G` run on
@@ -50,7 +53,7 @@ with `currentState`. `PolicyState.qml` registers named state entry/exit in
 `StatePolicyCollection`, restoring the previous name on exit.
 
 `statepolicy.{h,cpp}` implements attached `StatePolicy.allowed` and `.forbidden`
-strings, split on `|`. An empty allow list permits an item; otherwise any active
+strings, split on `|` once when set. An empty allow list permits an item; otherwise any active
 allowed state permits it. Any active forbidden state overrides that result.
 Nested active states participate together. Policies set `QQuickItem::enabled`;
 they do not gate C++ calls or change visibility. Evaluation occurs on policy
@@ -113,17 +116,22 @@ outside the envelope, homed or not), it stops a margin inside GRBL's envelope
 [-travel, 0]. ALARM:2 (soft limit) and ALARM:4/5 (probe failure, e.g. Find
 Z 0 out of reach) keep the position, so they keep "homed"; any other ALARM:
 code, an Alarm state with no ALARM: line before it (the power-up lock), or
-`GrblEngine::controllerRebooted` (a startup banner no 0x18 of ours asked for,
-even while already in Alarm) clears it. These rules are one explicit state
-(`MachineReference` in `JogControl/grblmachinereference.h`: NotHomed, Homed,
-AlarmAnnounced, HomedInAlarm) moved by `nextMachineReference()`, whose whole
-state × event table `machineReferenceTransitions` tests.
+a reboot (a startup banner no 0x18 of ours asked for, even while already in
+Alarm) clears it. These rules are one explicit state (`MachineReference` in
+`JogControl/grblmachinereference.h`: NotHomed, Homed, AlarmAnnounced,
+HomedInAlarm) moved by `nextMachineReference()`, whose whole state × event
+table `machineReferenceTransitions` tests. The controller's `GrblPositionTracker`
+holds that state and `$22`, fed by replies (status state names, `$22=` lines)
+and acknowledgements; the jog controller reads the engine's mirrors `homed()`
+and `homingEnabled()`.
 The margin is 1 mm, or a quarter of a travel shorter than 4 mm. It is measured from the reported
 MPos (converted from inches when `$13` is set); an axis already at that edge
 does not move. "Jog to" sends absolute `$J=G21G53` machine coordinates; the
 envelope limits it shows are negative travel and minus that margin (both 0 when the travel
 is 0 or unknown). Setting 25 supplies feed
-directly (fallback 250, also for `$25=0`: GRBL rejects F0). "Jog to" is
+directly (fallback 250, also for `$25=0`: GRBL rejects F0). A "Jog to" field
+with a group separator (`1,500`) is invalid, and the controller refuses a target
+that is not a plain number rather than read it as 0. "Jog to" is
 refused, and its button disabled, until `jog.limitsKnown` (all of `$130`–`$132`
 positive). Direction flags reject opposing directions on one axis. The
 buttons follow the work-envelope view: Left/Right are −X/+X, Back/Front (the
@@ -131,16 +139,27 @@ up/down arrows) are +Y/−Y, Up/Down are +Z/−Z. There is no per-axis inversion
 setting yet.
 
 The jog panel permits both idle and jog, keeping pressed-button handling
-available while the machine jogs. `jogImpl()` permits Idle or Jog machine states.
+available while the machine jogs. `jogImpl()` permits Idle or Jog machine states
+as last shown and hands the line to `GrblEngine::sendJog()`; timing is
+`GrblJogSequencer`'s, in the hardware thread, which checks the state again.
 Targets are millimetres, so the jog selects G21; GRBL restores modal units after.
-The controller uses its owning engine. If already jogging, it sends realtime
-`0x85` and keeps the new jog until GRBL reports Idle: GRBL flushes its planner
-when the cancel completes (`plan_reset()`), which would drop a jog accepted
-before then. Any other state drops the waiting jog, and `cancel()` (button
-release) withdraws it, drops any `$J=` still in the transport queue (behind a
-line awaiting its `ok`, e.g. a G4 dwell that reports Idle), and sends `0x85`.
-GRBL enters Jog only when it parses the `$J=` line and drops a `0x85` that
-arrives earlier, so a release before the jog's `ok` sends `0x85` again on that
-`ok` (the engine's `commandAcknowledged`). A press in that short window waits
-and goes out after the repeated cancel (GRBL parses no line until a cancel has
-ended); a release withdraws it.
+`GrblJogSequencer` runs a per-jog state machine (`Idle`, `AwaitingAck`,
+`CancelBeforeAck`, `Active`, `Cancelling`) so GRBL sees at most one `0x85` per
+jog: in GRBL 1.1h, finishing a cancelled jog runs `st_reset() -> st_go_idle() ->
+delay_ms($1)` before setting `STATE_IDLE`, so a second `0x85` landing in that
+window leaves `EXEC_MOTION_CANCEL` to run in `STATE_IDLE` and traps GRBL in
+`protocol_exec_rt_suspend()`. `GrblController::jog()` refuses presses while
+disconnected, owned by a session/stop, or in `Error`/`Alarm`/`Unknown` so an
+unaccepted line cannot leave the sequencer awaiting an `ok`. A release before
+the jog's `ok` withdraws the exact queued `$J=` line (e.g. behind a `G4` dwell)
+without sending `0x85`, or otherwise waits in `CancelBeforeAck` and sends one
+`0x85` on `ok` — or on a `Jog` status report if `ok` was lost (`Cancelling`).
+Once `Cancelling`, further presses and releases are ignored (no second `0x85`
+and no delayed queued jog) until a fresh non-`Jog` status report returns
+`Active`/`Cancelling` to `Idle`; status polling stays active while `Cancelling`
+and every status report is forwarded to the sequencer. A feed hold (`!`) moves
+an in-flight jog to `Cancelling` (or keeps `CancelBeforeAck` if still unacked,
+so Resume cannot run a released jog uncancelled) without sending `0x85`, and
+`cancel()` in `Idle` sends `0x85` only when GRBL reported `Jog`. A failed line
+(`error:`), `ALARM:`, stop, reset, reboot or disconnect clears any unacked jog
+and returns to `Idle`.

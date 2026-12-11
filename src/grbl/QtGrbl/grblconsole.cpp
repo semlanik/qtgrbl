@@ -31,22 +31,50 @@
 using namespace QtGrbl;
 
 GrblConsole::GrblConsole(QObject *parent)
-    : UniversalListModel({ }, parent), m_inputHistoryPointer(m_inputHistory.end())
+    : QAbstractListModel(parent), m_inputHistoryPointer(m_inputHistory.end())
 {
 }
 
-// Appends in constant time and keeps the newest MaxRecords records: the base
-// append() searches the whole list for a duplicate pointer on every call, and
-// with status reports shown a session would grow the log without limit.
-void GrblConsole::addRecord(GrblConsoleRecord *record)
+int GrblConsole::rowCount(const QModelIndex &parent) const
 {
-    if (m_container.size() >= MaxRecords) {
+    return parent.isValid() ? 0 : count();
+}
+
+QVariant GrblConsole::data(const QModelIndex &index, int role) const
+{
+    if (!checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid))
+        return { };
+    const Record &record = m_records[size_t(index.row())];
+    switch (role) {
+    case TypeRole:
+        return record.type;
+    case TimestampRole:
+        return record.timestamp;
+    case LogRole:
+        return record.log;
+    default:
+        return { };
+    }
+}
+
+QHash<int, QByteArray> GrblConsole::roleNames() const
+{
+    return { { TypeRole, "type" }, { TimestampRole, "timestamp" }, { LogRole, "log" } };
+}
+
+// Keeps the newest MaxRecords records: with status reports shown a session
+// would otherwise grow the log without limit. A deque drops the oldest
+// TrimRecords without moving the rest.
+void GrblConsole::addRecord(GrblConsoleRecord::Type type, const QByteArray &buffer)
+{
+    if (m_records.size() >= MaxRecords) {
         beginRemoveRows(QModelIndex(), 0, TrimRecords - 1);
-        m_container.remove(0, TrimRecords);
+        m_records.erase(m_records.begin(), m_records.begin() + TrimRecords);
         endRemoveRows();
     }
-    beginInsertRows(QModelIndex(), m_container.size(), m_container.size());
-    m_container.append(QSharedPointer<GrblConsoleRecord>(record));
+    const int row = count();
+    beginInsertRows(QModelIndex(), row, row);
+    m_records.push_back({ type, QDateTime::currentDateTime(), QString::fromLatin1(buffer) });
     endInsertRows();
     emit countChanged();
 }
@@ -55,8 +83,7 @@ void GrblConsole::writeCommand(const QByteArray &buffer)
 {
     if (buffer == "?")
         return;
-    addRecord(new GrblConsoleRecord(GrblConsoleRecord::Command, QDateTime::currentDateTime(),
-                                    QString::fromLatin1(buffer)));
+    addRecord(GrblConsoleRecord::Command, buffer);
 }
 
 void GrblConsole::writeResponse(const QByteArray &buffer)
@@ -68,26 +95,28 @@ void GrblConsole::writeResponse(const QByteArray &buffer)
         }
         type = GrblConsoleRecord::Status;
     }
-    addRecord(new GrblConsoleRecord(type, QDateTime::currentDateTime(),
-                                    QString::fromLatin1(buffer)));
+    addRecord(type, buffer);
 }
 
 void GrblConsole::clear()
 {
-    reset({ });
+    beginResetModel();
+    m_records.clear();
+    endResetModel();
+    emit countChanged();
 }
 
 QByteArray GrblConsole::serialize() const
 {
     QByteArray out;
-    out.reserve(m_container.size() * 64);
-    for (const auto &record : m_container) {
-        out += record->timestamp().toString(u"yyyy-MM-dd hh:mm:ss.zzz").toLatin1();
-        out += record->type() == GrblConsoleRecord::Command ? " > " : " < ";
+    out.reserve(qsizetype(m_records.size()) * 64);
+    for (const Record &record : m_records) {
+        out += record.timestamp.toString(u"yyyy-MM-dd hh:mm:ss.zzz").toLatin1();
+        out += record.type == GrblConsoleRecord::Command ? " > " : " < ";
         // Records hold the serial bytes as Latin-1. Realtime commands (0x18,
         // 0x85...) and stray CRs would break the one-record-per-line format,
         // so every byte outside printable ASCII is written as \xNN.
-        for (const char c : record->log().toLatin1().trimmed()) {
+        for (const char c : record.log.toLatin1().trimmed()) {
             const auto byte = static_cast<unsigned char>(c);
             if (byte >= 0x20 && byte < 0x7f) {
                 out += c;
