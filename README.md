@@ -8,29 +8,63 @@ Development and testing are done on Linux with GRBL 1.1h.
 
 ## Features
 
-- **Connection and status.** Pick a serial port, connect and follow the
-  machine state, work and machine positions, and the active G-code modal state
-  (motion, plane, distance, feed mode, units, program, spindle, coolant).
-- **Machine control.** Homing, feed hold and resume, stop, soft reset and alarm
-  unlock. Buttons are enabled only in the machine states where they are safe to
-  use.
-- **Jogging and work zero.** Jog to typed X/Y/Z positions, or hold a jog
-  button to move until it is released. Zero the work position at the current
-  point (`G92`), or return to work zero (lift to Z 5 mm, move in XY, then down to
-  Z0; the units and distance mode in effect are restored afterwards).
-- **Running programs.** Select a G-code file and stream it to the controller.
-- **GRBL settings.** Read the `$$` settings, edit them with their units, apply
-  only the changed values, and save a copy to a `.sgrbl` file.
-- **Height-map probing.** Probe a rectangular grid with `G38.2`, view the
-  surface in 3D, save and load maps, and optionally have G-code files
-  compensated for the measured surface before they are streamed.
-- **Work log and command line.** Every command and reply, except status
-  reports, is logged with a timestamp and can be saved to a file. Raw GRBL
-  commands can be typed directly.
-- **Alarms and errors.** GRBL alarm and error codes are shown with their
-  descriptions until they are cleared.
-- **Appearance.** Blueprint, dark and light themes; English, German and Russian
-  interface, switchable at runtime.
+![QtGrbl main window](readme/main_window.png)
+
+### Connection and status
+
+Pick a serial port, connect and follow the machine state, the work and machine
+positions, and the active G-code modal state (motion, plane, distance, feed
+mode, units, program, spindle, coolant).
+
+### Machine control
+
+Homing, feed hold and resume, stop, soft reset and alarm unlock. Buttons are
+enabled only in the machine states where they are safe to use.
+
+### Jogging and work zero
+
+Jog to typed X/Y/Z positions, or hold a jog button to move until it is
+released. Zero the work position at the current point (`G92`), or return to
+work zero (lift to Z 5 mm, move in XY, then down to Z0; the units and distance
+mode in effect are restored afterwards). **Find Z 0** probes down onto a touch
+plate at the current XY and stores the surface as Z 0 in the active work
+coordinate system (`G10 L2`), so it survives a reset.
+
+### Running programs
+
+Select a G-code file and stream it to the controller.
+
+### GRBL settings
+
+Read the `$$` settings, edit them with their units, apply only the changed
+values, and save a copy to a `.sgrbl` file.
+
+![GRBL settings dialog](readme/settings.png)
+
+### Height-map probing
+
+Probe a rectangular grid with `G38.2` after Find Z 0, view the surface in 3D,
+save and load maps, and optionally have G-code files compensated for the
+measured surface before they are streamed.
+
+![Probe surface and compensate G-code dialog](readme/probe.png)
+
+### Work log and command line
+
+Every command and reply, except status reports, is logged with a timestamp and
+can be saved to a file. Raw GRBL commands can be typed directly.
+
+### Alarms and errors
+
+GRBL alarm and error codes are shown with their descriptions until they are
+cleared.
+
+### Themes and languages
+
+Blueprint, dark and light themes; English, German and Russian interface, both
+switchable at runtime.
+
+![Blueprint, dark and light themes](readme/main_window_carousel.gif)
 
 > **Safety:** QtGrbl moves real machines. Check limits, probe wiring and the
 > clearance and depth values before running a probe or a program, and keep the
