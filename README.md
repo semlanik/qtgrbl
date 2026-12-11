@@ -6,6 +6,10 @@ written in C++17 and QML on Qt 6, and is styled like a technical drawing.
 
 Development and testing are done on Linux with GRBL 1.1h.
 
+> **Safety:** QtGrbl moves real machines. Check limits, probe wiring and the
+> clearance and depth values before running a probe or a program, and keep the
+> emergency stop within reach.
+
 ## Features
 
 ![QtGrbl main window](readme/main_window.png)
@@ -23,8 +27,8 @@ enabled only in the machine states where they are safe to use.
 
 ### Jogging and work zero
 
-Jog to typed X/Y/Z positions, or hold a jog button to move until it is
-released. Zero the work position at the current point (`G92`), or return to
+Jog to typed X/Y/Z positions in machine coordinates, within the travel set by
+`$130`–`$132`, or hold a jog button to move until it is released. Zero the work position at the current point (`G92`), or return to
 work zero (lift to Z 5 mm, move in XY, then down to Z0; the units and distance
 mode in effect are restored afterwards). **Find Z 0** probes down onto a touch
 plate at the current XY and stores the surface as Z 0 in the active work
@@ -65,10 +69,6 @@ Blueprint, dark and light themes; English, German and Russian interface, both
 switchable at runtime.
 
 ![Blueprint, dark and light themes](readme/main_window_carousel.gif)
-
-> **Safety:** QtGrbl moves real machines. Check limits, probe wiring and the
-> clearance and depth values before running a probe or a program, and keep the
-> emergency stop within reach.
 
 ## Requirements
 
