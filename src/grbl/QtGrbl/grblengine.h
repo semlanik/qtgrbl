@@ -28,6 +28,7 @@
 #include <memory>
 
 
+#include "JobControl/grbljobfile.h"
 #include "JogControl/grbljogcontroller.h"
 #include "ProbeControl/grblprobecontroller.h"
 #include "grblcontroller.h"
@@ -50,9 +51,11 @@ class GrblEngine : public QObject
     Q_OBJECT
     Q_PROPERTY(QtGrbl::GrblProbeController *probe READ probe CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QtGrbl::GrblActivity::Activity activity READ activity NOTIFY busyChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(double jobProgress READ jobProgress NOTIFY jobProgressChanged)
     Q_PROPERTY(QString filePath READ filePath WRITE setFilePath NOTIFY filePathChanged)
+    Q_PROPERTY(QtGrbl::GrblJobFile *job READ job CONSTANT)
     Q_PROPERTY(QtGrbl::GrblGCodeState *gcodeState READ gcodeState CONSTANT)
     Q_PROPERTY(QtGrbl::GrblStatus *grblStatus READ grblStatus CONSTANT)
     Q_PROPERTY(QtGrbl::GrblSettingsModel *settings READ settings CONSTANT)
@@ -79,7 +82,8 @@ public:
     Q_INVOKABLE void findZero();
     Q_INVOKABLE void cancelOperation();
     GrblProbeController *probe() const { return m_probe.get(); }
-    bool busy() const { return m_busy; }
+    bool busy() const { return m_activity != GrblActivity::None; }
+    GrblActivity::Activity activity() const { return m_activity; }
     QString error() const { return m_error; }
     double jobProgress() const { return m_jobProgress; }
     Q_INVOKABLE void home();
@@ -97,6 +101,8 @@ public:
     Q_INVOKABLE void clearSettings();
 
     QString filePath() const { return m_filePath; }
+    // The selected file's statistics and lines, for the job panel.
+    GrblJobFile *job() const { return m_job.get(); }
 
     GrblGCodeState *gcodeState() const { return m_gcodeState.get(); }
 
@@ -149,7 +155,7 @@ private:
 
     std::unique_ptr<GrblController> m_controller;
     bool m_attached = false;
-    bool m_busy = false;
+    GrblActivity::Activity m_activity = GrblActivity::None;
     QString m_error;
     double m_jobProgress = 0;
     bool m_homed = false;
@@ -158,6 +164,7 @@ private:
 
     // The selected job, absolute; empty when none.
     QString m_filePath;
+    std::unique_ptr<GrblJobFile> m_job;
     std::unique_ptr<GrblGCodeState> m_gcodeState;
     std::unique_ptr<GrblStatus> m_grblStatus;
     std::unique_ptr<GrblSettingsModel> m_settings;

@@ -27,6 +27,7 @@
 #include "grblengine.h"
 #include "grbllanguage.h"
 #include "grblsettingsmodel.h"
+#include "grblgcodestate.h"
 #include "grblstatus.h"
 #include "statepolicy.h"
 #include <QEvent>
@@ -49,24 +50,48 @@ class FakeModal : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool isValid READ isValid NOTIFY isValidChanged)
+    Q_PROPERTY(QtGrbl::GrblGCodeState::SpindleState spindleState MEMBER spindle NOTIFY
+                       spindleStateChanged)
+    Q_PROPERTY(QtGrbl::GrblGCodeState::CoolantState coolantState MEMBER coolant NOTIFY
+                       coolantStateChanged)
 public:
     bool isValid() const { return valid; }
+    // Like GrblGCodeState, a change of validity re-announces every mode.
     void receive(bool value)
     {
         valid = value;
         emit isValidChanged();
+        emit spindleStateChanged();
+        emit coolantStateChanged();
+    }
+    void setSpindle(QtGrbl::GrblGCodeState::SpindleState value)
+    {
+        spindle = value;
+        emit spindleStateChanged();
+    }
+    void setCoolant(QtGrbl::GrblGCodeState::CoolantState value)
+    {
+        coolant = value;
+        emit coolantStateChanged();
     }
     bool valid = false;
+    QtGrbl::GrblGCodeState::SpindleState spindle = QtGrbl::GrblGCodeState::SpindleStop;
+    QtGrbl::GrblGCodeState::CoolantState coolant = QtGrbl::GrblGCodeState::CoolantOff;
 signals:
     void isValidChanged();
+    void spindleStateChanged();
+    void coolantStateChanged();
 };
 class FakeSerial : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool isConnected READ isConnected NOTIFY isConnectedChanged)
 public:
-    bool connected = false, openSucceeds = true, suppressOpenResult = false;
-    int openCalls = 0, closeCalls = 0;
+    bool connected = false;
+    bool openSucceeds = true;
+    bool suppressOpenResult = false;
+    int openCalls = 0;
+    int closeCalls = 0;
     bool isConnected() const { return connected; }
     Q_INVOKABLE void updatePortList() { }
     Q_INVOKABLE void connectPort()
@@ -95,7 +120,10 @@ class FakeCodes : public QObject
     Q_PROPERTY(int alarmCode MEMBER alarmCode NOTIFY alarmCodeChanged)
     Q_PROPERTY(int errorCode MEMBER errorCode NOTIFY errorCodeChanged)
 public:
-    int alarmCode = 0, errorCode = 0, alarmClears = 0, errorClears = 0;
+    int alarmCode = 0;
+    int errorCode = 0;
+    int alarmClears = 0;
+    int errorClears = 0;
     void setAlarm(int code)
     {
         alarmCode = code;
@@ -151,7 +179,9 @@ public:
     {
         timer.stop();
         reportedState.clear();
-        settingsRequests = modalRequests = settingsClears = 0;
+        settingsRequests = 0;
+        modalRequests = 0;
+        settingsClears = 0;
         status.parseRawData("<Invalid|MPos:0,0,0>\r\n");
         status.clear();
         modal.receive(false);
@@ -161,7 +191,9 @@ public:
     FakeModal modal;
     QTimer timer;
     QByteArray reportedState;
-    int settingsRequests = 0, modalRequests = 0, settingsClears = 0;
+    int settingsRequests = 0;
+    int modalRequests = 0;
+    int settingsClears = 0;
 };
 class TestStateMachine : public QObject
 {
@@ -180,6 +212,7 @@ private slots:
     void holdKeepsPollingForExternalResume();
     void freshStatusWithUnchangedState();
     void invalidStatusDisablesIdleControls();
+    void accessoriesSplitIdle();
     void initializationDeadline_data();
     void initializationDeadline();
     void cancelInitialization_data();
@@ -204,10 +237,13 @@ private slots:
     void framelessWindowControls();
     void bottomMargin();
     void operationPanelDocksAtRightPanelBottom();
+    void operationPanelNamesActivity();
+    void workEnvelopeFrameMargins();
     void sidePanelsCollapse_data();
     void sidePanelsCollapse();
     void jogControlsStayEnabled();
     void jobFileNotKeptOpen();
+    void jobPanelAndViewer();
     void settingEditsAtReportedPrecision();
     void homingWrittenBeforeSoftLimits();
     void displayedLimits_data();
@@ -218,7 +254,13 @@ private slots:
     void policyChanges();
 
 private:
-    QString state() const { return machine->property("currentState").toString(); }
+    QString currentState() const { return machine->property("currentState").toString(); }
+    // The lifecycle state: the accessory substates are details of idle.
+    QString state() const
+    {
+        const auto name = currentState();
+        return name.startsWith("accessories") ? QString("idle") : name;
+    }
     void toggle() { QVERIFY(QMetaObject::invokeMethod(machine.get(), "toggleConnect")); }
     void connectTo(const QByteArray &report, const QString &expected);
     void enterPhase(const QString &phase);
@@ -245,7 +287,8 @@ void TestStateMachine::init()
     serial.connected = false;
     serial.openSucceeds = true;
     serial.suppressOpenResult = false;
-    serial.openCalls = serial.closeCalls = 0;
+    serial.openCalls = 0;
+    serial.closeCalls = 0;
     driver.reset();
     idleControl = std::make_unique<QQuickItem>();
     StatePolicy::qmlAttachedProperties(idleControl.get())->setAllowed("idle");
@@ -427,6 +470,40 @@ void TestStateMachine::invalidStatusDisablesIdleControls()
     driver.report("Idle");
     QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
     QTRY_VERIFY_WITH_TIMEOUT(idleControl->isEnabled(), 500);
+}
+void TestStateMachine::accessoriesSplitIdle()
+{
+    using Modal = QtGrbl::GrblGCodeState;
+    connectTo("Idle", "idle");
+    QQuickItem probeControl;
+    StatePolicy::qmlAttachedProperties(&probeControl)->setAllowed("accessoriesOff");
+    // Read during the handshake, all off: the probe controls are allowed.
+    QTRY_VERIFY_WITH_TIMEOUT(probeControl.isEnabled(), 500);
+    QCOMPARE(currentState(), QString("accessoriesOff"));
+    QVERIFY(idleControl->isEnabled());
+    // M3 from the console, then M8 after M5: each leaves accessoriesOff.
+    driver.modal.setSpindle(Modal::SpindleOnCW);
+    QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("accessoriesOn"), 500);
+    QTRY_VERIFY_WITH_TIMEOUT(!probeControl.isEnabled(), 500);
+    QVERIFY(idleControl->isEnabled()); // Still idle.
+    driver.modal.setCoolant(Modal::CoolantFlood);
+    driver.modal.setSpindle(Modal::SpindleStop);
+    QTest::qWait(30);
+    QCOMPARE(currentState(), QString("accessoriesOn"));
+    driver.modal.setCoolant(Modal::CoolantOff);
+    QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("accessoriesOff"), 500);
+    QTRY_VERIFY_WITH_TIMEOUT(probeControl.isEnabled(), 500);
+    // An unread modal state counts as on, until it is read again.
+    driver.modal.receive(false);
+    QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("accessoriesOn"), 500);
+    driver.modal.receive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("accessoriesOff"), 500);
+    // Re-entering idle picks the substate from the modal state.
+    driver.modal.setSpindle(Modal::SpindleOnCCW);
+    driver.report("Jog");
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("jog"), 500);
+    driver.report("Idle");
+    QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("accessoriesOn"), 500);
 }
 void TestStateMachine::initializationDeadline_data()
 {
@@ -628,15 +705,36 @@ void TestStateMachine::mainWindowPolicies_data()
         << QString("resetAlarmButton") << QStringList{ "connected", "alarm" } << true;
     QTest::newRow("reset-alarm-idle")
         << QString("resetAlarmButton") << QStringList{ "connected", "idle" } << false;
-    // Find Z 0 moves the machine: only when connected and idle, like Start.
-    QTest::newRow("find-zero-idle")
-        << QString("findZeroButton") << QStringList{ "connected", "idle" } << true;
+    // Find Z 0 moves the machine and probes: only when idle with the spindle
+    // and coolant off (idle's substates).
+    QTest::newRow("find-zero-idle") << QString("findZeroButton")
+                                    << QStringList{ "connected", "idle", "accessoriesOff" } << true;
+    QTest::newRow("find-zero-spindle-on")
+        << QString("findZeroButton") << QStringList{ "connected", "idle", "accessoriesOn" }
+        << false;
+    // The probe dialog's buttons also need a connected port: test the policy
+    // on their wrappers.
+    for (const auto *policy : { "probeGridPolicy", "probeFindZeroPolicy" }) {
+        QTest::addRow("%s-accessories-off", policy)
+            << QString(policy) << QStringList{ "connected", "idle", "accessoriesOff" } << true;
+        QTest::addRow("%s-accessories-on", policy)
+            << QString(policy) << QStringList{ "connected", "idle", "accessoriesOn" } << false;
+        QTest::addRow("%s-running", policy)
+            << QString(policy) << QStringList{ "connected", "running" } << false;
+    }
     for (const auto *st :
          { "running", "hold", "jog", "alarm", "door", "check", "home", "sleep", "unknown" })
         QTest::newRow(qPrintable(QString("find-zero-") + st))
             << QString("findZeroButton") << QStringList{ "connected", st } << false;
     QTest::newRow("find-zero-connecting")
         << QString("findZeroButton") << QStringList{ "connecting" } << false;
+    // A file is chosen only while idle (the button also waits for
+    // GrblEngine.busy: test the policy on its wrapper).
+    QTest::newRow("select-file-idle")
+        << QString("selectFilePolicy") << QStringList{ "connected", "idle" } << true;
+    for (const auto *st : { "running", "hold", "jog", "alarm", "check" })
+        QTest::newRow(qPrintable(QString("select-file-") + st))
+            << QString("selectFilePolicy") << QStringList{ "connected", st } << false;
 }
 void TestStateMachine::mainWindowPolicies()
 {
@@ -901,7 +999,8 @@ void TestStateMachine::stepPulseFieldRefusesBelowThree()
     QVERIFY(QMetaObject::invokeMethod(settings, "open"));
     QTRY_VERIFY(settings->property("opened").toBool());
     const auto close = qScopeGuard([&] { QMetaObject::invokeMethod(settings, "close"); });
-    QObject *stepPulse = nullptr, *other = nullptr;
+    QObject *stepPulse = nullptr;
+    QObject *other = nullptr;
     // Delegates are in the dialog's visual tree, not its QObject tree.
     std::function<void(QQuickItem *, QList<QQuickItem *> &)> collect =
             [&collect](QQuickItem *item, QList<QQuickItem *> &items) {
@@ -1010,6 +1109,11 @@ void TestStateMachine::findZeroControls()
 
     auto *dialog = window->findChild<QObject *>("probeDialog");
     QVERIFY(dialog);
+    // Idle: modal, so a press outside closes it without clicking what lies
+    // under it. Busy, it lets presses through to Hold/Reset (modal follows
+    // GrblEngine.busy).
+    QVERIFY(!engine->busy());
+    QVERIFY(dialog->property("modal").toBool());
     // The 3D preview exists only while the dialog is shown.
     QVERIFY(!dialog->findChild<QQuickItem *>("probeView"));
     QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
@@ -1027,6 +1131,9 @@ void TestStateMachine::findZeroControls()
     };
     auto *content = dialog->property("contentItem").value<QQuickItem *>();
     QVERIFY(content);
+    // Close works in every state: probing goes on in the background.
+    auto *closeButton = find(content, "probeCloseButton");
+    QVERIFY(closeButton && closeButton->isEnabled());
     auto *dialogButton = find(content, "probeFindZeroButton");
     auto *plate = find(content, "zeroPlateThickness");
     auto *distance = find(content, "zeroDistance");
@@ -1129,8 +1236,53 @@ void TestStateMachine::bottomMargin()
 }
 // The operation panel (last error, job progress, Cancel) sits at the bottom of
 // the right toolbar, one empty cell above the window's bottom edge, below the
-// scrolling content. It always shows; without an error or a running operation
+// content. It always shows; without an error or a running operation
 // its note and its text are dashes, and Cancel is disabled.
+void TestStateMachine::operationPanelNamesActivity()
+{
+    // The panel follows GrblEngine.activity; here it is set directly, as no
+    // controller runs an operation in this test.
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/OperationView.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    const QString longName = "contour_finishing_pass_with_a_very_long_name_v12_final.nc";
+    std::unique_ptr<QObject> object(component.createWithInitialProperties(
+            { { "width", 320 },
+              { "activity", int(QtGrbl::GrblActivity::Job) },
+              { "jobPath", "/home/user/cnc/jobs/" + longName } }));
+    auto *panel = qobject_cast<QQuickItem *>(object.get());
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    auto *message = panel->findChild<QQuickItem *>("operationMessage");
+    QVERIFY(message);
+    const auto text = [message] { return message->property("text").toString(); };
+
+    // The file name, not the path: one line, elided in the middle, still
+    // filling the line (a wrapping label would show "Running" alone).
+    QCOMPARE(text(), "Running " + longName);
+    QCOMPARE(panel->property("note").toString(), QString("RUNNING"));
+    QVERIFY(message->property("truncated").toBool());
+    QCOMPARE(message->property("lineCount").toInt(), 1);
+    QVERIFY2(message->property("paintedWidth").toDouble() > 0.8 * message->width(),
+             qPrintable(QString::number(message->property("paintedWidth").toDouble())));
+    panel->setProperty("jobPath", "/home/user/job.nc");
+    QCOMPARE(text(), QString("Running job.nc"));
+    QVERIFY(!message->property("truncated").toBool());
+
+    panel->setProperty("activity", int(QtGrbl::GrblActivity::ProbeGrid));
+    QCOMPARE(text(), QString("Probing the height map grid"));
+    panel->setProperty("activity", int(QtGrbl::GrblActivity::FindZero));
+    QCOMPARE(text(), QString("Finding Z 0"));
+    panel->setProperty("activity", int(QtGrbl::GrblActivity::None));
+    QCOMPARE(text(), QString("-----"));
+
+    // An error wraps, inside a long path too.
+    panel->setProperty("connectionError", "Unable to read /home/user/cnc/jobs/" + longName
+                                                  + "/and/a/deeper/folder/name.nc");
+    QVERIFY(message->property("lineCount").toInt() > 1);
+    QVERIFY(message->property("paintedWidth").toDouble() <= message->width() + 0.5);
+}
+
 void TestStateMachine::operationPanelDocksAtRightPanelBottom()
 {
     machine->setProperty("running", false);
@@ -1159,6 +1311,31 @@ void TestStateMachine::operationPanelDocksAtRightPanelBottom()
     QVERIFY(content);
     QVERIFY(rightPanel->isAncestorOf(panel));
     QTRY_COMPARE(rightPanel->height(), 800.0); // The resize has reached the layout.
+    // Neither panel scrolls. The window is at least as tall as the left
+    // panel's sections and as the right one's with five rows of work log;
+    // the log takes any height beyond.
+    {
+        auto *leftContent = window->findChild<QQuickItem *>("leftPanelContent");
+        auto *log = window->findChild<QQuickItem *>("consoleOutput");
+        QVERIFY(leftContent);
+        QVERIFY(log);
+        const auto columnHeight = [](QQuickItem *panel) {
+            return panel->childItems().first()->height();
+        };
+        const int minimum = window->minimumHeight();
+        QCOMPARE(minimum % 16, 0);
+        window->resize(1280, minimum);
+        QTRY_COMPARE(window->height(), minimum);
+        QTRY_COMPARE(columnHeight(content), content->height());
+        QTRY_VERIFY(columnHeight(leftContent) <= leftContent->height());
+        const qreal shortLog = log->height();
+        window->resize(1280, minimum + 160);
+        QTRY_COMPARE(window->height(), minimum + 160);
+        QTRY_COMPARE(log->height(), shortLog + 160);
+        QCOMPARE(columnHeight(content), content->height());
+        window->resize(1280, 800);
+        QTRY_COMPARE(rightPanel->height(), 800.0);
+    }
     auto *message = window->findChild<QQuickItem *>("operationMessage");
     QVERIFY(message);
     const QString placeholder("-----");
@@ -1186,7 +1363,7 @@ void TestStateMachine::operationPanelDocksAtRightPanelBottom()
     // On the grid, ending one empty cell above the bottom edge.
     QCOMPARE(window->height() - r.bottom(), 16.0);
     QCOMPARE(int(r.top()) % 16, 0);
-    // The scrolling content ends two cells above it, as between sections.
+    // The content ends two cells above it, as between sections.
     const qreal contentBottom = content->mapToScene(QPointF(0, content->height())).y();
     QCOMPARE(r.top() - contentBottom, 32.0);
     QCOMPARE(panel->property("note").toString(), QString("CONNECTION"));
@@ -1204,6 +1381,44 @@ void TestStateMachine::operationPanelDocksAtRightPanelBottom()
     QVERIFY(panel->isVisible());
     QCOMPARE(panel->property("note").toString(), placeholder);
 }
+void TestStateMachine::workEnvelopeFrameMargins()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    window->showNormal();
+    window->resize(1280, 960);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *frame = window->findChild<QQuickItem *>("workEnvelope");
+    auto *left = window->findChild<QQuickItem *>("leftPanel");
+    auto *right = window->findChild<QQuickItem *>("rightPanel");
+    auto *leftContent = window->findChild<QQuickItem *>("leftPanelContent");
+    auto *rightContent = window->findChild<QQuickItem *>("rightPanelContent");
+    QVERIFY(frame && left && right && leftContent && rightContent);
+    const auto rect = [frame] { return frame->mapRectToScene(QRectF(0, 0, frame->width(), frame->height())); };
+    // The panels keep one cell inside their inner edge: the frame meets that
+    // edge, one cell from each panel's content.
+    const qreal leftContentEnd = leftContent->mapToScene(QPointF(leftContent->width(), 0)).x()
+            - 16; // The column inside it starts and ends one cell in.
+    const qreal rightContentStart = rightContent->mapToScene(QPointF(16, 0)).x();
+    QTRY_COMPARE(rect().left() - leftContentEnd, 16.0);
+    QCOMPARE(rightContentStart - rect().right(), 16.0);
+    QCOMPARE(rect().right(), right->x());
+    // A collapsed panel leaves one cell to the window edge.
+    left->setProperty("collapsed", true);
+    right->setProperty("collapsed", true);
+    QTRY_COMPARE(rect().left(), 16.0);
+    QCOMPARE(rect().right(), right->x() - 16);
+    left->setProperty("collapsed", false);
+    right->setProperty("collapsed", false);
+}
+
 void TestStateMachine::framelessWindowControls()
 {
     machine->setProperty("running", false);
@@ -1334,7 +1549,10 @@ void TestStateMachine::languageSelection()
 
     struct Row
     {
-        QString code, label, theme, idle;
+        QString code;
+        QString label;
+        QString theme;
+        QString idle;
     };
     const QList<Row> rows{
         { "de", "DE", "Design", "Bereit"   },
@@ -1460,6 +1678,131 @@ void TestStateMachine::sidePanelsCollapse()
     QVERIFY(!side->property("collapsed").toBool());
     QCOMPARE(preview->width(), openWidth);
 }
+void TestStateMachine::jobPanelAndViewer()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    const QStringList states{ "connected", "idle" };
+    StatePolicyCollection::instance()->exitState("disconnected");
+    for (const auto &s : states)
+        StatePolicyCollection::instance()->enterState(s);
+    const auto leave = qScopeGuard([&] {
+        for (const auto &s : states)
+            StatePolicyCollection::instance()->exitState(s);
+    });
+    window->showNormal();
+    window->resize(1280, 960);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    auto *engine = QtGrbl::GrblEngine::instance();
+    const auto forget = qScopeGuard([engine] { engine->setFilePath({ }); });
+
+    auto *select = window->findChild<QQuickItem *>("selectFileButton");
+    auto *view = window->findChild<QQuickItem *>("viewFileButton");
+    auto *warningsLabel = window->findChild<QQuickItem *>("jobWarnings");
+    auto *statsPanel = window->findChild<QQuickItem *>("jobStatistics");
+    auto *dialog = window->findChild<QObject *>("jobFileDialog");
+    auto *console = window->findChild<QQuickItem *>("consoleInput");
+    QVERIFY(select && view && warningsLabel && statsPanel && dialog && console);
+    // No file: select, nothing to view or warn about.
+    QVERIFY(select->isEnabled());
+    QVERIFY(!view->isEnabled());
+    QVERIFY(!warningsLabel->isVisible());
+    const int baseMinimumHeight = window->minimumHeight();
+
+    // A line GRBL refuses (NUL byte) and unsupported codes (M6, G81) are warned
+    // about on whole grid rows; many tools stay bounded in height.
+    QTemporaryDir dir;
+    const auto path = dir.filePath("job.nc");
+    QFile file(path);
+    QVERIFY(file.open(QFile::WriteOnly));
+    file.write(QByteArray("G0 X1\0\n", 7));
+    for (int t = 0; t < 100; ++t)
+        file.write(QByteArray("T") + QByteArray::number(t) + " M6\n");
+    file.write("G81 X10 Y10 Z-5 R2\n");
+    for (int i = 2; i <= 40; ++i)
+        file.write(QByteArray("G1 X") + QByteArray::number(i) + " F100\n");
+    file.close();
+    engine->setFilePath(QUrl::fromLocalFile(path).toString());
+    QTRY_VERIFY(engine->job()->ready());
+    QTRY_VERIFY(view->isEnabled());
+    QTRY_VERIFY(warningsLabel->isVisible());
+    const auto warningText = warningsLabel->property("text").toString();
+    QVERIFY2(warningText.contains("NUL"), qPrintable(warningText));
+    QVERIFY2(warningText.contains("M6") && warningText.contains("G81"), qPrintable(warningText));
+    QCOMPARE(int(warningsLabel->height()) % 16, 0);
+    // 100 tools wrap to at most 2 rows (+16 px over 1 row), never overflowing the window.
+    QVERIFY2(window->minimumHeight() - baseMinimumHeight < 160,
+             qPrintable(QString::number(window->minimumHeight() - baseMinimumHeight)));
+    QVERIFY(select->property("text").toString().endsWith("job.nc"));
+
+    // The viewer: modal dismissal must not click controls underneath, filter,
+    // jump to a line, and clean state once closed.
+    console->forceActiveFocus();
+    QVERIFY(QMetaObject::invokeMethod(view, "clicked"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(dialog->property("modal").toBool());
+    // Press outside the dialog directly over reset0Button: dialog closes, button is not clicked.
+    auto *reset0 = window->findChild<QQuickItem *>("reset0Button");
+    QVERIFY(reset0 && reset0->isEnabled());
+    QSignalSpy reset0Clicked(reset0, SIGNAL(clicked()));
+    const QPoint outsideBtn = reset0->mapToScene(QPointF(reset0->width() / 2, reset0->height() / 2)).toPoint();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, outsideBtn);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(reset0Clicked.count(), 0);
+
+    // Reopen for filter, jumpTo, and close cleanup.
+    QVERIFY(QMetaObject::invokeMethod(view, "clicked"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    std::function<QQuickItem *(QQuickItem *, const QString &)> find =
+        [&find](QQuickItem *item, const QString &name) -> QQuickItem * {
+        if (item->objectName() == name)
+            return item;
+        for (auto *child : item->childItems())
+            if (auto *found = find(child, name))
+                return found;
+        return nullptr;
+    };
+    auto *content = dialog->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    auto *lines = find(content, "jobFileLines");
+    auto *filter = find(content, "jobFilter");
+    auto *goTo = find(content, "jobGoToLine");
+    QVERIFY(lines && filter && goTo);
+    const int totalRows = engine->job()->rowCount();
+    QTRY_COMPARE(lines->property("count").toInt(), totalRows);
+    // Typed, it applies after a pause.
+    filter->forceActiveFocus();
+    for (const char c : QByteArray("X3[0-9]"))
+        QTest::keyClick(window, c);
+    QTRY_VERIFY(engine->job()->filterActive());
+    QTRY_COMPARE(lines->property("count").toInt(), 10);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "jumpTo", Q_ARG(QVariant, 35)));
+    QVERIFY(engine->job()->filter().isEmpty());
+    QTRY_COMPARE(lines->property("count").toInt(), totalRows);
+    QCOMPARE(dialog->property("markedLine").toInt(), 35);
+    goTo->setProperty("text", "12");
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(dialog->property("markedLine").toInt(), 0);
+    QVERIFY(filter->property("text").toString().isEmpty());
+    QVERIFY(goTo->property("text").toString().isEmpty());
+    // Closed, the viewer gives the keyboard back to the console.
+    QTRY_VERIFY(console->hasActiveFocus());
+
+    // Removing the file on disk updates File statistics note to ERROR.
+    QVERIFY(QFile::remove(path));
+    QTRY_VERIFY(!engine->job()->ready());
+    QTRY_COMPARE(statsPanel->property("note").toString(), QString("ERROR"));
+}
+
 // The selected job is remembered by path; the hardware thread reopens it at
 // start. No handle stays open (it would block replacing the file on Windows).
 void TestStateMachine::jobFileNotKeptOpen()
@@ -1475,6 +1818,10 @@ void TestStateMachine::jobFileNotKeptOpen()
     engine->setFilePath(QUrl::fromLocalFile(job.fileName()).toString());
     QVERIFY2(engine->error().isEmpty(), qPrintable(engine->error()));
     QCOMPARE(engine->filePath(), QFileInfo(job.fileName()).absoluteFilePath());
+    // The job panel's scan reads it once, in the background, and closes it.
+    QTRY_VERIFY(!engine->job()->scanning());
+    QVERIFY(engine->job()->ready());
+    QCOMPARE(engine->job()->statistics().commands, 1LL);
 #ifdef Q_OS_LINUX
     const auto target = QFileInfo(job.fileName()).canonicalFilePath();
     for (const auto &fd : QDir("/proc/self/fd").entryInfoList(QDir::Files | QDir::System | QDir::NoDotAndDotDot))

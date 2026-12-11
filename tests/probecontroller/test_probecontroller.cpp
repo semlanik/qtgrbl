@@ -80,6 +80,8 @@ private slots:
     void scanNeedsRoomAroundZero_data();
     void scanNeedsRoomAroundZero();
     void zeroCheckFollowsMachineXY();
+    void accessoriesBlockProbing_data();
+    void accessoriesBlockProbing();
 };
 
 namespace {
@@ -255,7 +257,8 @@ void TestProbeController::bilinearPlaneAndEdges()
             QVERIFY(TestSupport::near(map.interpolateBilinear(x, y), TestSupport::plane(x, y),
                                       1e-12));
         }
-    const double right = map.rect().right(), bottom = map.rect().bottom();
+    const double right = map.rect().right();
+    const double bottom = map.rect().bottom();
     QVERIFY(map.contains(std::nextafter(right, std::numeric_limits<double>::infinity()), bottom));
     QVERIFY(!map.contains(right + 1e-7, bottom));
     QVERIFY(std::isnan(map.interpolateBilinear(right + 1e-7, bottom)));
@@ -409,7 +412,7 @@ void TestProbeController::g20AndReportScaleIndependence()
 {
     QtGrbl::MachineSnapshot snapshot;
     QVERIFY(snapshot.consume("$13=0"));
-    QVERIFY(snapshot.consume("[GC:G0 G54 G17 G20 G90 G94 F100]"));
+    QVERIFY(snapshot.consume("[GC:G0 G54 G17 G20 G90 G94 M5 M9 F100]"));
     QVERIFY(snapshot.consume("[G54:10,20,30]"));
     QVERIFY(snapshot.consume("[G92:0,0,0]"));
     QVERIFY(snapshot.consume("[TLO:0.5]"));
@@ -433,7 +436,7 @@ void TestProbeController::g21WithInchReports()
 {
     QtGrbl::MachineSnapshot snapshot;
     QVERIFY(snapshot.consume("$13=1"));
-    QVERIFY(snapshot.consume("[GC:G1 G55 G17 G21 G90 G94 F200]"));
+    QVERIFY(snapshot.consume("[GC:G1 G55 G17 G21 G90 G94 M5 M9 F200]"));
     QVERIFY(snapshot.consume("[G55:2,4,6]"));
     QVERIFY(snapshot.consume("[G92:0.5,0.5,0.5]"));
     QVERIFY(snapshot.consume("[TLO:1]"));
@@ -462,7 +465,7 @@ void TestProbeController::invalidSnapshotsNeverReady()
     QVERIFY(!snapshot.ready());
     snapshot = { };
     QVERIFY(snapshot.consume("$13=0"));
-    QVERIFY(snapshot.consume("[GC:G0 G54 G17 G21 G90 G94 F100]"));
+    QVERIFY(snapshot.consume("[GC:G0 G54 G17 G21 G90 G94 M5 M9 F100]"));
     QVERIFY(snapshot.consume("[G54:1,2,3]"));
     QVERIFY(snapshot.consume("[G92:0,0,0]"));
     QVERIFY(!snapshot.consume("[TLO:nan]", &error));
@@ -473,12 +476,21 @@ void TestProbeController::invalidSnapshotsNeverReady()
     QVERIFY(!snapshot.ready());
     QVERIFY(snapshot.consume("<Idle|MPos:10.123,-20.765,35.125>"));
     QVERIFY(!snapshot.ready()); // A failed snapshot must be reacquired from scratch.
+    // A spindle or coolant state that is not reported is not "off".
+    for (const QByteArray modes : { "M9", "M5", "M3" }) {
+        snapshot = { };
+        QVERIFY(snapshot.consume("$13=0"));
+        error.clear();
+        QVERIFY(!snapshot.consume("[GC:G0 G54 G17 G21 G90 G94 " + modes + " F100]", &error));
+        QVERIFY2(error.contains("modal"), qPrintable(error));
+        QVERIFY(!snapshot.ready());
+    }
 }
 void TestProbeController::wPosAndG55Reporting()
 {
     QtGrbl::MachineSnapshot snapshot;
     QVERIFY(snapshot.consume("$13=0"));
-    QVERIFY(snapshot.consume("[GC:G1 G55 G17 G21 G90 G94 F50]"));
+    QVERIFY(snapshot.consume("[GC:G1 G55 G17 G21 G90 G94 M5 M9 F50]"));
     QVERIFY(snapshot.consume("[G55:100,200,300]"));
     QVERIFY(snapshot.consume("[G92:10,20,30]"));
     QVERIFY(snapshot.consume("[TLO:5]"));
@@ -520,7 +532,8 @@ void TestProbeController::findZeroSetsWorkZ()
     probe.setPlateThickness(plate);
     probe.setZeroDistance(12);
     probe.setFeedRate(80);
-    const double startZ = -4.2, hitZ = -11.3; // Machine Z.
+    const double startZ = -4.2;
+    const double hitZ = -11.3; // Machine Z.
     const auto state = zeroSnapshot(startZ, g92z, tlo, inches);
     QVERIFY(state.ready());
     const auto run = runFindZero(probe, state, hitZ);
@@ -803,7 +816,8 @@ void TestProbeController::scanChecksZeroFirst()
     QSignalSpy aborted(probe.session(), &QtGrbl::GrblProbeSession::abortRequested);
     QSignalSpy failed(probe.session(), &QtGrbl::GrblProbeSession::zeroCheckFailed);
     QVERIFY(probe.begin(state));
-    double x = state.position[0], y = state.position[1];
+    double x = state.position[0];
+    double y = state.position[1];
     int probes = 0;
     for (int next = 0; probe.busy() && next < requests.size() && next < 1000; ++next) {
         const auto command = requests[next];
@@ -925,6 +939,41 @@ void TestProbeController::scanCompletionAdoptsItsGrid()
     QVERIFY(probe.gridSize() == QtGrbl::GridSize({ 3, 3 }));
     QCOMPARE(grid.size(), 2);
     QCOMPARE(dimensions.size(), 1);
+}
+
+void TestProbeController::accessoriesBlockProbing_data()
+{
+    QTest::addColumn<QByteArray>("accessories");
+    QTest::addColumn<bool>("accepted");
+    QTest::newRow("off") << QByteArray("M5 M9") << true;
+    QTest::newRow("spindle-cw") << QByteArray("M3 M9") << false;
+    QTest::newRow("spindle-ccw") << QByteArray("M4 M9") << false;
+    QTest::newRow("mist") << QByteArray("M5 M7") << false;
+    QTest::newRow("flood") << QByteArray("M5 M8") << false;
+    QTest::newRow("both") << QByteArray("M3 M7 M8") << false;
+}
+void TestProbeController::accessoriesBlockProbing()
+{
+    QFETCH(QByteArray, accessories);
+    QFETCH(bool, accepted);
+    const auto state =
+            TestSupport::snapshot({ 0, 0, 5 }, false, "G0 G54 G17 G21 G90 G94", 120, accessories);
+    QVERIFY(state.ready());
+    TestSupport::ProbeHarness probe;
+    QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    TestSupport::foundZero(probe, state.offset, 54);
+    QSignalSpy commands(probe.session(), &QtGrbl::GrblProbeSession::commandRequested);
+    QCOMPARE(probe.begin(state), accepted);
+    if (accepted) {
+        probe.abort("done");
+        return;
+    }
+    QVERIFY(!probe.busy());
+    QVERIFY(probe.zeroFound()); // Refused, not forgotten.
+    QVERIFY2(probe.error().contains("spindle and coolant"), qPrintable(probe.error()));
+    QVERIFY(!probe.beginFindZero(state));
+    QVERIFY(!probe.busy());
+    QCOMPARE(commands.size(), 0); // No M5, no G38.2.
 }
 
 QTEST_MAIN(TestProbeController)

@@ -1,3 +1,5 @@
+<img src="src/grbl/res/icon/qtgrbl-256.png" alt="QtGrbl" width="96">
+
 # QtGrbl
 
 QtGrbl is a desktop controller for CNC machines running
@@ -6,35 +8,81 @@ written in C++17 and QML on Qt 6, and is styled like a technical drawing.
 
 Development and testing are done on Linux with GRBL 1.1h.
 
-## Features
-
-- **Connection and status.** Pick a serial port, connect and follow the
-  machine state, work and machine positions, and the active G-code modal state
-  (motion, plane, distance, feed mode, units, program, spindle, coolant).
-- **Machine control.** Homing, feed hold and resume, stop, soft reset and alarm
-  unlock. Buttons are enabled only in the machine states where they are safe to
-  use.
-- **Jogging and work zero.** Jog to typed X/Y/Z positions, or hold a jog
-  button to move until it is released. Zero the work position at the current
-  point (`G92`), or return to work zero (lift to Z 5 mm, move in XY, then down to
-  Z0; the units and distance mode in effect are restored afterwards).
-- **Running programs.** Select a G-code file and stream it to the controller.
-- **GRBL settings.** Read the `$$` settings, edit them with their units, apply
-  only the changed values, and save a copy to a `.sgrbl` file.
-- **Height-map probing.** Probe a rectangular grid with `G38.2`, view the
-  surface in 3D, save and load maps, and optionally have G-code files
-  compensated for the measured surface before they are streamed.
-- **Work log and command line.** Every command and reply, except status
-  reports, is logged with a timestamp and can be saved to a file. Raw GRBL
-  commands can be typed directly.
-- **Alarms and errors.** GRBL alarm and error codes are shown with their
-  descriptions until they are cleared.
-- **Appearance.** Blueprint, dark and light themes; English, German and Russian
-  interface, switchable at runtime.
-
 > **Safety:** QtGrbl moves real machines. Check limits, probe wiring and the
 > clearance and depth values before running a probe or a program, and keep the
 > emergency stop within reach.
+
+## Features
+
+![QtGrbl main window](readme/main_window.png)
+
+### Connection and status
+
+Pick a serial port, connect and follow the machine state, the work and machine
+positions, and the active G-code modal state (motion, plane, distance, feed
+mode, units, program, spindle, coolant).
+
+### Machine control
+
+Homing, feed hold and resume, stop, soft reset and alarm unlock. Buttons are
+enabled only in the machine states where they are safe to use.
+
+### Jogging and work zero
+
+Jog to typed X/Y/Z positions in machine coordinates, within the travel set by
+`$130`–`$132`, or hold a jog button to move until it is released. Zero the work position at the current point (`G92`), or return to
+work zero (lift to Z 5 mm, move in XY, then down to Z0; the units and distance
+mode in effect are restored afterwards). **Find Z 0** probes down onto a touch
+plate at the current XY and stores the surface as Z 0 in the active work
+coordinate system (`G10 L2`), so it survives a reset.
+
+### Running programs
+
+Select a G-code file in the Job panel and stream it to the controller. Before
+running it, the panel shows what the file asks of the machine: size, lines and
+commands, tools and tool changes, spindle direction and speed, coolant, the
+feed range, rapid, linear and arc moves, probing and dwells, units, the X/Y/Z
+extents and the program end. Files Start would refuse (too large, or with lines
+longer than GRBL's 79-character buffer or holding NUL bytes) are flagged.
+
+**View file** opens the whole program with line numbers. A regular-expression
+filter narrows it to the matching lines; clicking a line number clears the
+filter and jumps to that line. Files of any size open without being loaded
+into memory: they are scanned in the background and read on demand.
+
+![G-code file viewer filtered to comments and M/T codes](readme/job_file.png)
+
+### GRBL settings
+
+Read the `$$` settings, edit them with their units, apply only the changed
+values, and save a copy to a `.sgrbl` file.
+
+![GRBL settings dialog](readme/settings.png)
+
+### Height-map probing
+
+Probe a rectangular grid with `G38.2` after Find Z 0, view the surface in 3D,
+save and load maps, and optionally have G-code files compensated for the
+measured surface before they are streamed.
+
+![Probe surface and compensate G-code dialog](readme/probe.png)
+
+### Work log and command line
+
+Every command and reply, except status reports, is logged with a timestamp and
+can be saved to a file. Raw GRBL commands can be typed directly.
+
+### Alarms and errors
+
+GRBL alarm and error codes are shown with their descriptions until they are
+cleared.
+
+### Themes and languages
+
+Blueprint, dark and light themes; English, German and Russian interface, both
+switchable at runtime.
+
+![Blueprint, dark and light themes](readme/main_window_carousel.gif)
 
 ## Requirements
 
@@ -72,9 +120,10 @@ ctest --test-dir build --output-on-failure
 ```
 
 The tests never touch hardware. They cover the height-map math and G-code
-compensation, the probe controller and the 3D view, and the connection state
-machine and its UI policies. On Linux they also run an integration test against
-a simulated GRBL on a pseudo-terminal.
+compensation, the probe controller and the 3D view, G-code file statistics and
+the file viewer model, and the connection state machine and its UI policies.
+On Linux they also run an integration test against a simulated GRBL on a
+pseudo-terminal.
 
 ## Translations
 
@@ -94,7 +143,7 @@ with Qt Linguist.
 | Path | Contents |
 | --- | --- |
 | `src/grbl` | The application: `main.cpp`, fonts, icons and translations |
-| `src/grbl/QtGrbl` | Serial transport, GRBL models, engine, probing and the main QML UI |
+| `src/grbl/QtGrbl` | Serial transport, GRBL models, engine, probing, the job file panel and the main QML UI |
 | `src/grbl/Blueprint`, `src/grbl/BlueprintTheme` | The Qt Quick Controls style and its theme |
 | `src/policystatemachine` | State-based enable/disable policies for controls |
 | `tests` | Unit, UI and protocol-simulator tests |

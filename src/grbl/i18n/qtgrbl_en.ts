@@ -12,7 +12,7 @@
 <context>
     <name>ConsoleOutput</name>
     <message>
-        <location filename="../QtGrbl/ConsoleOutput.qml" line="+40"/>
+        <location filename="../QtGrbl/ConsoleOutput.qml" line="+44"/>
         <source>Save work log</source>
         <translation type="unfinished"></translation>
     </message>
@@ -91,7 +91,7 @@
     </message>
     <message>
         <location line="+15"/>
-        <location line="+596"/>
+        <location line="+614"/>
         <location line="+53"/>
         <location line="+11"/>
         <location line="+25"/>
@@ -99,7 +99,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-669"/>
+        <location line="-684"/>
         <source>Line %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -109,7 +109,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+31"/>
         <source>Fractional M code</source>
         <translation type="unfinished"></translation>
     </message>
@@ -175,12 +175,12 @@
     </message>
     <message>
         <location line="+7"/>
-        <location line="+451"/>
+        <location line="+464"/>
         <source>Output line/budget limit exceeded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-446"/>
+        <location line="-459"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation type="unfinished"></translation>
     </message>
@@ -205,7 +205,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+56"/>
         <source>Move outside map or subdivision/output budget exceeded</source>
         <translation type="unfinished"></translation>
     </message>
@@ -215,12 +215,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Invalid arc center words</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+19"/>
         <source>Impossible R arc</source>
         <translation type="unfinished"></translation>
     </message>
@@ -245,12 +245,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+116"/>
         <source>Arc grid crossings exceed output budget</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+55"/>
         <source>Arc outside map or subdivision budget exceeded</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1038,7 +1038,7 @@
 <context>
     <name>GrblSettingsView</name>
     <message>
-        <location filename="../QtGrbl/Settings/GrblSettingsView.qml" line="+40"/>
+        <location filename="../QtGrbl/Settings/GrblSettingsView.qml" line="+41"/>
         <source>Save GRBL settings</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1081,7 +1081,7 @@
 <context>
     <name>GrblStateMachine</name>
     <message>
-        <location filename="../QtGrbl/GrblStateMachine/GrblStateMachine.qml" line="+117"/>
+        <location filename="../QtGrbl/GrblStateMachine/GrblStateMachine.qml" line="+125"/>
         <source>Timed out while initializing GRBL.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1091,7 +1091,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+152"/>
+        <location line="+186"/>
         <source>GRBL connection lost.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1116,6 +1116,329 @@
     <message>
         <location line="+6"/>
         <source>/ MPOS</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>JobFileDialog</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/JobFileDialog.qml" line="+81"/>
+        <source>G-code file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Filter</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Regular expression, e.g. ^G0 or M[0-9]+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Filtering… %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>First %1 matching lines</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n matching line(s)</source>
+        <translation>
+            <numerusform>%n matching line</numerusform>
+            <numerusform>%n matching lines</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Reading the file… %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Clear the filter and show this line</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Go to line</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>of %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>JobView</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/JobView.qml" line="+56"/>
+        <source>%1 B</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>KiB</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>MiB</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>GiB</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>%1 &lt;-&gt; %2 mm</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>M3 clockwise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>M4 counter-clockwise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>not started</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1, up to S%2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>flood (M8)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>mist (M7)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+117"/>
+        <location line="+2"/>
+        <location line="+10"/>
+        <location line="+2"/>
+        <location line="+8"/>
+        <source>none</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-134"/>
+        <source>Select G-code file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>G-code files (*.nc *.NC *.ngc *.NGC *.gcode *.GCODE *.gc *.GC *.tap *.TAP *.cnc *.CNC *.txt *.TXT)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All files (*)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Select file…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Select the G-code file to run</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>View file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Larger than one job can be (%1, %2 commands): Start will refuse it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+4"/>
+        <source>%n line(s) longer than GRBL&apos;s %1-character buffer or holding NUL bytes: Start will refuse the file.</source>
+        <translation>
+            <numerusform>%n line longer than GRBL&apos;s %1-character buffer or holding NUL bytes: Start will refuse the file.</numerusform>
+            <numerusform>%n lines longer than GRBL&apos;s %1-character buffer or holding NUL bytes: Start will refuse the file.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+6"/>
+        <source>%n line(s) GRBL 1.1 does not support (%1): the job will stop there.</source>
+        <translation>
+            <numerusform>%n line GRBL 1.1 does not support (%1): the job will stop there.</numerusform>
+            <numerusform>%n lines GRBL 1.1 does not support (%1): the job will stop there.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n line(s) GRBL 1.1 rejects: the job will stop there.</source>
+        <translation>
+            <numerusform>%n line GRBL 1.1 rejects: the job will stop there.</numerusform>
+            <numerusform>%n lines GRBL 1.1 rejects: the job will stop there.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>File statistics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>READING %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>ERROR</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>NO FILE</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Size</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Lines</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Commands</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 (%2 $ lines)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Tools</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Tool changes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 (M6)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Spindle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Coolant</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Feed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 … %2 mm/min</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Moves</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>G0 %1 · G1 %2 · G2/G3 %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Probing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 (G38)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Dwells</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 (G4)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Units</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>mm (G21) and inch (G20)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>inch (G20)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>mm (G21)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>not set</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Program end</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1155,7 +1478,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+56"/>
         <source>Invalid modal feed rate</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1165,7 +1488,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Incomplete/unsupported modal report</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1203,7 +1526,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+90"/>
         <source>Work zero</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1244,11 +1567,16 @@
     </message>
     <message>
         <location line="+9"/>
+        <source>Job</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>Work log</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+65"/>
         <source>Command line</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1269,11 +1597,6 @@
     </message>
     <message>
         <location line="+7"/>
-        <source>Select file</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
         <source>Find home</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1326,7 +1649,22 @@
 <context>
     <name>OperationView</name>
     <message>
-        <location filename="../QtGrbl/OperationView.qml" line="+40"/>
+        <location filename="../QtGrbl/OperationView.qml" line="+50"/>
+        <source>Running %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Probing the height map grid</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Finding Z 0</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Operation</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1346,7 +1684,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+31"/>
         <source>Cancel operation</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1354,7 +1692,7 @@
 <context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+68"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+74"/>
         <source>Save probe grid</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1445,12 +1783,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+37"/>
         <source>Probe grid</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Find Z 0</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1538,7 +1876,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+57"/>
         <source>Application closing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1559,12 +1897,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+502"/>
+        <location line="+533"/>
         <source>Wait until the machine has stopped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-474"/>
+        <location line="-486"/>
         <source>Select a G-code file first</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1579,7 +1917,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+24"/>
         <source>Controller interrupted the operation: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1589,7 +1927,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+39"/>
         <source>Controller rejected a command: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1620,22 +1958,22 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+28"/>
         <source>G-code line/output size limit exceeded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-321"/>
+        <location line="-343"/>
         <source>Serial port disconnected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+12"/>
         <source>Command queue cleared</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+625"/>
+        <location line="+657"/>
         <source>Operation stopped</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1648,7 +1986,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+84"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+90"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1662,16 +2000,11 @@ Drag to rotate · Scroll to zoom</source>
         <source>File not found: %1</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <location line="+11"/>
-        <source>Unable to open file %1: %2</source>
-        <translation type="unfinished"></translation>
-    </message>
 </context>
 <context>
     <name>QtGrbl::GrblGCodeState</name>
     <message>
-        <location filename="../QtGrbl/grblgcodestate.cpp" line="+379"/>
+        <location filename="../QtGrbl/grblgcodestate.cpp" line="+381"/>
         <source>rapid</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1797,6 +2130,19 @@ Drag to rotate · Scroll to zoom</source>
     </message>
 </context>
 <context>
+    <name>QtGrbl::GrblJobFile</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/grbljobfile.cpp" line="+82"/>
+        <source>Not a regular file: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Unable to read %1: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>QtGrbl::GrblProbeController</name>
     <message>
         <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+156"/>
@@ -1819,7 +2165,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+75"/>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+76"/>
         <source>Unable to save height map: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1842,12 +2188,17 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblProbeSession</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+67"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+73"/>
         <source>Probe command timed out</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+62"/>
+        <source>Stop the spindle and coolant before probing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Invalid probing configuration: finite bounds, 2+ points per axis, positive feed, and clearance above depth are required</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1887,7 +2238,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+8"/>
         <source>Invalid machine position</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1964,7 +2315,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Invalid probe height</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1972,7 +2323,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblStatus</name>
     <message>
-        <location filename="../QtGrbl/grblstatus.cpp" line="+265"/>
+        <location filename="../QtGrbl/grblstatus.cpp" line="+268"/>
         <source>Idle</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2021,7 +2372,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>SideToolbar</name>
     <message>
-        <location filename="../QtGrbl/SideToolbar.qml" line="+103"/>
+        <location filename="../QtGrbl/SideToolbar.qml" line="+114"/>
         <source>Show panel</source>
         <translation type="unfinished"></translation>
     </message>

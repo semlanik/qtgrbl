@@ -27,12 +27,12 @@ import QtQuick
 import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 import QtQml.Models
 
 import QtGrbl
 import "GrblStateMachine"
 import "JogControl"
+import "JobControl"
 import "Settings"
 import "ProbeControl"
 
@@ -44,6 +44,9 @@ Window {
     width: 1280
     height: 800
     title: qsTr("QtGrbl")
+    // Re-check the selected job file when returning from another window (e.g.
+    // CAM export on a network share without local filesystem events).
+    onActiveChanged: if (active) GrblEngine.job.refresh()
 
     // Typing goes to the console after a button click, but another text
     // field (jog target, dialog) keeps its focus, and so does an open modal
@@ -63,7 +66,7 @@ Window {
         }
         // An open dialog keeps the keyboard: Escape closes it, and Enter
         // must not send a console line behind it (or behind an alarm).
-        if (messagePopup.opened || settings.opened || probeControl.opened)
+        if (messagePopup.opened || settings.opened || probeControl.opened || jobFileDialog.opened)
             return
         consoleInput.forceActiveFocus()
     }
@@ -86,6 +89,12 @@ Window {
     // border: keep at least two empty cells between them. The toolbar is
     // centred, so the window needs that room (controls + gap) on both sides.
     minimumWidth: toolBar.width + 2 * (windowControls.width + 2 * Theme.grid)
+    // Neither side panel scrolls: the window is at least as tall as the left
+    // panel's sections and as the right panel's with the work log at its
+    // fewest rows (the log takes any height beyond, and scrolls its records).
+    minimumHeight: Math.max(leftToolbar.naturalHeight,
+                            rightToolbar.heightFor(consoleSection.y + consoleSection.bodyY
+                                                   + consoleOutput.minimumHeight))
     // Controls the Blueprint style does not define fall back to Basic, which
     // draws from the palette: keep them in blueprint ink as well.
     palette {
@@ -160,7 +169,7 @@ Window {
                         x: return0Button.x + return0Button.width
                         width: parent.width - x
                         height: parent.height
-                        StatePolicy.allowed: "idle"
+                        StatePolicy.allowed: "accessoriesOff" // Idle, spindle and coolant off.
                         Button {
                             anchors.fill: parent
                             objectName: "findZeroButton"
@@ -222,11 +231,27 @@ Window {
                 }
             }
             BlueprintSection {
+                objectName: "jobSection"
+                width: parent ? parent.width : 0
+                title: qsTr("Job")
+                JobView {
+                    width: parent.width
+                    onViewRequested: jobFileDialog.open()
+                }
+            }
+            // The last section takes the rest of the panel: the log shrinks
+            // (to its fewest rows, see minimumHeight) rather than the panel
+            // scrolling.
+            BlueprintSection {
+                id: consoleSection
                 objectName: "consoleSection"
                 width: parent ? parent.width : 0
                 title: qsTr("Work log")
                 ConsoleOutput {
+                    id: consoleOutput
+                    objectName: "consoleOutput"
                     width: parent.width
+                    height: rightToolbar.availableHeight - consoleSection.y - consoleSection.bodyY
                 }
             }
         }
@@ -238,22 +263,25 @@ Window {
     Item {
         id: preview
         objectName: "preview"
+        // One empty cell between the frame and each panel's content: the
+        // panels already keep a cell inside their inner edge, so the frame
+        // meets that edge, and keeps a cell from the window edge where a
+        // panel is collapsed.
         WorkEnvelopeView {
-            anchors { fill: parent; margins: Theme.grid }
+            objectName: "workEnvelope"
+            anchors {
+                fill: parent
+                topMargin: Theme.grid
+                bottomMargin: Theme.grid
+                leftMargin: leftToolbar.collapsed ? Theme.grid : 0
+                rightMargin: rightToolbar.collapsed ? Theme.grid : 0
+            }
         }
         anchors {
             left: leftToolbar.right
             right: rightToolbar.left
             top: toolBar.bottom
             bottom: commandLine.top
-        }
-    }
-
-    FileDialog {
-        id: fileSelection
-        fileMode: FileDialog.OpenFile
-        onAccepted: {
-            GrblEngine.filePath = fileSelection.selectedFile;
         }
     }
 
@@ -275,6 +303,17 @@ Window {
         x: Theme.snap((parent.width - width) / 2)
         y: Theme.snap((parent.height - height) / 2)
         contentHeight: Theme.snap(Math.min(560, parent.height - 4 * Theme.grid))
+        contentWidth: Theme.snap(Math.min(912, parent.width - 4 * Theme.grid))
+        focus: true
+        onClosed: Qt.callLater(root.reclaimConsoleFocus)
+    }
+
+    JobFileDialog {
+        id: jobFileDialog
+        objectName: "jobFileDialog"
+        x: Theme.snap((parent.width - width) / 2)
+        y: Theme.snap((parent.height - height) / 2)
+        contentHeight: Theme.snap(Math.min(720, parent.height - 4 * Theme.grid))
         contentWidth: Theme.snap(Math.min(912, parent.width - 4 * Theme.grid))
         focus: true
         onClosed: Qt.callLater(root.reclaimConsoleFocus)
@@ -418,14 +457,6 @@ Window {
                 text: stateMachine.currentState === "disconnected" ? qsTr("Connect") : qsTr("Disconnect")
                 onClicked: {
                     stateMachine.toggleConnect()
-                }
-            }
-            ToolButton {
-                objectName: "selectFileButton"
-                text: qsTr("Select file")
-                StatePolicy.allowed: "idle"
-                onClicked: {
-                    fileSelection.open()
                 }
             }
             ToolButton {

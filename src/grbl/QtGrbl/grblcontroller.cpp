@@ -51,8 +51,6 @@ constexpr int ShutdownStopTimeout = 3000;
 constexpr int LineTimeout = 300000;
 // A snapshot query must be answered within this time.
 constexpr int QueryTimeout = 10000;
-// Larger G-code files are refused.
-constexpr qint64 MaximumFileSize = 32 * 1024 * 1024;
 
 // Seconds of the G4 dwell in a cleaned G-code line, or 0. GRBL 1.1 reads P as
 // seconds.
@@ -317,6 +315,25 @@ void GrblController::setJobIndex(qsizetype index)
     emit jobProgressChanged(jobProgress());
 }
 
+GrblActivity::Activity GrblController::startActivity(Operation operation)
+{
+    switch (operation) {
+    case Operation::StartFile:
+        return GrblActivity::Job;
+    case Operation::StartProbe:
+        return GrblActivity::ProbeGrid;
+    case Operation::StartZero:
+        return GrblActivity::FindZero;
+    case Operation::None:
+    case Operation::Probe:
+    case Operation::Stream:
+    case Operation::Finish:
+        break;
+    }
+    Q_ASSERT_X(false, "GrblController::startActivity", "not an operation's first step");
+    return GrblActivity::None;
+}
+
 void GrblController::beginOperation(Operation operation)
 {
     Q_ASSERT(!busy() && !stopping()); // mayBeginOperation()
@@ -338,9 +355,11 @@ void GrblController::beginOperation(Operation operation)
     m_snapshotStep = SnapshotStep::Settings;
     m_sessionCommands = false;
     m_job.clear();
-    m_operation = operation;
-    emit busyChanged(true);
+    // Progress first: the panel must not show the last job's progress for
+    // the new operation.
     setJobIndex(0);
+    m_operation = operation;
+    emit activityChanged(startActivity(operation));
     m_operationTimeout.start(QueryTimeout);
     m_serial->sendOwnedCommand(this, "$$");
 }
@@ -456,7 +475,7 @@ void GrblController::prepareJob()
         abortOperation(tr("Unable to read G-code file"));
         return;
     }
-    if (file.size() > MaximumFileSize) {
+    if (file.size() > GrblMaximumJobFileSize) {
         abortOperation(tr("G-code file is too large or cannot be rewound"));
         return;
     }
@@ -492,11 +511,9 @@ void GrblController::prepareJob()
             // holding only a comment is left empty; GRBL would only answer it
             // "ok", so skip it.
             const auto line = grblLine(raw);
-            if (line.isEmpty() || line == "%")
+            if (grblJobLineSkipped(line))
                 continue;
-            if (line.size() + 1 > GrblMaxCommandLineSize
-                || grblEffectiveLength(line) > GrblLineBufferChars || raw.contains('\0')
-                || m_job.size() >= 200000) {
+            if (grblJobLineRefused(raw, line) || m_job.size() >= GrblMaximumJobLines) {
                 abortOperation(tr("G-code line/output size limit exceeded"));
                 return;
             }
@@ -550,7 +567,7 @@ void GrblController::finishOperation()
     endWatch();
     if (m_serial)
         m_serial->release(this);
-    emit busyChanged(false);
+    emit activityChanged(GrblActivity::None);
     emit operationCompleted();
     refreshGCodeState(); // The job or probe session may have changed modes.
 }
@@ -565,7 +582,7 @@ void GrblController::endOperationWithError(const QString &error)
     setError(error);
     if (m_serial)
         m_serial->release(this);
-    emit busyChanged(false);
+    emit activityChanged(GrblActivity::None);
     refreshGCodeState(); // The session restored its modes; read them back.
 }
 
@@ -594,7 +611,7 @@ void GrblController::abortOperation(const QString &reason, bool controllerStoppe
         else
             m_serial->release(this);
     }
-    emit busyChanged(false);
+    emit activityChanged(GrblActivity::None);
 }
 
 // GRBL acts on a soft reset (0x18) at once, from its serial interrupt, but on a

@@ -35,7 +35,7 @@ import BlueprintTheme
 Item {
     id: root
     property alias content: _toolList.model
-    // Optional panel fixed to the bottom, under the scrolling content.
+    // Optional panel fixed to the bottom, under the content.
     property alias footer: _footer.sourceComponent
     property string position: "left" //might be left or right, better to use enum here
     property bool collapsed: false
@@ -46,6 +46,20 @@ Item {
     readonly property bool footerShown: _footer.item !== null && _footer.item.visible
                                          && _footer.item.height > 0
     readonly property int panelWidth: 26 * Theme.grid
+    // Height of the content area. The panel does not scroll: the window's
+    // minimum height keeps the content in it, and a section that should
+    // take the rest (the work log) sizes itself from this.
+    readonly property alias availableHeight: _content.height
+    // Window height that shows all of the content as it is.
+    readonly property int naturalHeight: heightFor(column.height)
+
+    // Window height whose content area is contentHeight tall: the content
+    // starts on the third row and ends one empty cell above the bottom edge,
+    // or two cells above the footer, which ends one cell above it.
+    function heightFor(contentHeight) {
+        return 3 * Theme.grid + contentHeight
+                + (footerShown ? 3 * Theme.grid + _footer.item.height : Theme.grid)
+    }
     x: !onLeft && parent ? Theme.snap(parent.width - width) : 0
     y: 0
     // Above the drawing, so the tab overlaps the drawing frame.
@@ -55,19 +69,16 @@ Item {
 
     // Content from the first row below the main toolbar down to one empty
     // cell above the window's bottom edge, or two cells above a visible
-    // footer; it scrolls if it is taller.
-    Flickable {
+    // footer.
+    Item {
+        id: _content
         objectName: root.objectName + "Content"
         visible: !root.collapsed
         y: 3 * Theme.grid
         width: root.panelWidth
         height: Math.max(0, (footerShown ? _footer.y - 2 * Theme.grid
                                          : Theme.snap(root.height) - Theme.grid) - y)
-        contentWidth: width
-        contentHeight: column.height
-        boundsBehavior: Flickable.StopAtBounds
         clip: true
-        ScrollBar.vertical: ScrollBar {}
         Column {
             id: column
             x: Theme.grid

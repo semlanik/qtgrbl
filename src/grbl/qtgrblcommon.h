@@ -42,6 +42,11 @@ constexpr unsigned int GrblMaxCommandLineSize = 128 - 2; //Allow sending realtim
 // 80th is error:11 and the line does not run.
 constexpr int GrblLineBufferChars = 79;
 
+// The largest G-code file GrblController reads for a job, and the most lines
+// it streams in one.
+constexpr qint64 GrblMaximumJobFileSize = 32 * 1024 * 1024;
+constexpr qsizetype GrblMaximumJobLines = 200000;
+
 // The characters of a line GRBL keeps in its line buffer: it drops spaces,
 // control characters and '/' (block delete), and comments (removed by
 // grblLine() before this is called).
@@ -103,6 +108,23 @@ inline QByteArray grblLine(const QByteArray &line)
         }
     }
     return result.trimmed();
+}
+
+// A job line GrblController does not stream: one GRBL would only answer "ok"
+// (empty after grblLine(), or a '%' program delimiter). cleaned is
+// grblLine(raw).
+inline bool grblJobLineSkipped(const QByteArray &cleaned)
+{
+    return cleaned.isEmpty() || cleaned == "%";
+}
+
+// A job line GrblController refuses, so Start refuses the whole file: longer
+// than GRBL's line buffer or the transport's command size, or holding a NUL
+// byte. cleaned is grblLine(raw).
+inline bool grblJobLineRefused(const QByteArray &raw, const QByteArray &cleaned)
+{
+    return cleaned.size() + 1 > qsizetype(GrblMaxCommandLineSize)
+            || grblEffectiveLength(cleaned) > GrblLineBufferChars || raw.contains('\0');
 }
 
 constexpr std::string_view GCodeStatePrefix = "[GC:";

@@ -119,7 +119,8 @@ static_assert(wellFormed(), "codes fit a byte; every row has a name, numeric row
 constexpr std::array<int, SettingsSize> writeOrder()
 {
     std::array<int, SettingsSize> order {};
-    int softLimits = -1, homing = -1;
+    int softLimits = -1;
+    int homing = -1;
     for (int row = 0; row < SettingsSize; ++row) {
         order[row] = row;
         if (Descriptors[row].code == 20)

@@ -61,6 +61,11 @@ struct MachineSnapshot
     int motion = 0;
     int plane = 17;
     int coordinateSystem = 54;
+    // From $G: M3/M4 and M7/M8. While Idle these are GRBL's outputs too: the
+    // coolant toggle overrides update the modal state, and the spindle stop
+    // override exists only in Hold (protocol.c).
+    bool spindleOn = false;
+    bool coolantOn = false;
     bool idle = false;
 
 private:
@@ -71,7 +76,8 @@ private:
     bool m_g92 = false;
     bool m_tlo = false;
     bool m_position = false;
-    Numeric::Position m_wcsValue{ }, m_g92Value{ };
+    Numeric::Position m_wcsValue{ };
+    Numeric::Position m_g92Value{ };
     double m_tloValue = 0;
 };
 } // namespace QtGrbl

@@ -62,9 +62,23 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
     } else if (line.startsWith("[GC:")) {
         if (!line.endsWith(']'))
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Malformed modal report"));
-        m_wcs = m_g92 = m_tlo = m_position = false;
-        bool units = false, distance = false, feedMode = false, wcs = false, planeFound = false,
-             motionFound = false, feedFound = false;
+        m_wcs = false;
+        m_g92 = false;
+        m_tlo = false;
+        m_position = false;
+        spindleOn = false;
+        coolantOn = false;
+        bool units = false;
+        bool distance = false;
+        bool feedMode = false;
+        bool wcs = false;
+        bool planeFound = false;
+        bool motionFound = false;
+        bool feedFound = false;
+        // GRBL always reports one spindle (M3-M5) and one coolant (M7-M9)
+        // state: a report without them must not read as "off".
+        bool spindleFound = false;
+        bool coolantFound = false;
         for (const auto &token : line.mid(4, line.size() - 5).split(' ')) {
             if (token == "G20" || token == "G21") {
                 unitScale = token == "G20" ? 25.4 : 1;
@@ -86,6 +100,12 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
                        || token == "G38.5") {
                 motion = 380 + token.right(1).toInt();
                 motionFound = true;
+            } else if (token == "M3" || token == "M4" || token == "M5") {
+                spindleOn = token != "M5";
+                spindleFound = true;
+            } else if (token == "M7" || token == "M8" || token == "M9") {
+                coolantOn = coolantOn || token != "M9"; // M7 and M8 may both be on.
+                coolantFound = true;
             } else if (token.startsWith('G')) {
                 bool ok = false;
                 int code = token.mid(1).toInt(&ok);
@@ -104,7 +124,8 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
         feed *= reportScale;
         if (!std::isfinite(feed))
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Nonfinite modal feed rate"));
-        m_modal = units && distance && feedMode && wcs && planeFound && motionFound && feedFound;
+        m_modal = units && distance && feedMode && wcs && planeFound && motionFound && feedFound
+                && spindleFound && coolantFound;
         if (!m_modal) {
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot",
                                           "Incomplete/unsupported modal report"));

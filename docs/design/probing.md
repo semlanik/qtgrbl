@@ -26,7 +26,9 @@ The engine acquires exclusive queued-command ownership and queries `$$`, `$G`,
 `$#`, then a fresh realtime status. `MachineSnapshot` converts `$13` reporting
 units independently of G20/G21 program units. Work offset includes the active
 G54–G59 offset, G92 and tool length. Invalid/incomplete snapshots abort before
-motion. Cancellation during a query preserves its outstanding acknowledgement.
+motion. A scan or Find Z 0 is refused, before any command, while the snapshot's
+`$G` shows `M3`/`M4` or `M7`/`M8`: the setup line's `M5` would stop the spindle
+with no spin-down, and nothing stops the coolant. Cancellation during a query preserves its outstanding acknowledgement.
 
 The controller sets G21/G90/G94, raises to clearance, probes the Find Z 0
 spot once (the zero check below) and then scans rows in serpentine order. `G4 P0` barriers wait for retract/XY motion completion. Each `G38.2` owns

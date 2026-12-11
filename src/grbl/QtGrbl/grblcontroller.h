@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include "grblactivity.h"
 #include <memory>
 
 #include <QObject>
@@ -91,7 +92,8 @@ public:
     void cancelJog();
 
 signals:
-    void busyChanged(bool busy);
+    // An operation began (its activity) or ended (None).
+    void activityChanged(QtGrbl::GrblActivity::Activity activity);
     // Every error the controller sets, even an unchanged one: GrblEngine shows
     // errors of its own between them.
     void errorChanged(const QString &error);
@@ -103,6 +105,9 @@ signals:
 
 private:
     enum class Operation { None, StartProbe, StartZero, StartFile, Probe, Stream, Finish };
+    // The activity an operation reports from its first step (StartFile,
+    // StartProbe, StartZero) to its end; later steps keep it.
+    static GrblActivity::Activity startActivity(Operation operation);
     // The snapshot query awaiting its reply: $$, $G and $# each wait for their
     // ok, then a status report must say the machine is idle.
     enum class SnapshotStep : uint8_t { Settings, Modal, Parameters, Status };

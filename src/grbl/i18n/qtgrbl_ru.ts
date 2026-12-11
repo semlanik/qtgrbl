@@ -12,7 +12,7 @@
 <context>
     <name>ConsoleOutput</name>
     <message>
-        <location filename="../QtGrbl/ConsoleOutput.qml" line="+40"/>
+        <location filename="../QtGrbl/ConsoleOutput.qml" line="+44"/>
         <source>Save work log</source>
         <translation>Сохранить журнал</translation>
     </message>
@@ -91,7 +91,7 @@
     </message>
     <message>
         <location line="+15"/>
-        <location line="+596"/>
+        <location line="+614"/>
         <location line="+53"/>
         <location line="+11"/>
         <location line="+25"/>
@@ -99,7 +99,7 @@
         <translation>Превышен лимит вывода</translation>
     </message>
     <message>
-        <location line="-669"/>
+        <location line="-684"/>
         <source>Line %1: %2</source>
         <translation>Строка %1: %2</translation>
     </message>
@@ -109,7 +109,7 @@
         <translation>Команды после конца программы не поддерживаются</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+31"/>
         <source>Fractional M code</source>
         <translation>Дробный M-код</translation>
     </message>
@@ -175,12 +175,12 @@
     </message>
     <message>
         <location line="+7"/>
-        <location line="+451"/>
+        <location line="+464"/>
         <source>Output line/budget limit exceeded</source>
         <translation>Превышен лимит длины строки или объёма вывода</translation>
     </message>
     <message>
-        <location line="-446"/>
+        <location line="-459"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation>Для дуги нужна конечная ось в выбранной плоскости</translation>
     </message>
@@ -205,7 +205,7 @@
         <translation>Бесконечная конечная точка</translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+56"/>
         <source>Move outside map or subdivision/output budget exceeded</source>
         <translation>Перемещение вне карты или превышен лимит разбиения/вывода</translation>
     </message>
@@ -215,12 +215,12 @@
         <translation>У дуги нет конечной оси в выбранной плоскости</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Invalid arc center words</source>
         <translation>Некорректные слова центра дуги</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+19"/>
         <source>Impossible R arc</source>
         <translation>Невозможная дуга R</translation>
     </message>
@@ -245,12 +245,12 @@
         <translation>Дуга превышает лимит разбиения</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+116"/>
         <source>Arc grid crossings exceed output budget</source>
         <translation>Пересечения дуги с сеткой превышают лимит вывода</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+55"/>
         <source>Arc outside map or subdivision budget exceeded</source>
         <translation>Дуга вне карты или превышен лимит разбиения</translation>
     </message>
@@ -1038,7 +1038,7 @@
 <context>
     <name>GrblSettingsView</name>
     <message>
-        <location filename="../QtGrbl/Settings/GrblSettingsView.qml" line="+40"/>
+        <location filename="../QtGrbl/Settings/GrblSettingsView.qml" line="+41"/>
         <source>Save GRBL settings</source>
         <translation>Сохранить настройки GRBL</translation>
     </message>
@@ -1081,7 +1081,7 @@
 <context>
     <name>GrblStateMachine</name>
     <message>
-        <location filename="../QtGrbl/GrblStateMachine/GrblStateMachine.qml" line="+117"/>
+        <location filename="../QtGrbl/GrblStateMachine/GrblStateMachine.qml" line="+125"/>
         <source>Timed out while initializing GRBL.</source>
         <translation>Истекло время инициализации GRBL.</translation>
     </message>
@@ -1091,7 +1091,7 @@
         <translation>Подключение к GRBL недоступно.</translation>
     </message>
     <message>
-        <location line="+152"/>
+        <location line="+186"/>
         <source>GRBL connection lost.</source>
         <translation>Связь с GRBL потеряна.</translation>
     </message>
@@ -1117,6 +1117,333 @@
         <location line="+6"/>
         <source>/ MPOS</source>
         <translation>/ МАШ.</translation>
+    </message>
+</context>
+<context>
+    <name>JobFileDialog</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/JobFileDialog.qml" line="+81"/>
+        <source>G-code file</source>
+        <translation>Файл G-кода</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Filter</source>
+        <translation>Фильтр</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Regular expression, e.g. ^G0 or M[0-9]+</source>
+        <translation>Регулярное выражение, напр. ^G0 или M[0-9]+</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Filtering… %1%</source>
+        <translation>Фильтрация… %1%</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>First %1 matching lines</source>
+        <translation>Первые %1 совпадающих строк</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n matching line(s)</source>
+        <translation>
+            <numerusform>%n совпадающая строка</numerusform>
+            <numerusform>%n совпадающие строки</numerusform>
+            <numerusform>%n совпадающих строк</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Reading the file… %1%</source>
+        <translation>Чтение файла… %1%</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Clear the filter and show this line</source>
+        <translation>Сбросить фильтр и показать эту строку</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Go to line</source>
+        <translation>Перейти к строке</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>of %1</source>
+        <translation>из %1</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+</context>
+<context>
+    <name>JobView</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/JobView.qml" line="+56"/>
+        <source>%1 B</source>
+        <translation>%1 Б</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>KiB</source>
+        <translation>КиБ</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>MiB</source>
+        <translation>МиБ</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>GiB</source>
+        <translation>ГиБ</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>%1 &lt;-&gt; %2 mm</source>
+        <translation>%1 &lt;-&gt; %2 мм</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>M3 clockwise</source>
+        <translation>M3 по часовой</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>M4 counter-clockwise</source>
+        <translation>M4 против часовой</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>not started</source>
+        <translation>не включается</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1, up to S%2</source>
+        <translation>%1, до S%2</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>flood (M8)</source>
+        <translation>поливом (M8)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>mist (M7)</source>
+        <translation>туманом (M7)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+117"/>
+        <location line="+2"/>
+        <location line="+10"/>
+        <location line="+2"/>
+        <location line="+8"/>
+        <source>none</source>
+        <translation>нет</translation>
+    </message>
+    <message>
+        <location line="-134"/>
+        <source>Select G-code file</source>
+        <translation>Выбор файла G-кода</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>G-code files (*.nc *.NC *.ngc *.NGC *.gcode *.GCODE *.gc *.GC *.tap *.TAP *.cnc *.CNC *.txt *.TXT)</source>
+        <translation>Файлы G-кода (*.nc *.NC *.ngc *.NGC *.gcode *.GCODE *.gc *.GC *.tap *.TAP *.cnc *.CNC *.txt *.TXT)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All files (*)</source>
+        <translation>Все файлы (*)</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Select file…</source>
+        <translation>Выбрать файл…</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Select the G-code file to run</source>
+        <translation>Выбрать файл G-кода для выполнения</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>View file</source>
+        <translation>Просмотр файла</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Larger than one job can be (%1, %2 commands): Start will refuse it.</source>
+        <translation>Больше, чем допускает одно задание (%1, %2 команд): запуск будет отклонён.</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+4"/>
+        <source>%n line(s) longer than GRBL&apos;s %1-character buffer or holding NUL bytes: Start will refuse the file.</source>
+        <translation>
+            <numerusform>%n строка длиннее буфера GRBL в %1 символов или содержит байты NUL: запуск файла будет отклонён.</numerusform>
+            <numerusform>%n строки длиннее буфера GRBL в %1 символов или содержат байты NUL: запуск файла будет отклонён.</numerusform>
+            <numerusform>%n строк длиннее буфера GRBL в %1 символов или содержат байты NUL: запуск файла будет отклонён.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+6"/>
+        <source>%n line(s) GRBL 1.1 does not support (%1): the job will stop there.</source>
+        <translation>
+            <numerusform>%n строка не поддерживается GRBL 1.1 (%1): задание остановится на ней.</numerusform>
+            <numerusform>%n строки не поддерживаются GRBL 1.1 (%1): задание остановится на них.</numerusform>
+            <numerusform>%n строк не поддерживаются GRBL 1.1 (%1): задание остановится на них.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n line(s) GRBL 1.1 rejects: the job will stop there.</source>
+        <translation>
+            <numerusform>%n строка будет отклонена GRBL 1.1: задание остановится на ней.</numerusform>
+            <numerusform>%n строки будут отклонены GRBL 1.1: задание остановится на них.</numerusform>
+            <numerusform>%n строк будут отклонены GRBL 1.1: задание остановится на них.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>File statistics</source>
+        <translation>Статистика файла</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>READING %1%</source>
+        <translation>ЧТЕНИЕ %1%</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>ERROR</source>
+        <translation>ОШИБКА</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>NO FILE</source>
+        <translation>НЕТ ФАЙЛА</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Size</source>
+        <translation>Размер</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Lines</source>
+        <translation>Строки</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Commands</source>
+        <translation>Команды</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 (%2 $ lines)</source>
+        <translation>%1 (строк $: %2)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Tools</source>
+        <translation>Инструменты</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Tool changes</source>
+        <translation>Смены инструмента</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 (M6)</source>
+        <translation>%1 (M6)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Spindle</source>
+        <translation>Шпиндель</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Coolant</source>
+        <translation>Охлаждение</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Feed</source>
+        <translation>Подача</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 … %2 mm/min</source>
+        <translation>%1 … %2 мм/мин</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Moves</source>
+        <translation>Перемещения</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>G0 %1 · G1 %2 · G2/G3 %3</source>
+        <translation>G0 %1 · G1 %2 · G2/G3 %3</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Probing</source>
+        <translation>Зондирование</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 (G38)</source>
+        <translation>%1 (G38)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Dwells</source>
+        <translation>Паузы</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 (G4)</source>
+        <translation>%1 (G4)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Units</source>
+        <translation>Единицы</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>mm (G21) and inch (G20)</source>
+        <translation>мм (G21) и дюймы (G20)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>inch (G20)</source>
+        <translation>дюймы (G20)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>mm (G21)</source>
+        <translation>мм (G21)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>not set</source>
+        <translation>не заданы</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Program end</source>
+        <translation>Конец программы</translation>
     </message>
 </context>
 <context>
@@ -1155,7 +1482,7 @@
         <translation>Некорректный отчёт о модальном состоянии</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+56"/>
         <source>Invalid modal feed rate</source>
         <translation>Неверная модальная подача</translation>
     </message>
@@ -1165,7 +1492,7 @@
         <translation>Бесконечная модальная подача</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Incomplete/unsupported modal report</source>
         <translation>Неполный или неподдерживаемый отчёт о модальном состоянии</translation>
     </message>
@@ -1203,7 +1530,7 @@
         <translation>QtGrbl</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+90"/>
         <source>Work zero</source>
         <translation>Ноль заготовки</translation>
     </message>
@@ -1244,11 +1571,16 @@
     </message>
     <message>
         <location line="+9"/>
+        <source>Job</source>
+        <translation>Задание</translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>Work log</source>
         <translation>Журнал</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+65"/>
         <source>Command line</source>
         <translation>Командная строка</translation>
     </message>
@@ -1269,11 +1601,6 @@
     </message>
     <message>
         <location line="+7"/>
-        <source>Select file</source>
-        <translation>Выбрать файл</translation>
-    </message>
-    <message>
-        <location line="+8"/>
         <source>Find home</source>
         <translation>Поиск нуля</translation>
     </message>
@@ -1326,7 +1653,22 @@
 <context>
     <name>OperationView</name>
     <message>
-        <location filename="../QtGrbl/OperationView.qml" line="+40"/>
+        <location filename="../QtGrbl/OperationView.qml" line="+50"/>
+        <source>Running %1</source>
+        <translation>Выполняется %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Probing the height map grid</source>
+        <translation>Измерение сетки карты высот</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Finding Z 0</source>
+        <translation>Поиск Z 0</translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Operation</source>
         <translation>Операция</translation>
     </message>
@@ -1346,7 +1688,7 @@
         <translation>ОШИБКА</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+31"/>
         <source>Cancel operation</source>
         <translation>Отменить операцию</translation>
     </message>
@@ -1354,7 +1696,7 @@
 <context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+68"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+74"/>
         <source>Save probe grid</source>
         <translation>Сохранить сетку измерений</translation>
     </message>
@@ -1445,12 +1787,12 @@
         <translation>Перед измерением сетки выполните «Найти Z 0»</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+37"/>
         <source>Probe grid</source>
         <translation>Измерить сетку</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Find Z 0</source>
         <translation>Найти Z 0</translation>
     </message>
@@ -1539,7 +1881,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Завершение работы</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+57"/>
         <source>Application closing</source>
         <translation>Приложение закрывается</translation>
     </message>
@@ -1560,12 +1902,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+502"/>
+        <location line="+533"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="-474"/>
+        <location line="-486"/>
         <source>Select a G-code file first</source>
         <translation>Сначала выберите файл G-кода</translation>
     </message>
@@ -1580,7 +1922,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Сначала подключитесь к контроллеру в ожидании с пустой очередью команд</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+24"/>
         <source>Controller interrupted the operation: %1</source>
         <translation>Контроллер прервал операцию: %1</translation>
     </message>
@@ -1590,7 +1932,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Требуется полный снимок состояния станка в ожидании</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+39"/>
         <source>Controller rejected a command: %1</source>
         <translation>Контроллер отклонил команду: %1</translation>
     </message>
@@ -1621,22 +1963,22 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Сохранённая карта относится к другому рабочему смещению; измерьте заново или выберите соответствующую систему координат</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+28"/>
         <source>G-code line/output size limit exceeded</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="-321"/>
+        <location line="-343"/>
         <source>Serial port disconnected</source>
         <translation>Последовательный порт отключён</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+12"/>
         <source>Command queue cleared</source>
         <translation>Очередь команд очищена</translation>
     </message>
     <message>
-        <location line="+625"/>
+        <location line="+657"/>
         <source>Operation stopped</source>
         <translation>Операция остановлена</translation>
     </message>
@@ -1649,7 +1991,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+84"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+90"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Карта есть в памяти, но автосохранение не удалось: %1</translation>
     </message>
@@ -1663,16 +2005,11 @@ Drag to rotate · Scroll to zoom</source>
         <source>File not found: %1</source>
         <translation>Файл не найден: %1</translation>
     </message>
-    <message>
-        <location line="+11"/>
-        <source>Unable to open file %1: %2</source>
-        <translation>Не удалось открыть файл %1: %2</translation>
-    </message>
 </context>
 <context>
     <name>QtGrbl::GrblGCodeState</name>
     <message>
-        <location filename="../QtGrbl/grblgcodestate.cpp" line="+379"/>
+        <location filename="../QtGrbl/grblgcodestate.cpp" line="+381"/>
         <source>rapid</source>
         <translation>ускоренно</translation>
     </message>
@@ -1798,6 +2135,19 @@ Drag to rotate · Scroll to zoom</source>
     </message>
 </context>
 <context>
+    <name>QtGrbl::GrblJobFile</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/grbljobfile.cpp" line="+82"/>
+        <source>Not a regular file: %1</source>
+        <translation>Не обычный файл: %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Unable to read %1: %2</source>
+        <translation>Не удалось прочитать %1: %2</translation>
+    </message>
+</context>
+<context>
     <name>QtGrbl::GrblProbeController</name>
     <message>
         <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+156"/>
@@ -1820,7 +2170,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Нужны готовая карта и локальный файл</translation>
     </message>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+75"/>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+76"/>
         <source>Unable to save height map: %1</source>
         <translation>Не удалось сохранить карту высот: %1</translation>
     </message>
@@ -1843,12 +2193,17 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblProbeSession</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+67"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+73"/>
         <source>Probe command timed out</source>
         <translation>Истекло время команды щупа</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+62"/>
+        <source>Stop the spindle and coolant before probing</source>
+        <translation>Перед измерением остановите шпиндель и охлаждение</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Invalid probing configuration: finite bounds, 2+ points per axis, positive feed, and clearance above depth are required</source>
         <translation>Неверные параметры измерения: нужны конечные границы, от 2 точек по каждой оси, положительная подача и безопасная высота выше глубины</translation>
     </message>
@@ -1888,7 +2243,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Требуется полный снимок состояния станка в ожидании</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+8"/>
         <source>Invalid machine position</source>
         <translation>Недопустимое положение станка</translation>
     </message>
@@ -1965,7 +2320,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Проверка Z 0 не пройдена: в точке «Найти Z 0» измерено Z %1 мм вместо 0. Уберите пластину щупа, если она ещё лежит, или выполните «Найти Z 0» снова</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Invalid probe height</source>
         <translation>Неверная измеренная высота</translation>
     </message>
@@ -1973,7 +2328,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblStatus</name>
     <message>
-        <location filename="../QtGrbl/grblstatus.cpp" line="+265"/>
+        <location filename="../QtGrbl/grblstatus.cpp" line="+268"/>
         <source>Idle</source>
         <translation>Ожидание</translation>
     </message>
@@ -2022,7 +2377,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>SideToolbar</name>
     <message>
-        <location filename="../QtGrbl/SideToolbar.qml" line="+103"/>
+        <location filename="../QtGrbl/SideToolbar.qml" line="+114"/>
         <source>Show panel</source>
         <translation>Показать панель</translation>
     </message>

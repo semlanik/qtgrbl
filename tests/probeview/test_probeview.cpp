@@ -41,7 +41,10 @@ using namespace QtGrbl;
 namespace {
 struct Vertex
 {
-    float position[3], normal[3], heightCoordinate[2], gridCoordinate[2];
+    float position[3];
+    float normal[3];
+    float heightCoordinate[2];
+    float gridCoordinate[2];
 };
 Vertex vertex(const HeightMapSurface &surface, int index)
 {

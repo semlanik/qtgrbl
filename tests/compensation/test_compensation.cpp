@@ -73,8 +73,9 @@ void TestCompensation::linearAndRelative()
     const auto path = moves(output);
     QVERIFY(path.size() > 10);
     for (const auto &line : path) {
-        double x = TestSupport::word(line, 'X'), y = TestSupport::word(line, 'Y'),
-               z = TestSupport::word(line, 'Z');
+        double x = TestSupport::word(line, 'X');
+        double y = TestSupport::word(line, 'Y');
+        double z = TestSupport::word(line, 'Z');
         QVERIFY(TestSupport::near(x, y, 1e-6));
         QVERIFY(TestSupport::near(z,
                                   5 - (5.1 - TestSupport::plane(0, 0)) * x / 4 + 0.1 * x + 0.2 * y,
@@ -149,9 +150,11 @@ void TestCompensation::curvedSurfaceRefinement()
              qPrintable(error));
     auto path = moves(output);
     QVERIFY(path.size() >= 16);
-    double x0 = 0, z0 = 5;
+    double x0 = 0;
+    double z0 = 5;
     for (const auto &line : path) {
-        double x1 = TestSupport::word(line, 'X'), z1 = TestSupport::word(line, 'Z');
+        double x1 = TestSupport::word(line, 'X');
+        double z1 = TestSupport::word(line, 'Z');
         const double midpoint = (x0 + x1) / 2;
         QVERIFY(std::abs((z0 + z1) / 2 - (5 + midpoint * midpoint)) <= 0.001001);
         x0 = x1;
@@ -252,12 +255,16 @@ void TestCompensation::arcSurfaceErrorAndRounding()
     QString error;
     QVERIFY2(run("G3X3Y2I0J1F120", output, error, map, TestSupport::snapshot({ 2, 1, 205 }), 10),
              qPrintable(error));
-    double x0 = 2, y0 = 1, z0 = 205;
+    double x0 = 2;
+    double y0 = 1;
+    double z0 = 205;
     for (const auto &line : moves(output)) {
-        double x1 = TestSupport::word(line, 'X'), y1 = TestSupport::word(line, 'Y'),
-               z1 = TestSupport::word(line, 'Z');
+        double x1 = TestSupport::word(line, 'X');
+        double y1 = TestSupport::word(line, 'Y');
+        double z1 = TestSupport::word(line, 'Z');
         QVERIFY(TestSupport::near(std::hypot(x1 - 2, y1 - 2), 1, 0.000002));
-        const double a0 = std::atan2(y0 - 2, x0 - 2), a1 = std::atan2(y1 - 2, x1 - 2);
+        const double a0 = std::atan2(y0 - 2, x0 - 2);
+        const double a1 = std::atan2(y1 - 2, x1 - 2);
         const double trueX = 2 + std::cos((a0 + a1) / 2);
         QVERIFY(std::abs((z0 + z1) / 2 - (5 + 100 * trueX)) < 0.002);
         x0 = x1;

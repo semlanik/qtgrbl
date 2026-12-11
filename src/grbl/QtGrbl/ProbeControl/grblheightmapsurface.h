@@ -61,7 +61,11 @@ signals:
 private:
     void updateData();
     QPointer<GrblProbeController> m_controller;
-    double m_minimumHeight = 0, m_maximumHeight = 0, m_width = 0, m_height = 0;
-    bool m_hasData = false, m_wireframe = false;
+    double m_minimumHeight = 0;
+    double m_maximumHeight = 0;
+    double m_width = 0;
+    double m_height = 0;
+    bool m_hasData = false;
+    bool m_wireframe = false;
 };
 } // namespace QtGrbl

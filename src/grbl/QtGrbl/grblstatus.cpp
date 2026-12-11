@@ -139,8 +139,8 @@ bool GrblStatus::parseData()
     GrblState state = GrblState::Invalid;
     Fields fields;
     bool stateOk = false;
-    for (qsizetype end = data.indexOf('|'), start = 0; start < data.size();
-         end = data.indexOf('|', start)) {
+    qsizetype start = 0;
+    for (qsizetype end = data.indexOf('|'); start < data.size(); end = data.indexOf('|', start)) {
         if (end < 0)
             end = data.size();
         const QByteArrayView dataPart(data.cbegin() + start, data.cbegin() + end);
@@ -157,8 +157,11 @@ bool GrblStatus::parseData()
 
     setGrblState(state);
     // Positions are recomputed from this report's fields and announced once.
-    const auto oldMPos = m_mPos, oldWPos = m_wPos;
-    const bool oldKnown = m_wcoKnown, oldLastMPos = m_lastUpdateMPos, oldPosKnown = m_posKnown;
+    const auto oldMPos = m_mPos;
+    const auto oldWPos = m_wPos;
+    const bool oldKnown = m_wcoKnown;
+    const bool oldLastMPos = m_lastUpdateMPos;
+    const bool oldPosKnown = m_posKnown;
     if (fields.mPos || fields.wPos)
         m_posKnown = true;
     if (fields.wco) {

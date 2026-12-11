@@ -25,21 +25,41 @@
 import QtQuick
 import QtQuick.Controls
 
+import QtGrbl
 import BlueprintTheme
 
 // The running operation and the last connection or operation error, framed
 // like the other panels. The error stays until the next operation replaces or
-// clears it. Always shown at one height: without an error or an operation,
-// dashes fill the note and the text, the bar is empty and Cancel disabled.
+// clears it. While an operation runs without an error, the text names it: the
+// job's file name, the grid scan or Find Z 0. Without an error or an
+// operation, dashes fill the note and the text, the bar is empty and Cancel
+// disabled.
 BlueprintPanel {
     id: root
     property string connectionError
     readonly property string message: connectionError.length ? connectionError : GrblEngine.error
     readonly property string placeholder: "-----"
+    // What runs and the job's file: GrblEngine's, set directly only by tests.
+    // A job's file cannot change while it runs (GrblEngine refuses a
+    // selection while busy).
+    property int activity: GrblEngine.activity
+    property string jobPath: GrblEngine.filePath
+    readonly property string activityText: {
+        switch (root.activity) {
+        case GrblActivity.Job:
+            return qsTr("Running %1").arg(root.jobPath.split("/").pop())
+        case GrblActivity.ProbeGrid:
+            return qsTr("Probing the height map grid")
+        case GrblActivity.FindZero:
+            return qsTr("Finding Z 0")
+        default:
+            return ""
+        }
+    }
     objectName: "operationPanel"
     title: qsTr("Operation")
     note: connectionError.length ? qsTr("CONNECTION")
-                                 : GrblEngine.busy ? qsTr("RUNNING")
+                                 : activity !== GrblActivity.None ? qsTr("RUNNING")
                                  : message.length ? qsTr("ERROR") : placeholder
 
     Column {
@@ -48,23 +68,31 @@ BlueprintPanel {
         Label {
             objectName: "operationMessage"
             width: parent.width
-            wrapMode: Text.WordWrap
-            color: root.message.length ? Theme.redPencil : Theme.dimInk
-            text: root.message.length ? root.message : root.placeholder
+            // An error wraps, anywhere in a long path too; the operation's
+            // name is one line, a long file name elided in the middle (a
+            // wrapping mode would move the name to a clipped second line).
+            wrapMode: root.message.length ? Text.Wrap : Text.NoWrap
+            elide: root.message.length ? Text.ElideNone : Text.ElideMiddle
+            color: root.message.length ? Theme.redPencil
+                 : root.activityText.length ? Theme.ink : Theme.dimInk
+            text: root.message.length ? root.message
+                : root.activityText.length ? root.activityText : root.placeholder
         }
         ProgressBar {
             objectName: "operationProgress"
             width: parent.width
-            // A scan reports its own progress; a job its acknowledged lines.
-            // Find Z 0 has no steps to count (the map's progress is not its).
-            value: !GrblEngine.busy || GrblEngine.probe.findingZero ? 0
-                 : GrblEngine.probe.busy ? GrblEngine.probe.progress : GrblEngine.jobProgress
+            // A job reports its acknowledged lines; a scan its own progress
+            // once its session runs (0 while the snapshot is read). Find Z 0
+            // has no steps to count.
+            value: root.activity === GrblActivity.Job ? GrblEngine.jobProgress
+                 : root.activity === GrblActivity.ProbeGrid && GrblEngine.probe.busy
+                   ? GrblEngine.probe.progress : 0
         }
         Button {
             objectName: "cancelOperationButton"
             width: parent.width
             text: qsTr("Cancel operation")
-            enabled: GrblEngine.busy
+            enabled: root.activity !== GrblActivity.None
             onClicked: GrblEngine.cancelOperation()
         }
     }

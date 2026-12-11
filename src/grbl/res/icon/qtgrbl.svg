@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>QtGrbl</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2460ab"/>
+      <stop offset="50%" stop-color="#1d4f91"/>
+      <stop offset="100%" stop-color="#133769"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="36%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#5a9ae8" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0b2040" stop-opacity="0.22"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e8f1ff" stop-opacity="0.50"/>
+      <stop offset="100%" stop-color="#e8f1ff" stop-opacity="0.14"/>
+    </linearGradient>
+    <clipPath id="tile-clip">
+      <rect x="28" y="28" width="456" height="456" rx="96"/>
+    </clipPath>
+    <filter id="tile-shadow" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#071428" flood-opacity="0.38"/>
+    </filter>
+    <filter id="emblem-shadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#081a36" flood-opacity="0.38"/>
+    </filter>
+  </defs>
+
+  <!-- Blueprint cyanotype rounded tile -->
+  <g filter="url(#tile-shadow)">
+    <rect x="28" y="28" width="456" height="456" rx="96" fill="url(#bg)"/>
+    <rect x="28" y="28" width="456" height="456" rx="96" fill="url(#glow)"/>
+  </g>
+  <g clip-path="url(#tile-clip)">
+    <path d="M 32 28 V 484 M 28 32 H 484 M 64 28 V 484 M 28 64 H 484 M 96 28 V 484 M 28 96 H 484 M 160 28 V 484 M 28 160 H 484 M 192 28 V 484 M 28 192 H 484 M 224 28 V 484 M 28 224 H 484 M 288 28 V 484 M 28 288 H 484 M 320 28 V 484 M 28 320 H 484 M 352 28 V 484 M 28 352 H 484 M 416 28 V 484 M 28 416 H 484 M 448 28 V 484 M 28 448 H 484 M 480 28 V 484 M 28 480 H 484" stroke="#e8f1ff" stroke-opacity="0.065" stroke-width="1.5" fill="none"/>
+    <path d="M 128 28 V 484 M 28 128 H 484 M 256 28 V 484 M 28 256 H 484 M 384 28 V 484 M 28 384 H 484" stroke="#e8f1ff" stroke-opacity="0.14" stroke-width="2" fill="none"/>
+    <rect x="46" y="46" width="420" height="420" rx="80" fill="none" stroke="#e8f1ff" stroke-opacity="0.24" stroke-width="2.5"/>
+  </g>
+  <rect x="29.5" y="29.5" width="453" height="453" rx="94.5" fill="none" stroke="url(#edge)" stroke-width="3"/>
+
+  <!-- Coordinate origin (bottom-left) and GRBL machine home (+X, +Y, top-right) -->
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#b9d0ee" stroke-opacity="0.60" stroke-width="4" fill="none">
+      <path d="M 96 416 V 348"/>
+      <path d="M 88 360 L 96 346 L 104 360"/>
+      <path d="M 96 416 H 164"/>
+      <path d="M 152 408 L 166 416 L 152 424"/>
+      <circle cx="96" cy="416" r="5" fill="#b9d0ee" stroke="none"/>
+    </g>
+    <g stroke="#b9d0ee" stroke-opacity="0.60" stroke-width="4" fill="none">
+      <path d="M 380 96 H 416 V 132"/>
+      <circle cx="408" cy="104" r="5.5" fill="#ffb37a" stroke="none"/>
+    </g>
+    <!-- Rapid move (G0) dashed lead-in from machine home to plunge point -->
+    <line x1="397.0" y1="115.0" x2="362.3" y2="149.7"
+          stroke="#ffb37a" stroke-opacity="0.90" stroke-width="5.5" stroke-dasharray="10 10"/>
+  </g>
+
+  <!-- CNC milled toolpath 'G' + active spindle cutter head centered on the drafting grid -->
+  <g filter="url(#emblem-shadow)" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Milled kerf / pocket halo -->
+    <path d="M 349.3 162.7 A 132.0 132.0 0 1 0 388.0 256.0 H 256.0" fill="none" stroke="#e8f1ff" stroke-opacity="0.22" stroke-width="54"/>
+    <!-- Solid machined toolpath -->
+    <path d="M 349.3 162.7 A 132.0 132.0 0 1 0 388.0 256.0 H 256.0" fill="none" stroke="#e8f1ff" stroke-width="26"/>
+    <!-- Drafting centerline along the toolpath -->
+    <path d="M 349.3 162.7 A 132.0 132.0 0 1 0 388.0 256.0 H 256.0" fill="none" stroke="#184580" stroke-opacity="0.85" stroke-width="4.5" stroke-dasharray="13 11"/>
+    <!-- Plunge start point -->
+    <circle cx="349.3" cy="162.7" r="14" fill="#153c73" stroke="#e8f1ff" stroke-width="6"/>
+    <!-- Active spindle cutter head & precision datum reticle at (256, 256) -->
+    <g transform="translate(256, 256)">
+      <circle cx="0" cy="0" r="39" fill="#13386b" stroke="#ffb37a" stroke-width="8"/>
+      <line x1="-58" y1="0" x2="-21" y2="0" stroke="#ffd2ad" stroke-width="5"/>
+      <line x1="21" y1="0" x2="58" y2="0" stroke="#ffd2ad" stroke-width="5"/>
+      <line x1="0" y1="-58" x2="0" y2="-21" stroke="#ffd2ad" stroke-width="5"/>
+      <line x1="0" y1="21" x2="0" y2="58" stroke="#ffd2ad" stroke-width="5"/>
+      <path d="M 0 -24 A 24 24 0 0 1 24 0 L 0 0 Z" fill="#e8f1ff"/>
+      <path d="M 0 24 A 24 24 0 0 1 -24 0 L 0 0 Z" fill="#e8f1ff"/>
+      <circle cx="0" cy="0" r="8" fill="#ffb37a"/>
+    </g>
+  </g>
+</svg>

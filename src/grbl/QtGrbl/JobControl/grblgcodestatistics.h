@@ -1,0 +1,196 @@
+/*
+ * MIT License
+ *
+ * Copyright (c) 2026 Alexey Edelev <semlanik@gmail.com>
+ *
+ * This file is part of QtGrbl project https://github.com/semlanik/qtgrbl
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy of this
+ * software and associated documentation files (the "Software"), to deal in the Software
+ * without restriction, including without limitation the rights to use, copy, modify,
+ * merge, publish, distribute, sublicense, and/or sell copies of the Software, and
+ * to permit persons to whom the Software is furnished to do so, subject to the following
+ * conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all copies
+ * or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+ * PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+ * FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+ * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ * DEALINGS IN THE SOFTWARE.
+ */
+
+#pragma once
+
+#include <QByteArray>
+#include <QList>
+#include <QStringList>
+#include <QtQmlIntegration>
+
+#include <atomic>
+
+class QIODevice;
+
+namespace QtGrbl {
+
+// Reads a device line by line as grblLines() splits text: '\r', '\n' and
+// "\r\n" each end one line, so line numbers match an editor's. A file that
+// ends with a line break has no empty last line. At most `limit` bytes of a
+// line are kept; the rest of a longer line is skipped. Memory stays bounded
+// by the read buffer and the limit, whatever the file size. A set cancel flag
+// ends reading at the next block (64 KiB), even inside a line.
+class GCodeLineReader
+{
+public:
+    GCodeLineReader(QIODevice *device, qsizetype limit,
+                    const std::atomic_bool *cancel = nullptr);
+
+    // The next line, without its line break; false at the end of the device
+    // or once cancelled. With stopAfterLimit, returns as soon as a line passes
+    // `limit` bytes without scanning to the line break (so one giant line does
+    // not block the caller).
+    bool next(QByteArray &line, bool stopAfterLimit = false);
+    bool cancelled() const { return m_cancelled; }
+    // Whether the last line was longer than the limit.
+    bool truncated() const { return m_truncated; }
+    // Offset of the last line's first byte from where reading started.
+    qint64 lineStart() const { return m_lineStart; }
+    // Bytes consumed so far.
+    qint64 position() const { return m_position; }
+
+private:
+    bool fill();
+
+    QIODevice *m_device;
+    qsizetype m_limit;
+    const std::atomic_bool *m_cancel;
+    bool m_cancelled = false;
+    QByteArray m_buffer;
+    qsizetype m_index = 0;
+    qint64 m_position = 0;
+    qint64 m_lineStart = 0;
+    bool m_skipLineFeed = false;
+    bool m_truncated = false;
+};
+
+// What a G-code file asks of the machine, collected in one pass over its
+// lines. Commands are counted as GrblController streams them: comments,
+// realtime bytes and empty lines removed (grblJobLineSkipped()). A line GRBL
+// refuses as a whole (a word without a number, an unsupported Gxx.x, a
+// negative F/N/P/S/T, T over 255) counts as a command and adds nothing else.
+// Moves and extents follow the modal
+// motion, distance and unit modes; extents are the programmed end points in
+// work coordinates and millimetres, from work zero (a relative program is
+// measured from where it starts); arcs are not followed between them.
+struct GCodeStatistics
+{
+    Q_GADGET
+    QML_VALUE_TYPE(gcodeStatistics)
+    Q_PROPERTY(qint64 fileSize MEMBER fileSize)
+    Q_PROPERTY(qint64 lines MEMBER lines)
+    Q_PROPERTY(qint64 commands MEMBER commands)
+    Q_PROPERTY(qint64 systemCommands MEMBER systemCommands)
+    Q_PROPERTY(qint64 refusedLines MEMBER refusedLines)
+    Q_PROPERTY(qint64 unsupportedLines MEMBER unsupportedLines)
+    Q_PROPERTY(QStringList unsupportedCommands MEMBER unsupportedCommands)
+    Q_PROPERTY(qint64 rapidMoves MEMBER rapidMoves)
+    Q_PROPERTY(qint64 linearMoves MEMBER linearMoves)
+    Q_PROPERTY(qint64 arcMoves MEMBER arcMoves)
+    Q_PROPERTY(qint64 probeMoves MEMBER probeMoves)
+    Q_PROPERTY(qint64 dwells MEMBER dwells)
+    Q_PROPERTY(qint64 toolChanges MEMBER toolChanges)
+    Q_PROPERTY(QList<int> tools MEMBER tools)
+    Q_PROPERTY(bool spindleClockwise MEMBER spindleClockwise)
+    Q_PROPERTY(bool spindleCounterClockwise MEMBER spindleCounterClockwise)
+    Q_PROPERTY(double maxSpindleSpeed MEMBER maxSpindleSpeed)
+    Q_PROPERTY(bool mistCoolant MEMBER mistCoolant)
+    Q_PROPERTY(bool floodCoolant MEMBER floodCoolant)
+    Q_PROPERTY(bool hasFeed MEMBER hasFeed)
+    Q_PROPERTY(double minFeed MEMBER minFeed)
+    Q_PROPERTY(double maxFeed MEMBER maxFeed)
+    Q_PROPERTY(bool usesMillimetres MEMBER usesMillimetres)
+    Q_PROPERTY(bool usesInches MEMBER usesInches)
+    Q_PROPERTY(bool programEnd MEMBER programEnd)
+    Q_PROPERTY(bool hasExtents MEMBER hasExtents)
+    Q_PROPERTY(QList<double> minimum MEMBER minimum)
+    Q_PROPERTY(QList<double> maximum MEMBER maximum)
+    Q_PROPERTY(bool exceedsJobLimits READ exceedsJobLimits)
+    // The limits, for the job panel's warnings.
+    Q_PROPERTY(qint64 maximumFileSize READ maximumFileSize CONSTANT)
+    Q_PROPERTY(qint64 maximumCommands READ maximumCommands CONSTANT)
+    Q_PROPERTY(int lineBufferChars READ lineBufferChars CONSTANT)
+
+public:
+    qint64 fileSize = 0;
+    qint64 lines = 0;
+    // Lines GRBL receives, $ lines included.
+    qint64 commands = 0;
+    qint64 systemCommands = 0;
+    // Lines GrblController refuses to stream (grblJobLineRefused()): too long
+    // for GRBL's line buffer, or holding a NUL byte. Start refuses the file.
+    qint64 refusedLines = 0;
+    // Lines GRBL 1.1 rejects with an error (unsupported G/M codes such as M6,
+    // canned cycles G81-G89, G41/G42, modal conflicts, repeated words).
+    qint64 unsupportedLines = 0;
+    // First few distinct unsupported G/M codes seen, for the job warning.
+    QStringList unsupportedCommands;
+    qint64 rapidMoves = 0; // G0
+    qint64 linearMoves = 0; // G1
+    qint64 arcMoves = 0; // G2, G3
+    qint64 probeMoves = 0; // G38.2-G38.5
+    qint64 dwells = 0; // G4
+    qint64 toolChanges = 0; // M6
+    // T numbers in the order first used.
+    QList<int> tools;
+    bool spindleClockwise = false; // M3
+    bool spindleCounterClockwise = false; // M4
+    double maxSpindleSpeed = 0; // Largest S
+    bool mistCoolant = false; // M7
+    bool floodCoolant = false; // M8
+    // F words, in mm/min.
+    bool hasFeed = false;
+    double minFeed = 0;
+    double maxFeed = 0;
+    bool usesMillimetres = false; // G21
+    bool usesInches = false; // G20
+    bool programEnd = false; // M2 or M30
+    // X, Y, Z in mm.
+    bool hasExtents = false;
+    QList<double> minimum{ 0, 0, 0 };
+    QList<double> maximum{ 0, 0, 0 };
+
+    // More than GrblController streams in one job (size or lines).
+    bool exceedsJobLimits() const;
+    static qint64 maximumFileSize();
+    static qint64 maximumCommands();
+    static int lineBufferChars();
+};
+
+// Collects GCodeStatistics from raw lines, one at a time.
+class GCodeStatisticsBuilder
+{
+public:
+    void addLine(const QByteArray &raw);
+    // Bytes in the file; the line reader does not count them.
+    void setFileSize(qint64 size) { m_statistics.fileSize = size; }
+    const GCodeStatistics &statistics() const { return m_statistics; }
+
+private:
+    enum class Motion { None, Rapid, Linear, Arc, Probe };
+
+    void addGCode(const QByteArray &line);
+    void extend(int axis, double value);
+
+    GCodeStatistics m_statistics;
+    Motion m_motion = Motion::Rapid; // GRBL starts in G0.
+    int m_plane = 0; // 0 = G17 (XY), 1 = G18 (XZ), 2 = G19 (YZ).
+    bool m_relative = false;
+    bool m_inches = false;
+    bool m_inverseTime = false; // G93
+    double m_position[3] = { 0, 0, 0 };
+};
+
+} // namespace QtGrbl

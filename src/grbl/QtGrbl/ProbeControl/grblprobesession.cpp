@@ -34,9 +34,15 @@ namespace QtGrbl {
 
 bool ProbeSettings::valid() const
 {
-    const double x = rect.x(), y = rect.y(), width = rect.width(), height = rect.height();
-    const double clearance = safeZ, depth = probeDepth, feed = feedRate;
-    const int columns = size.columns, rows = size.rows;
+    const double x = rect.x();
+    const double y = rect.y();
+    const double width = rect.width();
+    const double height = rect.height();
+    const double clearance = safeZ;
+    const double depth = probeDepth;
+    const double feed = feedRate;
+    const int columns = size.columns;
+    const int rows = size.rows;
     HeightMap validator;
     return validator.setRect({ x, y, width, height }) && validator.setSize({ columns, rows })
         && !Numeric::format(x).isEmpty() && !Numeric::format(y).isEmpty()
@@ -119,9 +125,22 @@ void GrblProbeSession::setCompensation(bool enabled, const StoredHeightMap &map)
         emit compensationChanged(enabled);
 }
 
+// The setup line's M5 stops a spindle without waiting for it to spin down
+// (GRBL has no spin-down delay), and nothing stops the coolant: probing then
+// would touch the plate with a turning tool, or under coolant. Refuse instead.
+bool GrblProbeSession::accessoriesOff(const MachineSnapshot &context)
+{
+    if (!context.spindleOn && !context.coolantOn)
+        return true;
+    setError(tr("Stop the spindle and coolant before probing"));
+    return false;
+}
+
 bool GrblProbeSession::begin(const ProbeSettings &settings, const MachineSnapshot &context)
 {
     if (busy() || !context.ready())
+        return false;
+    if (!accessoriesOff(context))
         return false;
     if (!settings.valid()) {
         setError(tr("Invalid probing configuration: finite bounds, 2+ points per axis, positive "
@@ -194,6 +213,8 @@ bool GrblProbeSession::beginFindZero(const ProbeSettings &settings, const Machin
         setError(tr("A complete, idle machine snapshot is required"));
         return false;
     }
+    if (!accessoriesOff(context))
+        return false;
     for (int i = 0; i < 3; ++i)
         m_zeroStart[i] = context.position[i] + context.offset[i];
     if (!Numeric::finite(m_zeroStart)) {
@@ -479,7 +500,8 @@ void GrblProbeSession::commandFinished(const QByteArray &command, bool success)
             retract();
             break;
         }
-        const int row = m_samples / size.columns, offset = m_samples % size.columns;
+        const int row = m_samples / size.columns;
+        const int offset = m_samples % size.columns;
         if (!m_scan.setVertexHeight(row % 2 ? size.columns - 1 - offset : offset, row,
                                     m_probeZ)) {
             abort(tr("Invalid probe height"));
