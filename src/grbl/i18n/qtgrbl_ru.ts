@@ -1653,7 +1653,22 @@
 <context>
     <name>OperationView</name>
     <message>
-        <location filename="../QtGrbl/OperationView.qml" line="+40"/>
+        <location filename="../QtGrbl/OperationView.qml" line="+50"/>
+        <source>Running %1</source>
+        <translation>Выполняется %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Probing the height map grid</source>
+        <translation>Измерение сетки карты высот</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Finding Z 0</source>
+        <translation>Поиск Z 0</translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Operation</source>
         <translation>Операция</translation>
     </message>
@@ -1673,7 +1688,7 @@
         <translation>ОШИБКА</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+31"/>
         <source>Cancel operation</source>
         <translation>Отменить операцию</translation>
     </message>
@@ -1681,7 +1696,7 @@
 <context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+69"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+74"/>
         <source>Save probe grid</source>
         <translation>Сохранить сетку измерений</translation>
     </message>
@@ -1887,12 +1902,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+512"/>
+        <location line="+533"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="-484"/>
+        <location line="-486"/>
         <source>Select a G-code file first</source>
         <translation>Сначала выберите файл G-кода</translation>
     </message>
@@ -1907,7 +1922,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Сначала подключитесь к контроллеру в ожидании с пустой очередью команд</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+24"/>
         <source>Controller interrupted the operation: %1</source>
         <translation>Контроллер прервал операцию: %1</translation>
     </message>
@@ -1953,7 +1968,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="-322"/>
+        <location line="-343"/>
         <source>Serial port disconnected</source>
         <translation>Последовательный порт отключён</translation>
     </message>
@@ -1963,7 +1978,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Очередь команд очищена</translation>
     </message>
     <message>
-        <location line="+636"/>
+        <location line="+657"/>
         <source>Operation stopped</source>
         <translation>Операция остановлена</translation>
     </message>
@@ -1976,7 +1991,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+89"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+90"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Карта есть в памяти, но автосохранение не удалось: %1</translation>
     </message>

@@ -1649,7 +1649,22 @@
 <context>
     <name>OperationView</name>
     <message>
-        <location filename="../QtGrbl/OperationView.qml" line="+40"/>
+        <location filename="../QtGrbl/OperationView.qml" line="+50"/>
+        <source>Running %1</source>
+        <translation>Läuft: %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Probing the height map grid</source>
+        <translation>Höhenkarten-Raster wird angetastet</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Finding Z 0</source>
+        <translation>Z 0 wird gesucht</translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Operation</source>
         <translation>Vorgang</translation>
     </message>
@@ -1669,7 +1684,7 @@
         <translation>FEHLER</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+31"/>
         <source>Cancel operation</source>
         <translation>Vorgang abbrechen</translation>
     </message>
@@ -1677,7 +1692,7 @@
 <context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+69"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+74"/>
         <source>Save probe grid</source>
         <translation>Tastraster speichern</translation>
     </message>
@@ -1883,12 +1898,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+512"/>
+        <location line="+533"/>
         <source>Wait until the machine has stopped</source>
         <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
-        <location line="-484"/>
+        <location line="-486"/>
         <source>Select a G-code file first</source>
         <translation>Zuerst eine G-Code-Datei wählen</translation>
     </message>
@@ -1903,7 +1918,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zuerst mit einem bereiten Controller mit leerer Befehlswarteschlange verbinden</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+24"/>
         <source>Controller interrupted the operation: %1</source>
         <translation>Der Controller hat den Vorgang unterbrochen: %1</translation>
     </message>
@@ -1949,7 +1964,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="-322"/>
+        <location line="-343"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
@@ -1959,7 +1974,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+636"/>
+        <location line="+657"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>
@@ -1972,7 +1987,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+89"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+90"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Die Karte ist im Speicher, aber das automatische Speichern ist fehlgeschlagen: %1</translation>
     </message>

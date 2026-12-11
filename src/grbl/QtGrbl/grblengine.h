@@ -51,6 +51,7 @@ class GrblEngine : public QObject
     Q_OBJECT
     Q_PROPERTY(QtGrbl::GrblProbeController *probe READ probe CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QtGrbl::GrblActivity::Activity activity READ activity NOTIFY busyChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(double jobProgress READ jobProgress NOTIFY jobProgressChanged)
     Q_PROPERTY(QString filePath READ filePath WRITE setFilePath NOTIFY filePathChanged)
@@ -81,7 +82,8 @@ public:
     Q_INVOKABLE void findZero();
     Q_INVOKABLE void cancelOperation();
     GrblProbeController *probe() const { return m_probe.get(); }
-    bool busy() const { return m_busy; }
+    bool busy() const { return m_activity != GrblActivity::None; }
+    GrblActivity::Activity activity() const { return m_activity; }
     QString error() const { return m_error; }
     double jobProgress() const { return m_jobProgress; }
     Q_INVOKABLE void home();
@@ -153,7 +155,7 @@ private:
 
     std::unique_ptr<GrblController> m_controller;
     bool m_attached = false;
-    bool m_busy = false;
+    GrblActivity::Activity m_activity = GrblActivity::None;
     QString m_error;
     double m_jobProgress = 0;
     bool m_homed = false;

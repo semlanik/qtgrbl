@@ -130,8 +130,10 @@ pending check), and `Main` calls `refresh()` on window activation for remote
 shares; `chunk()` and `match()` also re-check size and mtime as a fallback.
 `JobFileDialog` and `GrblSettingsView` are modal `Popup`s so dismissing them
 outside cannot click controls underneath. `ProbeDialog` is modal only while
-`!GrblEngine.busy`: while probing it cannot close (`NoAutoClose`) and lets
-presses through, so the toolbar's Hold, Resume and Reset stay reachable. Select file follows
+`!GrblEngine.busy`: while probing it lets presses through, so the toolbar's
+Hold, Resume and Reset stay reachable, and Escape or Close hide it while the
+probing goes on (shown in the Operation panel); it can be opened again at any
+time, its settings disabled while busy. Select file follows
 `StatePolicy` "idle" on a wrapper and `GrblEngine.busy` on the button, as Find
 Z 0.
 Side panels do not scroll. The window's `minimumHeight` is the larger of
@@ -141,7 +143,9 @@ work log at `ConsoleOutput.minimumHeight` (heading, buttons and five rows).
 The work log is the right panel's last section and takes the rest of its
 height (`SideToolbar.availableHeight`) in whole rows; its records scroll.
 The right panel's footer is `OperationView`, a boxed "Operation" panel:
-`connectionError`, else `GrblEngine.error`, then the progress bar (scan or job)
+`connectionError`, else `GrblEngine.error`, else what runs, by
+`GrblEngine.activity` (`GrblActivity`: the job's file name, the grid scan or
+Find Z 0, one line elided in the middle), then the progress bar (scan or job)
 and Cancel. Its note says RUNNING, CONNECTION or ERROR. It is always shown at
 one height: dashes stand in for the note and text, the bar is empty and Cancel
 is disabled while nothing runs. With `keepFooter` (the right panel sets it

@@ -237,6 +237,7 @@ private slots:
     void framelessWindowControls();
     void bottomMargin();
     void operationPanelDocksAtRightPanelBottom();
+    void operationPanelNamesActivity();
     void sidePanelsCollapse_data();
     void sidePanelsCollapse();
     void jogControlsStayEnabled();
@@ -1129,6 +1130,9 @@ void TestStateMachine::findZeroControls()
     };
     auto *content = dialog->property("contentItem").value<QQuickItem *>();
     QVERIFY(content);
+    // Close works in every state: probing goes on in the background.
+    auto *closeButton = find(content, "probeCloseButton");
+    QVERIFY(closeButton && closeButton->isEnabled());
     auto *dialogButton = find(content, "probeFindZeroButton");
     auto *plate = find(content, "zeroPlateThickness");
     auto *distance = find(content, "zeroDistance");
@@ -1233,6 +1237,51 @@ void TestStateMachine::bottomMargin()
 // the right toolbar, one empty cell above the window's bottom edge, below the
 // content. It always shows; without an error or a running operation
 // its note and its text are dashes, and Cancel is disabled.
+void TestStateMachine::operationPanelNamesActivity()
+{
+    // The panel follows GrblEngine.activity; here it is set directly, as no
+    // controller runs an operation in this test.
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/OperationView.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    const QString longName = "contour_finishing_pass_with_a_very_long_name_v12_final.nc";
+    std::unique_ptr<QObject> object(component.createWithInitialProperties(
+            { { "width", 320 },
+              { "activity", int(QtGrbl::GrblActivity::Job) },
+              { "jobPath", "/home/user/cnc/jobs/" + longName } }));
+    auto *panel = qobject_cast<QQuickItem *>(object.get());
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    auto *message = panel->findChild<QQuickItem *>("operationMessage");
+    QVERIFY(message);
+    const auto text = [message] { return message->property("text").toString(); };
+
+    // The file name, not the path: one line, elided in the middle, still
+    // filling the line (a wrapping label would show "Running" alone).
+    QCOMPARE(text(), "Running " + longName);
+    QCOMPARE(panel->property("note").toString(), QString("RUNNING"));
+    QVERIFY(message->property("truncated").toBool());
+    QCOMPARE(message->property("lineCount").toInt(), 1);
+    QVERIFY2(message->property("paintedWidth").toDouble() > 0.8 * message->width(),
+             qPrintable(QString::number(message->property("paintedWidth").toDouble())));
+    panel->setProperty("jobPath", "/home/user/job.nc");
+    QCOMPARE(text(), QString("Running job.nc"));
+    QVERIFY(!message->property("truncated").toBool());
+
+    panel->setProperty("activity", int(QtGrbl::GrblActivity::ProbeGrid));
+    QCOMPARE(text(), QString("Probing the height map grid"));
+    panel->setProperty("activity", int(QtGrbl::GrblActivity::FindZero));
+    QCOMPARE(text(), QString("Finding Z 0"));
+    panel->setProperty("activity", int(QtGrbl::GrblActivity::None));
+    QCOMPARE(text(), QString("-----"));
+
+    // An error wraps, inside a long path too.
+    panel->setProperty("connectionError", "Unable to read /home/user/cnc/jobs/" + longName
+                                                  + "/and/a/deeper/folder/name.nc");
+    QVERIFY(message->property("lineCount").toInt() > 1);
+    QVERIFY(message->property("paintedWidth").toDouble() <= message->width() + 0.5);
+}
+
 void TestStateMachine::operationPanelDocksAtRightPanelBottom()
 {
     machine->setProperty("running", false);

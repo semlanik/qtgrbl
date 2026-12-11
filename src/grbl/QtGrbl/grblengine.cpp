@@ -61,8 +61,9 @@ GrblEngine::GrblEngine(QObject *parent)
     // What the controller reports. Queued when it runs in another thread, in
     // the order it was emitted.
     auto *controller = m_controller.get();
-    connect(controller, &GrblController::busyChanged, this, [this](bool busy) {
-        m_busy = busy;
+    connect(controller, &GrblController::activityChanged, this,
+            [this](GrblActivity::Activity activity) {
+        m_activity = activity;
         emit busyChanged();
     });
     connect(controller, &GrblController::errorChanged, this, &GrblEngine::setError);

@@ -15,7 +15,7 @@ thread is joined.
 
 | Component | Responsibility and ownership |
 | --- | --- |
-| `GrblEngine` | GUI process singleton and QML facade; owns the controller, modal G-code state, reported machine status, settings model, jog and probe facades, the selected file and its `GrblJobFile`; mirrors busy, error, job progress and homing |
+| `GrblEngine` | GUI process singleton and QML facade; owns the controller, modal G-code state, reported machine status, settings model, jog and probe facades, the selected file and its `GrblJobFile`; mirrors the running operation (`activity`, a `GrblActivity`; `busy` is any), error, job progress and homing |
 | `GrblController` | Hardware thread; reply routing, operations and job lines, stop sequence, deadlines, 200 ms status polling, `GrblPositionTracker`, `GrblProbeSession`, `GrblJogSequencer` |
 | `GrblSerial` | Hardware thread process singleton; owns `QSerialPort`, outgoing command queue, active command, transport status and error/alarm codes |
 | `GrblConnection` | GUI process singleton, QML name `GrblSerial`; port list and selection, mirrors status/connected/error/alarm, forwards connect and clear requests |

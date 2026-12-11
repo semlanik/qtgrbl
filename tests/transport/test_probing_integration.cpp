@@ -251,6 +251,7 @@ private slots:
     void errorDuringAlarmKeepsAlarm();
     void alarmSurvivesResetBanner();
     void findZeroSetsWorkZero();
+    void activityNamesTheOperation();
     void findZeroFailureSetsNoZero_data();
     void findZeroFailureSetsNoZero();
     void findZeroCancelHoldsThenResets();
@@ -972,6 +973,40 @@ int main(int argc, char **argv)
     return QTest::qExec(&test, argc, argv);
 }
 #include "test_probing_integration.moc"
+
+void TestProbingIntegration::activityNamesTheOperation()
+{
+    // Each operation reports its kind from start to end, through every step
+    // (snapshot, probing or streaming), then None.
+    QList<GrblActivity::Activity> seen;
+    connect(m_engine.get(), &GrblEngine::busyChanged, this,
+            [&] { seen.append(m_engine->activity()); });
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    // The scan probes the Find Z 0 spot again first: still the grid scan.
+    startScan();
+    QTRY_VERIFY_WITH_TIMEOUT(m_engine->busy(), 5000);
+    QCOMPARE(m_engine->activity(), GrblActivity::ProbeGrid);
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QCOMPARE(seen, (QList<GrblActivity::Activity>{ GrblActivity::ProbeGrid, GrblActivity::None }));
+
+    seen.clear();
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 2, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QCOMPARE(seen, (QList<GrblActivity::Activity>{ GrblActivity::FindZero, GrblActivity::None }));
+
+    seen.clear();
+    const auto filePath = m_directory.filePath("activity.nc");
+    QFile file(filePath);
+    QVERIFY(file.open(QFile::WriteOnly));
+    file.write("G21G90\nG1X1F120\n");
+    file.close();
+    m_engine->setFilePath(QUrl::fromLocalFile(filePath).toString());
+    m_engine->start();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 3, 5000);
+    QCOMPARE(seen, (QList<GrblActivity::Activity>{ GrblActivity::Job, GrblActivity::None }));
+}
 
 // Find Z 0 reads the machine state like a scan, probes down relative to the
 // current Z, returns to it in machine coordinates and stores the contact as

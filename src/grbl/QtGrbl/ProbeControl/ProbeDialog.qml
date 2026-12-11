@@ -34,8 +34,10 @@ import BlueprintTheme
 Popup {
     id: root
     // Modal while idle, so a press outside closes it without clicking what is
-    // under it. While probing it stays open (NoAutoClose) and lets presses
-    // through: the toolbar's Hold, Resume and Reset must stay reachable.
+    // under it. While probing it lets presses through, so the toolbar's Hold,
+    // Resume and Reset stay reachable, and only Escape or Close close it: the
+    // probing goes on, shown in the Operation panel, and the dialog can be
+    // opened again at any time.
     modal: !GrblEngine.busy
     property var probe: GrblEngine.probe
     // Number("") is 0: an emptied clearance or origin must not become 0, and
@@ -53,7 +55,7 @@ Popup {
                                          clearance, depth, feed].every(
                                             f => f.acceptableInput && f.text.trim().length > 0
                                                  && Number.isFinite(Number(f.text)))
-    closePolicy: GrblEngine.busy ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    closePolicy: GrblEngine.busy ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     // The fields are read with Number(): plain C numbers only. Double- and
     // IntValidator accept group separators in every locale, even "C"
     // ("1,000" is NaN to Number(), and "1.000" is 1).
@@ -280,7 +282,7 @@ Popup {
             Button { text: qsTr("Save grid…"); enabled: root.probe.hasMap && !GrblEngine.busy; onClicked: saveMap.open() }
             Button { text: qsTr("Load grid…"); enabled: !GrblEngine.busy; onClicked: loadMap.open() }
             Item { Layout.fillWidth: true }
-            Button { text: qsTr("Close"); enabled: !GrblEngine.busy; onClicked: root.close() }
+            Button { objectName: "probeCloseButton"; text: qsTr("Close"); onClicked: root.close() }
         }
     }
 }
