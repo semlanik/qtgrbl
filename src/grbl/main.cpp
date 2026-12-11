@@ -24,6 +24,7 @@
  */
 #include <QFontDatabase>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QThread>
@@ -38,6 +39,12 @@
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
+    QIcon appIcon;
+    for (const int size : { 16, 32, 48, 64, 128, 256 }) {
+        appIcon.addFile(QStringLiteral(":/qtgrbl/res/icon/qtgrbl-%1.png").arg(size),
+                        QSize(size, size));
+    }
+    app.setWindowIcon(appIcon);
     for (const auto *font : { "DSEG14.ttf", "IBMPlexMono-Regular.ttf", "IBMPlexMono-Medium.ttf",
                               "IBMPlexMono-SemiBold.ttf", "ArchitectsDaughter-Regular.ttf" })
         QFontDatabase::addApplicationFont(QStringLiteral(":/qtgrbl/fonts/")

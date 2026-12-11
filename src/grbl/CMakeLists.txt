@@ -43,6 +43,17 @@ qt_add_resources(qtgrbl res
         res/z-probe-48.png
 )
 
+qt_add_resources(qtgrbl app_icon
+    PREFIX "/qtgrbl"
+    FILES
+        res/icon/qtgrbl-16.png
+        res/icon/qtgrbl-32.png
+        res/icon/qtgrbl-48.png
+        res/icon/qtgrbl-64.png
+        res/icon/qtgrbl-128.png
+        res/icon/qtgrbl-256.png
+)
+
 qt_add_library(QtGrblCommon SHARED
     grblabstractdatamodel.cpp grblabstractdatamodel.h
     qtgrblcommon.h

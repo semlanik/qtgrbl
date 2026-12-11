@@ -1,3 +1,5 @@
+<img src="src/grbl/res/icon/qtgrbl-256.png" alt="QtGrbl" width="96">
+
 # QtGrbl
 
 QtGrbl is a desktop controller for CNC machines running
