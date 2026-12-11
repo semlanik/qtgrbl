@@ -263,8 +263,19 @@ Window {
     Item {
         id: preview
         objectName: "preview"
+        // One empty cell between the frame and each panel's content: the
+        // panels already keep a cell inside their inner edge, so the frame
+        // meets that edge, and keeps a cell from the window edge where a
+        // panel is collapsed.
         WorkEnvelopeView {
-            anchors { fill: parent; margins: Theme.grid }
+            objectName: "workEnvelope"
+            anchors {
+                fill: parent
+                topMargin: Theme.grid
+                bottomMargin: Theme.grid
+                leftMargin: leftToolbar.collapsed ? Theme.grid : 0
+                rightMargin: rightToolbar.collapsed ? Theme.grid : 0
+            }
         }
         anchors {
             left: leftToolbar.right

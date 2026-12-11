@@ -238,6 +238,7 @@ private slots:
     void bottomMargin();
     void operationPanelDocksAtRightPanelBottom();
     void operationPanelNamesActivity();
+    void workEnvelopeFrameMargins();
     void sidePanelsCollapse_data();
     void sidePanelsCollapse();
     void jogControlsStayEnabled();
@@ -1380,6 +1381,44 @@ void TestStateMachine::operationPanelDocksAtRightPanelBottom()
     QVERIFY(panel->isVisible());
     QCOMPARE(panel->property("note").toString(), placeholder);
 }
+void TestStateMachine::workEnvelopeFrameMargins()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    window->showNormal();
+    window->resize(1280, 960);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *frame = window->findChild<QQuickItem *>("workEnvelope");
+    auto *left = window->findChild<QQuickItem *>("leftPanel");
+    auto *right = window->findChild<QQuickItem *>("rightPanel");
+    auto *leftContent = window->findChild<QQuickItem *>("leftPanelContent");
+    auto *rightContent = window->findChild<QQuickItem *>("rightPanelContent");
+    QVERIFY(frame && left && right && leftContent && rightContent);
+    const auto rect = [frame] { return frame->mapRectToScene(QRectF(0, 0, frame->width(), frame->height())); };
+    // The panels keep one cell inside their inner edge: the frame meets that
+    // edge, one cell from each panel's content.
+    const qreal leftContentEnd = leftContent->mapToScene(QPointF(leftContent->width(), 0)).x()
+            - 16; // The column inside it starts and ends one cell in.
+    const qreal rightContentStart = rightContent->mapToScene(QPointF(16, 0)).x();
+    QTRY_COMPARE(rect().left() - leftContentEnd, 16.0);
+    QCOMPARE(rightContentStart - rect().right(), 16.0);
+    QCOMPARE(rect().right(), right->x());
+    // A collapsed panel leaves one cell to the window edge.
+    left->setProperty("collapsed", true);
+    right->setProperty("collapsed", true);
+    QTRY_COMPARE(rect().left(), 16.0);
+    QCOMPARE(rect().right(), right->x() - 16);
+    left->setProperty("collapsed", false);
+    right->setProperty("collapsed", false);
+}
+
 void TestStateMachine::framelessWindowControls()
 {
     machine->setProperty("running", false);
