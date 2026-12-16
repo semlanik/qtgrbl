@@ -75,12 +75,12 @@ private slots:
     void approachCappedAtTop()
     {
         auto in = base();
-        in.target = { -10, -20, -2 };
+        in.target = { -10, -20, -3 };
         in.plateThickness = 0.5;
         const auto plan = planPositionTravel(in);
         QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
         QCOMPARE(plan.approachZ, -1.0);
-        QCOMPARE(plan.bottomZ, -3.0);
+        QCOMPARE(plan.bottomZ, -4.0);
     }
 
     void raiseEvenAtTop()
@@ -101,6 +101,29 @@ private slots:
         QVERIFY(plan.error.contains("probe distance"));
         QVERIFY(plan.raise.isEmpty());
         QVERIFY(plan.move.isEmpty());
+    }
+
+    // At least 1 mm between the approach height and the plate top: the
+    // descent must not end touching the plate.
+    void clearanceAbovePlate_data()
+    {
+        QTest::addColumn<double>("distance");
+        QTest::addColumn<bool>("accepted");
+        // Saved Z -30, plate 2: the plate top is -28; approach -30 + d - 1.
+        QTest::newRow("1 mm") << 4.0 << true;
+        QTest::newRow("0.5 mm") << 3.5 << false;
+        QTest::newRow("0.01 mm") << 3.01 << false;
+    }
+    void clearanceAbovePlate()
+    {
+        QFETCH(double, distance);
+        QFETCH(bool, accepted);
+        auto in = base();
+        in.zeroDistance = distance;
+        const auto plan = planPositionTravel(in);
+        QCOMPARE(plan.error.isEmpty(), accepted);
+        if (!accepted)
+            QVERIFY(plan.error.contains("probe distance"));
     }
 
     void refusedNotHomed()

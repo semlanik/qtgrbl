@@ -101,7 +101,7 @@ their numbers), over the MPos and the WPos (MPos minus the current offset,
 "idle" on a wrapper; the button itself needs no activity and an empty
 `GrblEngine.travelError(row)`: the planner `goToPosition()` uses
 (`planPositionTravel()`: homed, limits known, the entry within the envelope
-and not above the top, Z homing up, room above the plate), re-read whenever
+and not above the top, Z homing up, 1 mm above the plate), re-read whenever
 `travelRevision` changes (homing, a setting, the jog feed, the probe
 configuration, the language). Its tooltip, hovered through a `HoverHandler`
 beside it, says what is missing. When a

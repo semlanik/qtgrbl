@@ -41,6 +41,10 @@ double feedFor(double rate, double fallback)
     return rate > 0 && std::isfinite(rate) ? rate : fallback;
 }
 
+// The least room between the approach height and the plate top, mm: the
+// descent must not end on the plate (G38.2 would then raise ALARM:4).
+constexpr double PlateClearance = 1;
+
 bool within(double value, double maxTravel)
 {
     return value <= 0 && value >= -maxTravel;
@@ -81,7 +85,7 @@ TravelPlan planPositionTravel(const TravelInputs &in)
     }
 
     const double approach = std::min(in.topZ, in.target[2] + (in.zeroDistance - 1));
-    if (approach <= in.target[2] + in.plateThickness) {
+    if (approach < in.target[2] + in.plateThickness + PlateClearance) {
         plan.error = tr("Not enough room above the plate: increase the probe distance.");
         return plan;
     }
