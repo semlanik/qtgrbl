@@ -85,10 +85,14 @@ tool is still at the top above the entry (`MachineSnapshot::positionTolerance`
 from the GUI's `$13`/`$100`–`$102`) and the jog feed is positive. The session
 (`ProbeSettings::approachXY/approachZ/bottomZ/approachFeed`, NaN = start here)
 refuses, against its fresh snapshot, an XY away from the entry (the GUI's report
-may be one behind) and an approach above the current Z, then sends `G53 G1 Z<approach> F<jog feed>` and
-`G4 P0` after the setup line, probes `min(distance, approach − bottom)` (then
-the soft-limit clamp), so never below saved Z − 1 mm, and retracts to the
-approach height. A cancel during the descent is the same hold-then-reset stop.
+may be one behind) and an approach above the current Z, then sends
+`G53 G1 Z<approach> F<jog feed>` and `G4 P0` after the setup line, probes
+`min(distance, approach − bottom)` (then the soft-limit clamp), so never below
+saved Z − 1 mm, and retracts to the approach height. A cancel during the
+descent is the same hold-then-reset stop. The approach height is planned when
+"Probe now" is pressed (the prompt after a travel, see
+[UI and state](ui-state.md)), from the probe distance and plate thickness at
+that moment, not when the travel started.
 
 A successful run stores a `ZeroReference`: the active G54–G59, the zero's
 machine Z (contact − plate, which is the total Z offset now that G92 Z is 0)

@@ -136,7 +136,11 @@ the target ends it with an error once Jog was reported for the step, and is
 ignored before. The step's jog is tracked by the controller's
 `GrblJogSequencer` (`track()`), so a cancel or Stop sends at most one `0x85`,
 once GRBL has the line (on its ok or a Jog report), with no hold and no reset.
-Alarms and banners end it as any operation, without a cancel.
+Alarms and banners end it as any operation, without a cancel. The raise runs at
+`$112`, the XY move at `min($110, $111)` (the jog feed when unknown). It runs as
+`GrblActivity::GoToPosition` and ends Idle at the top above the entry, with no
+error; a cancel or a failure sets the error before the activity returns to
+None, which is how the UI tells them apart (the "Probe now" prompt).
 
 On quit (`aboutToQuit`, before static destructors close the port)
 `GrblEngine::shutdown()` waits for `GrblController::shutdown()`, which aborts any session. If motion may be planned (session
