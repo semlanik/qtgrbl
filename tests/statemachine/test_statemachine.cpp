@@ -230,6 +230,7 @@ signals:
 class FakeTravelEngine : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(int travelRevision MEMBER revision NOTIFY travelInputsChanged)
     Q_PROPERTY(QtGrbl::GrblPositionList *positions READ positions CONSTANT)
     Q_PROPERTY(QtGrbl::GrblStatus *grblStatus READ grblStatus CONSTANT)
     Q_PROPERTY(FakeJog *jog READ jog CONSTANT)
@@ -238,7 +239,34 @@ class FakeTravelEngine : public QObject
     Q_PROPERTY(int activity READ activity NOTIFY busyChanged)
     Q_PROPERTY(QString error MEMBER error NOTIFY errorChanged)
 public:
+    FakeTravelEngine()
+    {
+        connect(&jogLimits, &FakeJog::changed, this, &FakeTravelEngine::bump);
+        connect(this, &FakeTravelEngine::homedChanged, this, &FakeTravelEngine::bump);
+    }
     QtGrbl::GrblPositionList *positions() { return &list; }
+    // GrblEngine::travelError() from these limits: the planner itself, with
+    // $130-$132 = -upper, the top at -margin (zLower), Z homing up.
+    Q_INVOKABLE QString travelError(int row) const
+    {
+        const auto entry = list.at(row);
+        if (!entry)
+            return QStringLiteral("No saved position to travel to");
+        QtGrbl::TravelInputs inputs;
+        inputs.target = entry->machine;
+        inputs.topZ = jogLimits.zLower;
+        inputs.maxTravel = { -jogLimits.xUpper, -jogLimits.yUpper, -jogLimits.zUpper };
+        inputs.limitsKnown = jogLimits.limitsKnown;
+        inputs.homed = homed;
+        inputs.jogFeed = 250;
+        inputs.zeroDistance = 10;
+        return QtGrbl::planPositionTravel(inputs).error;
+    }
+    void bump()
+    {
+        ++revision;
+        emit travelInputsChanged();
+    }
     QtGrbl::GrblStatus *grblStatus() { return &status; }
     FakeJog *jog() { return &jogLimits; }
     bool busy() const { return current != QtGrbl::GrblActivity::None; }
@@ -276,7 +304,9 @@ public:
     QString error;
     QList<int> goCalls;
     QList<int> zeroCalls;
+    int revision = 0;
 signals:
+    void travelInputsChanged();
     void homedChanged();
     void busyChanged();
     void errorChanged();
@@ -325,6 +355,7 @@ private slots:
     void operationPanelDocksAtRightPanelBottom();
     void operationPanelNamesActivity();
     void operationPanelNamesTravel();
+    void positionsOutsideMinimumHeight();
     void saveNeedsHomed();
     void saveConvertsInches();
     void goDisabledOutsideLimits();
@@ -1409,8 +1440,9 @@ void TestStateMachine::operationPanelDocksAtRightPanelBottom()
     QVERIFY(rightPanel->isAncestorOf(panel));
     QTRY_COMPARE(rightPanel->height(), 800.0); // The resize has reached the layout.
     // Neither panel scrolls. The window is at least as tall as the left
-    // panel's sections and as the right one's with five rows of work log;
-    // the log takes any height beyond.
+    // panel's sections down to Jog and as the right one's with five rows of
+    // work log; the log and the saved positions below Jog take any height
+    // beyond.
     {
         auto *leftContent = window->findChild<QQuickItem *>("leftPanelContent");
         auto *log = window->findChild<QQuickItem *>("consoleOutput");
@@ -1424,7 +1456,9 @@ void TestStateMachine::operationPanelDocksAtRightPanelBottom()
         window->resize(1280, minimum);
         QTRY_COMPARE(window->height(), minimum);
         QTRY_COMPARE(columnHeight(content), content->height());
-        QTRY_VERIFY(columnHeight(leftContent) <= leftContent->height());
+        auto *jog = window->findChild<QQuickItem *>("jogSection");
+        QVERIFY(jog);
+        QTRY_VERIFY(jog->y() + jog->height() <= leftContent->height());
         const qreal shortLog = log->height();
         window->resize(1280, minimum + 160);
         QTRY_COMPARE(window->height(), minimum + 160);
@@ -2257,6 +2291,13 @@ void TestStateMachine::goDisabledOutsideLimits()
     QVERIFY2(toolTip(outside).contains("travel"), qPrintable(toolTip(outside)));
     auto *above = goButtonAt(root, 1);
     QVERIFY(above && !above->isEnabled());
+    // Between the top (Z -1, the margin) and Z 0: the planner refuses it.
+    engine.list.add(-10, -10, -0.5);
+    QTRY_VERIFY(goButtonAt(root, 3));
+    auto *aboveTop = goButtonAt(root, 3);
+    QVERIFY(!aboveTop->isEnabled());
+    QCOMPARE(toolTip(aboveTop), engine.travelError(3));
+    QVERIFY2(toolTip(aboveTop).contains("above the safe Z"), qPrintable(toolTip(aboveTop)));
     auto *go = goButtonAt(root, 2);
     QVERIFY2(go->isEnabled(), qPrintable(toolTip(go)));
     // Not homed, limits unknown, or another operation running: off as well.
@@ -2267,6 +2308,7 @@ void TestStateMachine::goDisabledOutsideLimits()
     engine.jogLimits.limitsKnown = false;
     emit engine.jogLimits.changed();
     QVERIFY(!go->isEnabled());
+    QVERIFY2(toolTip(go).contains("limits"), qPrintable(toolTip(go)));
     engine.jogLimits.limitsKnown = true;
     emit engine.jogLimits.changed();
     engine.setActivity(QtGrbl::GrblActivity::Job);
@@ -2414,6 +2456,52 @@ void TestStateMachine::operationPanelNamesTravel()
     QVERIFY2(text.startsWith("Moving to"), qPrintable(text));
     QCOMPARE(text, QString("Moving to Vise corner"));
     QCOMPARE(panel->property("note").toString(), QString("RUNNING"));
+}
+// The saved positions live in the rest of the left panel: the window's
+// minimum height stays what it was before them (880 px: the left panel down
+// to Jog), expanded, with no entry or with many.
+void TestStateMachine::positionsOutsideMinimumHeight()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    window->showNormal();
+    window->resize(1280, 800);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *section = window->findChild<QQuickItem *>("positionsSection");
+    QVERIFY(section);
+    if (section->property("collapsed").toBool()) {
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QQuickItem *>("positionsToggle"),
+                                          "clicked"));
+    }
+    QTRY_VERIFY(!section->property("collapsed").toBool());
+    auto *positions = QtGrbl::GrblEngine::instance()->positions();
+    QCOMPARE(positions->rowCount(), 0);
+    const auto removeAll = qScopeGuard([positions] {
+        while (positions->rowCount() > 0)
+            positions->remove(0);
+    });
+    constexpr int Budget = 880;
+    const int empty = window->minimumHeight();
+    QVERIFY2(empty <= Budget, qPrintable(QString::number(empty)));
+    for (int i = 0; i < 6; ++i)
+        QVERIFY(positions->add(-10 * i, -10, -5) >= 0);
+    QCoreApplication::processEvents();
+    const int many = window->minimumHeight();
+    QVERIFY2(many <= Budget, qPrintable(QString::number(many)));
+    QCOMPARE(many, empty);
+    // At that height the right panel keeps its operation panel in the window.
+    window->resize(1280, many);
+    QTRY_COMPARE(window->height(), many);
+    auto *cancel = window->findChild<QQuickItem *>("cancelOperationButton");
+    QVERIFY(cancel);
+    QVERIFY(cancel->mapToScene(QPointF(0, cancel->height())).y() <= many);
 }
 int main(int argc, char **argv)
 {

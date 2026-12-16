@@ -92,10 +92,10 @@ Window {
     // centred, so the window needs that room (controls + gap) on both sides.
     minimumWidth: toolBar.width + 2 * (windowControls.width + 2 * Theme.grid)
     // Neither side panel scrolls: the window is at least as tall as the left
-    // panel's sections with one saved position and as the right panel's with
-    // the work log at its fewest rows (both lists take any height beyond, and
-    // scroll their rows).
-    minimumHeight: Math.max(leftToolbar.naturalHeight,
+    // panel's sections down to Jog and as the right panel's with the work log
+    // at its fewest rows. The saved positions below Jog and the log take any
+    // height beyond, and scroll their rows.
+    minimumHeight: Math.max(leftToolbar.heightFor(jogSection.y + jogSection.height),
                             rightToolbar.heightFor(consoleSection.y + consoleSection.bodyY
                                                    + consoleOutput.minimumHeight))
     // Controls the Blueprint style does not define fall back to Basic, which
@@ -190,6 +190,7 @@ Window {
                 }
             }
             BlueprintSection {
+                id: jogSection
                 objectName: "jogSection"
                 width: parent ? parent.width : 0
                 title: qsTr("Jog")
@@ -197,7 +198,8 @@ Window {
                     width: parent.width
                 }
             }
-            // The last section: its list takes the rest of the panel.
+            // The last section, outside the minimum height: it takes the rest
+            // of the panel.
             PositionsView {
                 id: positionsView
                 width: parent ? parent.width : 0

@@ -1551,12 +1551,12 @@
         <translation>Hier höchstens %1 mm nach unten tasten und am Kontakt Werkstück-Z = %2 setzen (im Tastdialog einstellbar)</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Jog</source>
         <translation>Tippbetrieb</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+32"/>
         <source>Theme</source>
         <translation>Design</translation>
     </message>
@@ -1697,27 +1697,12 @@
 <context>
     <name>PositionsView</name>
     <message>
-        <location filename="../QtGrbl/JogControl/PositionsView.qml" line="+77"/>
+        <location filename="../QtGrbl/JogControl/PositionsView.qml" line="+79"/>
         <source>Wait for the current operation to finish</source>
         <translation>Den laufenden Vorgang abwarten</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Home the machine first</source>
-        <translation>Zuerst eine Referenzfahrt ausführen</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>The machine limits are not known yet</source>
-        <translation>Die Maschinengrenzen sind noch nicht bekannt</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Outside the machine travel</source>
-        <translation>Außerhalb des Verfahrwegs</translation>
-    </message>
-    <message>
-        <location line="+8"/>
+        <location line="+7"/>
         <source>Plate in place, clip on?</source>
         <translation>Platte aufgelegt, Klemme angeschlossen?</translation>
     </message>
@@ -1777,7 +1762,7 @@
         <translation>Keine gespeicherten Positionen</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+64"/>
         <source>Go</source>
         <translation>Fahren</translation>
     </message>
@@ -2188,7 +2173,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+98"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+112"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Die Karte ist im Speicher, aber das automatische Speichern ist fehlgeschlagen: %1</translation>
     </message>
@@ -2203,13 +2188,14 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Datei nicht gefunden: %1</translation>
     </message>
     <message>
-        <location line="+124"/>
+        <location line="+131"/>
         <location line="+28"/>
         <source>Wait for the current operation to finish</source>
         <translation>Den laufenden Vorgang abwarten</translation>
     </message>
     <message>
-        <location line="-23"/>
+        <location line="-34"/>
+        <location line="+11"/>
         <source>No saved position to travel to</source>
         <translation>Keine gespeicherte Position zum Anfahren</translation>
     </message>

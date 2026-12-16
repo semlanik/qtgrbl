@@ -1551,12 +1551,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Jog</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+32"/>
         <source>Theme</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1697,27 +1697,12 @@
 <context>
     <name>PositionsView</name>
     <message>
-        <location filename="../QtGrbl/JogControl/PositionsView.qml" line="+77"/>
+        <location filename="../QtGrbl/JogControl/PositionsView.qml" line="+79"/>
         <source>Wait for the current operation to finish</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Home the machine first</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>The machine limits are not known yet</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Outside the machine travel</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
+        <location line="+7"/>
         <source>Plate in place, clip on?</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1777,7 +1762,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+64"/>
         <source>Go</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2187,7 +2172,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+98"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+112"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2202,13 +2187,14 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+124"/>
+        <location line="+131"/>
         <location line="+28"/>
         <source>Wait for the current operation to finish</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-23"/>
+        <location line="-34"/>
+        <location line="+11"/>
         <source>No saved position to travel to</source>
         <translation type="unfinished"></translation>
     </message>

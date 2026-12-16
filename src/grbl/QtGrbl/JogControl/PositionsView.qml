@@ -37,9 +37,10 @@ import BlueprintTheme
 // then moves XY (GrblEngine.goToPosition()); when that ends without an error,
 // a prompt offers Find Z 0 there (GrblEngine.findZeroAtPosition()). The two
 // are separate operations: nothing runs while the prompt is open.
-// The section is the left panel's last: its list takes the rest of the panel
-// (room) in whole rows and scrolls, while its implicit height counts one row
-// (the window's minimum). The heading collapses it; that choice is kept.
+// The section is the left panel's last and adds nothing to the window's
+// minimum height: it lives in the rest of the panel (room), its list in whole
+// rows that scroll, none on a window at its minimum height. The heading
+// collapses it; that choice is kept.
 Item {
     id: root
     objectName: "positionsSection"
@@ -65,28 +66,18 @@ Item {
     readonly property int rowPitch: rowHeight + Theme.grid
     // Where the list starts, below the heading and the Save row.
     readonly property int listY: section.bodyY + Theme.controlHeight + Theme.grid
-    readonly property int fittingRows: Math.max(1, Math.floor((room - listY + Theme.grid) / rowPitch))
+    readonly property int fittingRows: Math.max(0, Math.floor((room - listY + Theme.grid) / rowPitch))
 
     implicitHeight: collapsed ? section.bodyY - Theme.grid
-                              : listY + (list.count > 0 ? rowHeight : Theme.grid)
+                              : listY + (list.count > 0 ? list.height : Theme.grid)
 
-    // Why Go is off for an entry at machine (x, y, z) mm, or "" when the
-    // entry is reachable. The policy wrapper adds idle on top.
-    function goBlocker(x, y, z) {
+    // Why Go is off for the entry at row, or "" when it may travel: the
+    // engine's own planner (travelError()), re-read on its travelRevision.
+    // The policy wrapper adds idle on top.
+    function goBlocker(row, revision) {
         if (root.engine.busy)
             return qsTr("Wait for the current operation to finish")
-        if (!root.engine.homed)
-            return qsTr("Home the machine first")
-        if (!root.engine.jog.limitsKnown)
-            return qsTr("The machine limits are not known yet")
-        // GRBL's envelope is [-travel, 0]; the jog limits are named by
-        // magnitude, so the upper one is -travel.
-        const jog = root.engine.jog
-        if (!(x >= jog.xUpperLimit && x <= 0 && y >= jog.yUpperLimit && y <= 0
-              && z >= jog.zUpperLimit && z <= 0)) {
-            return qsTr("Outside the machine travel")
-        }
-        return ""
+        return root.engine.travelError(row)
     }
     function format(value) {
         return Number.isFinite(value) ? value.toFixed(root.decimals) : "-----"
@@ -205,7 +196,8 @@ Item {
                     id: entry
                     required property int index
                     required property var model
-                    readonly property string blocker: root.goBlocker(model.x, model.y, model.z)
+                    readonly property string blocker: root.goBlocker(index,
+                                                                     root.engine.travelRevision)
                     // MPos in the report units, then WPos = MPos - WCO, the
                     // offset as GrblStatus reports it now (MPos - WPos);
                     // dashes until both are known.

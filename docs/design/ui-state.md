@@ -98,19 +98,25 @@ and `grblStatus.mPosKnown`. A row has the name (a `TextField`, renamed on
 and delete (off for a kept row, unkeep first, and while busy so rows keep
 their numbers), over the MPos and the WPos (MPos minus the current offset,
 `grblStatus.mPos − wPos`, dimmed) in the report units. Go follows `StatePolicy`
-"idle" on a wrapper; the button itself needs no activity, `homed`,
-`jog.limitsKnown` and the entry within [−travel, 0] on every axis (the jog
-limits are named by magnitude: `xUpperLimit` is −travel), and its tooltip,
-hovered through a `HoverHandler` beside it, says what is missing. When a
+"idle" on a wrapper; the button itself needs no activity and an empty
+`GrblEngine.travelError(row)`: the planner `goToPosition()` uses
+(`planPositionTravel()`: homed, limits known, the entry within the envelope
+and not above the top, Z homing up, room above the plate), re-read whenever
+`travelRevision` changes (homing, a setting, the jog feed, the probe
+configuration, the language). Its tooltip, hovered through a `HoverHandler`
+beside it, says what is missing. When a
 `GoToPosition` activity returns to None with `GrblEngine.error` empty (a
 cancel or failure leaves its reason there first), `probeNowPopup` (a
 `GrblPopup` with a second button) asks "Plate in place, clip on?": "Probe now"
 (the `accessoriesOff` policy and `!busy`, as Find Z 0) calls
 `findZeroAtPosition()` for the entry travelled to, "Not now" only closes. The
 two are separate operations: nothing is active while the prompt is open, and
-the engine refuses Probe now if the tool has moved since. The heading collapses
-the section (kept in `appearance.ini`); expanded, its list takes the rest of the
-panel in whole rows and scrolls. Each `SideToolbar` collapses with its
+the engine refuses Probe now if the tool has moved since. Any refused action
+during the travel (e.g. another operation started) sets the error too, so
+it suppresses the prompt: fail-safe, the user can still press Find Z 0. The
+heading collapses the section (kept in `appearance.ini`). The section is not
+part of the window's minimum height: Save and the list live in the rest of the
+panel, the list in whole rows that scroll, none at the minimum height. Each `SideToolbar` collapses with its
 `BookmarkTab` (on the panel's inner edge; `collapsed` gives the panel zero width,
 so the preview takes the space and the tab stays on the window edge).
 A `SideToolbar` `footer` is fixed to the panel's bottom, one cell above the
@@ -160,9 +166,9 @@ time, its settings disabled while busy. Select file follows
 Z 0.
 Side panels do not scroll. The window's `minimumHeight` is the larger of
 the two panels' minimums (`SideToolbar.heightFor()`): the left panel's is all
-its sections with one saved position (`naturalHeight`); the right panel's is
-its sections with the work log at `ConsoleOutput.minimumHeight` (heading,
-buttons and five rows).
+its sections down to Jog (Positions below it takes only leftover room); the
+right panel's is its sections with the work log at
+`ConsoleOutput.minimumHeight` (heading, buttons and five rows).
 The work log is the right panel's last section and takes the rest of its
 height (`SideToolbar.availableHeight`) in whole rows; its records scroll.
 The right panel's footer is `OperationView`, a boxed "Operation" panel:

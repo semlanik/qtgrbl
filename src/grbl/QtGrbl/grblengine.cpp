@@ -52,6 +52,20 @@ GrblEngine::GrblEngine(QObject *parent)
       m_positions(std::make_unique<GrblPositionList>())
 {
     m_positions->setSettingsPath(GrblLanguage::settingsPath());
+    // planTravel()'s inputs, for travelError(): homing, the settings ($23,
+    // $110-$112, $130-$132; the jog limits follow them first, connected in
+    // the jog controller's constructor), the jog feed, the probe distance and
+    // plate, and the language of the message.
+    const auto travelInputsChanged = [this] {
+        ++m_travelRevision;
+        emit this->travelInputsChanged();
+    };
+    connect(this, &GrblEngine::homedChanged, this, travelInputsChanged);
+    connect(m_settings.get(), &GrblSettingsModel::settingUpdated, this, travelInputsChanged);
+    connect(m_jog.get(), &GrblJogController::feedRateChanged, this, travelInputsChanged);
+    connect(m_probe.get(), &GrblProbeController::configurationChanged, this,
+            travelInputsChanged);
+    connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this, travelInputsChanged);
     // Model text is translated when read: re-announce it in the new language.
     connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this, [this] {
         m_gcodeState->retranslate();
@@ -291,6 +305,13 @@ TravelPlan GrblEngine::planTravel(const SavedPosition &position) const
     inputs.zeroDistance = m_probe->zeroDistance();
     inputs.plateThickness = m_probe->plateThickness();
     return planPositionTravel(inputs);
+}
+QString GrblEngine::travelError(int row) const
+{
+    const auto position = m_positions->at(row);
+    if (!position)
+        return tr("No saved position to travel to");
+    return planTravel(*position).error;
 }
 bool GrblEngine::goToPosition(int row)
 {

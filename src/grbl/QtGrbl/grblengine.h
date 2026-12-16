@@ -64,6 +64,8 @@ class GrblEngine : public QObject
     Q_PROPERTY(QtGrbl::GrblJogController *jog READ jog CONSTANT)
     Q_PROPERTY(QtGrbl::GrblPositionList *positions READ positions CONSTANT)
     Q_PROPERTY(bool homed READ homed NOTIFY homedChanged)
+    // Changes whenever travelError() may answer differently: bind to it.
+    Q_PROPERTY(int travelRevision READ travelRevision NOTIFY travelInputsChanged)
 public:
     explicit GrblEngine(QObject *parent = nullptr);
     virtual ~GrblEngine();
@@ -92,6 +94,12 @@ public:
     // there, never below the saved Z - 1 mm (planPositionTravel()). False,
     // with the reason in error, when refused.
     Q_INVOKABLE bool findZeroAtPosition(int row);
+    // Why goToPosition(row) would be refused by planPositionTravel() now
+    // (not homed, limits unknown, outside the envelope or above the top, Z
+    // homing down, no room above the plate...), or empty. Busy and machine
+    // state are the caller's to check. Re-read on travelInputsChanged.
+    Q_INVOKABLE QString travelError(int row) const;
+    int travelRevision() const { return m_travelRevision; }
     Q_INVOKABLE void cancelOperation();
     GrblProbeController *probe() const { return m_probe.get(); }
     bool busy() const { return m_activity != GrblActivity::None; }
@@ -153,6 +161,7 @@ signals:
     void operationCompleted();
     void filePathChanged();
     void homedChanged();
+    void travelInputsChanged();
 
     void sendCommand(const QByteArray &command, QtGrbl::CommandPriority prio);
     void sendCommand(const QByteArrayList &command, QtGrbl::CommandPriority prio);
@@ -181,6 +190,7 @@ private:
     double m_jobProgress = 0;
     bool m_homed = false;
     bool m_homingEnabled = false;
+    int m_travelRevision = 0;
     std::unique_ptr<GrblProbeController> m_probe;
 
     // The selected job, absolute; empty when none.

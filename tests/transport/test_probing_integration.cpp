@@ -330,6 +330,7 @@ private slots:
     void travelCancelBeforeOk();
     void travelAlarmEnds();
     void travelRefusedNotHomed();
+    void travelErrorFollowsPlanner();
     void approachProbesFromApproachHeight();
     void approachRefusedAwayFromEntry();
     void approachCancelDuringDescent();
@@ -1901,6 +1902,31 @@ void TestProbingIntegration::travelRefusedNotHomed()
     QTest::qWait(300);
     QCOMPARE(m_fake->commands, QByteArrayList{ });
     QVERIFY(m_fake->jogLines.isEmpty());
+}
+// The panel's Go asks the planner itself: the top is Z -1 (the margin), so
+// an entry between it and Z 0 is refused, as goToPosition() would; the
+// revision changes with the planner's inputs.
+void TestProbingIntegration::travelErrorFollowsPlanner()
+{
+    prepareTravel();
+    QVERIFY2(m_engine->travelError(0).isEmpty(), qPrintable(m_engine->travelError(0)));
+    QCOMPARE(m_engine->positions()->add(-10, -20, -0.5), 1);
+    QVERIFY2(m_engine->travelError(1).contains("above the safe Z"),
+             qPrintable(m_engine->travelError(1)));
+    QVERIFY(!m_engine->goToPosition(1));
+    QCOMPARE(m_engine->error(), m_engine->travelError(1));
+    QVERIFY(!m_engine->travelError(7).isEmpty());
+    QSignalSpy changed(m_engine.get(), &GrblEngine::travelInputsChanged);
+    const int revision = m_engine->travelRevision();
+    const double plate = m_engine->probe()->plateThickness();
+    m_engine->probe()->setPlateThickness(plate + 1);
+    QVERIFY(changed.size() > 0);
+    QVERIFY(m_engine->travelRevision() != revision);
+    m_engine->probe()->setPlateThickness(plate);
+    changed.clear();
+    emit GrblSerial::instance()->replyReceived(GrblResponse(QByteArray("$23=4\r\n")));
+    QTRY_VERIFY(changed.size() > 0);
+    QVERIFY2(m_engine->travelError(0).contains("home upward"), qPrintable(m_engine->travelError(0)));
 }
 // Operation 2 at the saved position (-10, -20, -30), the machine at the top
 // above it: down to the approach height (-30 + 10 - 1) at the jog feed,
