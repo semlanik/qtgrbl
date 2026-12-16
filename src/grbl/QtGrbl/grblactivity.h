@@ -42,6 +42,7 @@ enum Activity : quint8 {
     Job,       // Streaming the selected file (compensated or not).
     ProbeGrid, // The height-map scan.
     FindZero,  // Find Z 0.
+    GoToPosition, // Travel to a saved position: Z to the top, then XY.
 };
 Q_ENUM_NS(Activity)
 } // namespace GrblActivity

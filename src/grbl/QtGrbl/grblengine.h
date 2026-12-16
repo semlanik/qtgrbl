@@ -82,6 +82,9 @@ public:
     // Probes down at the current XY and sets the active WCS's Z zero there
     // (GrblProbeSession::beginFindZero()).
     Q_INVOKABLE void findZero();
+    // Travels to the saved position at row: Z up to the top, then XY
+    // (planPositionTravel()). False, with the reason in error, when refused.
+    Q_INVOKABLE bool goToPosition(int row);
     Q_INVOKABLE void cancelOperation();
     GrblProbeController *probe() const { return m_probe.get(); }
     bool busy() const { return m_activity != GrblActivity::None; }

@@ -25,6 +25,7 @@
 
 #include "grblengine.h"
 
+#include "JogControl/grblpositiontravel.h"
 #include "grbllanguage.h"
 #include "grblserial.h"
 
@@ -35,6 +36,8 @@
 #include <QStandardPaths>
 #include <QThread>
 #include <QUrl>
+
+#include <algorithm>
 
 using namespace QtGrbl;
 
@@ -249,6 +252,58 @@ void GrblEngine::findZero()
     toController([controller = m_controller.get(), settings = m_probe->settings()] {
         controller->findZero(settings);
     });
+}
+bool GrblEngine::goToPosition(int row)
+{
+    if (busy()) {
+        setError(tr("Wait for the current operation to finish"));
+        return false;
+    }
+    const auto position = m_positions->at(row);
+    if (!position) {
+        setError(tr("No saved position to travel to"));
+        return false;
+    }
+    const auto setting = [this](int code) { return m_settings->value(code).value_or(0); };
+    TravelInputs inputs;
+    inputs.target = position->machine;
+    // Reported in inches with $13=1; the settings are always mm.
+    const double scale = m_jog->reportInches() ? 25.4 : 1;
+    const auto mPos = m_grblStatus->mPos();
+    inputs.current = { mPos.x() * scale, mPos.y() * scale, mPos.z() * scale };
+    // The top of the Z envelope, -envelopeMargin(): GrblJogController's
+    // limits are named by magnitude, so this is zLowerLimit (zUpperLimit is
+    // -$132, the bottom).
+    inputs.topZ = m_jog->zLowerLimit();
+    inputs.maxTravel = { setting(130), setting(131), setting(132) };
+    inputs.limitsKnown = m_jog->limitsKnown();
+    inputs.homed = m_homed;
+    // $23 bit 2: Z homes toward its negative end. A mask is 0-255.
+    const double homingMask = setting(23);
+    inputs.zHomesDown = homingMask >= 0 && homingMask < 256 && (int(homingMask) & 4) != 0;
+    const double xRate = setting(110);
+    const double yRate = setting(111);
+    inputs.xyRate = xRate > 0 && yRate > 0 ? std::min(xRate, yRate) : 0;
+    inputs.zRate = setting(112);
+    inputs.jogFeed = m_jog->feedRate();
+    inputs.zeroDistance = m_probe->zeroDistance();
+    inputs.plateThickness = m_probe->plateThickness();
+    const auto plan = planPositionTravel(inputs);
+    if (!plan.error.isEmpty()) {
+        setError(plan.error);
+        return false;
+    }
+    // The raise keeps the current XY: it must be known.
+    if (!m_grblStatus->mPosKnown()) {
+        setError(tr("The machine position is not known yet"));
+        return false;
+    }
+    const QByteArrayList lines{ plan.raise, plan.move };
+    const QList<Numeric::Position> targets{ plan.raiseTarget, plan.moveTarget };
+    toController([controller = m_controller.get(), lines, targets] {
+        controller->travel(lines, targets);
+    });
+    return true;
 }
 void GrblEngine::cancelOperation()
 {

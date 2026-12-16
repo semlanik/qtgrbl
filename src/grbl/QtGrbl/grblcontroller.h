@@ -72,6 +72,11 @@ public:
     // Probes down at the current XY and sets the active WCS's Z zero there
     // (GrblProbeSession::beginFindZero()).
     void findZero(const QtGrbl::ProbeSettings &settings);
+    // Travel to a saved position (planPositionTravel()): one $J= line and its
+    // machine target (mm) per step, Z up to the top, then XY. Each step ends
+    // on an Idle report at its target; a cancel or stop sends the jog cancel
+    // (0x85), with no hold and no reset.
+    void travel(const QByteArrayList &lines, const QList<QtGrbl::Numeric::Position> &targets);
     void cancelOperation();
     void hold();
     void resume();
@@ -104,9 +109,19 @@ signals:
     void reportReceived(const QtGrbl::GrblResponse &reply);
 
 private:
-    enum class Operation { None, StartProbe, StartZero, StartFile, Probe, Stream, Finish };
+    enum class Operation {
+        None,
+        StartProbe,
+        StartZero,
+        StartFile,
+        StartTravel,
+        Probe,
+        Stream,
+        Finish,
+        Travel,
+    };
     // The activity an operation reports from its first step (StartFile,
-    // StartProbe, StartZero) to its end; later steps keep it.
+    // StartProbe, StartZero, StartTravel) to its end; later steps keep it.
     static GrblActivity::Activity startActivity(Operation operation);
     // The snapshot query awaiting its reply: $$, $G and $# each wait for their
     // ok, then a status report must say the machine is idle.
@@ -116,17 +131,24 @@ private:
     // HoldingSawJog: a Jog report came, so an Idle one means the hold
     // cancelled the jog (only then does a stop end in Idle).
     enum class StopState : uint8_t { None, Holding, HoldingSawJog };
+    // The jog a travel runs: up to the top, then XY there.
+    enum class TravelStep : uint8_t { Raise, Move };
+    static constexpr int TravelSteps = 2;
+    // How far GRBL has got with the step's jog. A jog's ok comes once it is
+    // planned, before it moves: an Idle report away from the target counts
+    // as the jog having stopped only once a Jog report was seen.
+    enum class TravelProgress : uint8_t { AwaitingOk, Planned, Jogging };
     // Reading $$, $G, $# and a status before a session's first line.
     bool acquiringSnapshot() const
     {
         return m_operation == Operation::StartProbe || m_operation == Operation::StartZero
-            || m_operation == Operation::StartFile;
+            || m_operation == Operation::StartFile || m_operation == Operation::StartTravel;
     }
-    // A running session (probing, streaming, finishing) watches GRBL.
+    // A running session (probing, streaming, finishing, travelling) watches GRBL.
     bool watching() const
     {
         return m_operation == Operation::Probe || m_operation == Operation::Stream
-            || m_operation == Operation::Finish;
+            || m_operation == Operation::Finish || m_operation == Operation::Travel;
     }
     bool connected() const;
     void send(const QByteArray &command, CommandPriority priority);
@@ -134,6 +156,9 @@ private:
     void beginOperation(Operation operation);
     void prepareOperation();
     void prepareJob();
+    void prepareTravel();
+    void sendTravelStep();
+    void receiveTravelStatus(const GrblResponse &reply);
     void receiveReply(const GrblResponse &reply);
     void receiveOperationResponse(const GrblResponse &reply);
     void refreshGCodeState();
@@ -171,6 +196,11 @@ private:
     ProbeSettings m_probeSettings; // Copied when an operation starts.
     QByteArrayList m_job;
     qsizetype m_jobIndex = 0;
+    // A travel's lines and machine targets, one per TravelStep.
+    QByteArrayList m_travelLines;
+    QList<Numeric::Position> m_travelTargets;
+    TravelStep m_travelStep = TravelStep::Raise;
+    TravelProgress m_travelProgress = TravelProgress::AwaitingOk;
     // A snapshot query's reply deadline, then the current line's
     // acknowledgement deadline: restarted by each Hold or Door report.
     QTimer m_operationTimeout;

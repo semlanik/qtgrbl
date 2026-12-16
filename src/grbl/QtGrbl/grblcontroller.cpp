@@ -34,6 +34,7 @@
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace {
@@ -284,6 +285,22 @@ void GrblController::findZero(const ProbeSettings &settings)
     beginOperation(Operation::StartZero);
 }
 
+void GrblController::travel(const QByteArrayList &lines, const QList<Numeric::Position> &targets)
+{
+    if (!mayBeginOperation())
+        return;
+    if (lines.size() != TravelSteps || targets.size() != TravelSteps) {
+        setError(tr("The travel could not be planned"));
+        return;
+    }
+    m_travelLines.clear();
+    // Acknowledgements are matched against the lines as sent.
+    for (const auto &line : lines)
+        m_travelLines.append(grblLine(line));
+    m_travelTargets = targets;
+    beginOperation(Operation::StartTravel);
+}
+
 bool GrblController::mayBeginOperation()
 {
     if (busy()) {
@@ -324,10 +341,13 @@ GrblActivity::Activity GrblController::startActivity(Operation operation)
         return GrblActivity::ProbeGrid;
     case Operation::StartZero:
         return GrblActivity::FindZero;
+    case Operation::StartTravel:
+        return GrblActivity::GoToPosition;
     case Operation::None:
     case Operation::Probe:
     case Operation::Stream:
     case Operation::Finish:
+    case Operation::Travel:
         break;
     }
     Q_ASSERT_X(false, "GrblController::startActivity", "not an operation's first step");
@@ -391,6 +411,8 @@ void GrblController::receiveOperationResponse(const GrblResponse &reply)
         }
     } else if (m_operation == Operation::Probe) {
         m_probeSession->receiveResponse(reply);
+    } else if (m_operation == Operation::Travel && reply.is(Kind::Status)) {
+        receiveTravelStatus(reply);
     } else if (m_operation == Operation::Finish && reply.is(Kind::Status)
                && reply.state() == "Idle") {
         finishOperation();
@@ -443,6 +465,16 @@ void GrblController::commandFinished(const QByteArray &command, bool success)
         }
     } else if (m_operation == Operation::Probe) {
         m_probeSession->commandFinished(command, success);
+    } else if (m_operation == Operation::Travel) {
+        if (m_travelProgress == TravelProgress::Planned
+            || command.trimmed() != m_travelLines[int(m_travelStep)]) {
+            abortOperation(tr("Unexpected acknowledgement while travelling"));
+            return;
+        }
+        if (m_travelProgress == TravelProgress::AwaitingOk)
+            m_travelProgress = TravelProgress::Planned;
+        // Planned, not yet run: the step ends on an Idle report at its target.
+        send(QByteArray("?"), CommandPriority::Realtime);
     } else if (m_operation == Operation::Stream) {
         if (m_jobIndex >= m_job.size() || command.trimmed() != m_job[m_jobIndex]) {
             abortOperation(tr("Unexpected acknowledgement while streaming"));
@@ -465,7 +497,78 @@ void GrblController::prepareOperation()
             abortOperation(m_probeSession->error());
         return;
     }
+    if (m_operation == Operation::StartTravel) {
+        prepareTravel();
+        return;
+    }
     prepareJob();
+}
+
+void GrblController::prepareTravel()
+{
+    // The raise keeps the XY the travel was planned from: the machine must
+    // still be there.
+    const auto &start = m_travelTargets[int(TravelStep::Raise)];
+    for (int axis = 0; axis < 2; ++axis) {
+        const double machine = m_snapshot.position[axis] + m_snapshot.offset[axis];
+        if (!(std::abs(machine - start[axis]) <= m_snapshot.positionTolerance(axis))) {
+            abortOperation(tr("The machine moved since the travel was planned"));
+            return;
+        }
+    }
+    m_operation = Operation::Travel; // Still busy.
+    m_travelStep = TravelStep::Raise;
+    startWatch();
+    sendTravelStep();
+}
+
+// Jogs, not G-code: GRBL refuses any G-code line while it jogs (error:9), so
+// there is no G4 P0 barrier; a status report shows when a step is done.
+void GrblController::sendTravelStep()
+{
+    const auto &line = m_travelLines[int(m_travelStep)];
+    m_travelProgress = TravelProgress::AwaitingOk;
+    m_lineTimeout = LineTimeout;
+    startLineTimeout();
+    // The sequencer owns the jog's cancel: one 0x85, once GRBL has the line.
+    m_jog.track(line);
+    m_serial->sendOwnedCommand(this, line);
+}
+
+void GrblController::receiveTravelStatus(const GrblResponse &reply)
+{
+    // The snapshot's parser: MPos or WPos (with the $# offsets), in $13 units.
+    QString error;
+    if (!m_snapshot.consume(reply.raw(), &error)) {
+        abortOperation(error);
+        return;
+    }
+    const auto state = reply.stateName();
+    if (state == "Jog") {
+        m_travelProgress = TravelProgress::Jogging;
+        return;
+    }
+    // A report sent before the ok may still say Idle where the jog started.
+    if (state != "Idle" || m_travelProgress == TravelProgress::AwaitingOk)
+        return;
+    const auto &target = m_travelTargets[int(m_travelStep)];
+    for (int axis = 0; axis < 3; ++axis) {
+        const double machine = m_snapshot.position[axis] + m_snapshot.offset[axis];
+        if (std::abs(machine - target[axis]) <= m_snapshot.positionTolerance(axis))
+            continue;
+        // Idle away from the target after it jogged: a hold or a jog cancel
+        // stopped it. GRBL is idle; nothing to cancel. Before any Jog report
+        // the report may be stale: keep polling.
+        if (m_travelProgress == TravelProgress::Jogging)
+            endOperationWithError(tr("The machine stopped before reaching the position"));
+        return;
+    }
+    if (m_travelStep == TravelStep::Move) {
+        finishOperation();
+        return;
+    }
+    m_travelStep = TravelStep::Move;
+    sendTravelStep();
 }
 
 void GrblController::prepareJob()
@@ -591,6 +694,7 @@ void GrblController::abortOperation(const QString &reason, bool controllerStoppe
     if (!busy())
         return;
     const bool mayBeMoving = m_sessionCommands;
+    const bool travelling = m_operation == Operation::Travel;
     m_operation = Operation::None;
     m_operationTimeout.stop();
     endWatch();
@@ -600,7 +704,18 @@ void GrblController::abortOperation(const QString &reason, bool controllerStoppe
     // position survives, and Start checks the offsets again (matches()). A
     // lost position shows up as an ALARM: line, which disables it.
     setError(reason);
-    if (m_serial) {
+    if (m_serial && travelling) {
+        // A jog cancel (0x85) flushes the jog and leaves GRBL Idle where it
+        // stopped, with its position: no hold and no reset. The $J= in
+        // flight keeps its ok paired, so that the sequencer cancels it once
+        // GRBL has it. An alarm or a reset has stopped GRBL already.
+        m_serial->discardPendingCommands(true);
+        if (!controllerStopped && m_serial->isConnected()) {
+            m_jog.cancel(m_state);
+            updatePolling(); // The cancel waits for a non-Jog report.
+        }
+        m_serial->release(this);
+    } else if (m_serial) {
         // An in-flight query still owns its eventual ok, even after cancellation.
         // Keep that acknowledgement paired; clear motion only when issuing reset.
         // A controller that has reset itself (its banner) or raised an alarm
@@ -837,8 +952,11 @@ void GrblController::stop()
     if (!m_serial)
         return;
     // Stop claims the transport (blocking jogs) until its own reset finishes.
-    m_jog.reset();
-    updatePolling();
+    // A travel's jog is cancelled by the sequencer instead (abortOperation()).
+    if (m_operation != Operation::Travel) {
+        m_jog.reset();
+        updatePolling();
+    }
     if (busy()) {
         abortOperation(tr("Operation stopped"));
         return;

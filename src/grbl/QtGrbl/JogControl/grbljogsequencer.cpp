@@ -133,9 +133,14 @@ void GrblJogSequencer::statusReported(QByteArrayView grblState)
 
 void GrblJogSequencer::send(const QByteArray &command)
 {
+    track(command);
+    m_send(command, CommandPriority::Back);
+}
+
+void GrblJogSequencer::track(const QByteArray &command)
+{
     m_activeJog = command;
     m_state = State::AwaitingAck;
-    m_send(command, CommandPriority::Back);
 }
 
 void GrblJogSequencer::acknowledged(const QByteArray &command, bool success)
