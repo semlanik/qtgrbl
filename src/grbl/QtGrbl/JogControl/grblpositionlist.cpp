@@ -28,6 +28,7 @@
 #include <QDebug>
 #include <QSettings>
 
+#include <algorithm>
 #include <cmath>
 
 namespace QtGrbl {
@@ -159,8 +160,14 @@ void GrblPositionList::setSettingsPath(const QString &path)
     m_path = path;
     QSettings settings(m_path, QSettings::IniFormat);
     const int size = settings.beginReadArray(ArrayName);
+    const int count = std::min(size, MaximumPersisted);
+    if (size > count) {
+        qWarning() << "Reading only the first" << count << "of" << size << "saved positions in"
+                   << m_path;
+    }
     std::vector<SavedPosition> loaded;
-    for (int i = 0; i < size; ++i) {
+    int skipped = 0;
+    for (int i = 0; i < count; ++i) {
         settings.setArrayIndex(i);
         SavedPosition entry;
         entry.persistent = true;
@@ -178,9 +185,11 @@ void GrblPositionList::setSettingsPath(const QString &path)
         if (good)
             loaded.push_back(entry);
         else
-            qWarning() << "Skipping a malformed saved position at index" << i << "in" << m_path;
+            ++skipped;
     }
     settings.endArray();
+    if (skipped > 0)
+        qWarning() << "Skipping" << skipped << "malformed saved positions in" << m_path;
 
     beginResetModel();
     // Session-only rows survive the load; the persistent ones are replaced.
@@ -215,6 +224,8 @@ void GrblPositionList::save() const
     }
     settings.endArray();
     settings.sync();
+    if (settings.status() != QSettings::NoError)
+        qWarning() << "Unable to save the saved positions to" << m_path;
 }
 
 } // namespace QtGrbl

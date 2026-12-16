@@ -26,6 +26,10 @@
 #include "grblpositionlist.h"
 #include "grblpositiontravel.h"
 
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -295,13 +299,78 @@ private slots:
             }
             s.endArray();
         }
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Skipping a malformed"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Skipping 1 malformed"));
         GrblPositionList list;
         list.setSettingsPath(path);
         QCOMPARE(list.rowCount(), 2);
         QCOMPARE(list.at(0)->name, QStringLiteral("E0"));
         QCOMPARE(list.at(1)->name, QStringLiteral("E2"));
         QVERIFY(list.at(1)->persistent);
+    }
+
+    // A corrupt array size is not trusted: at most MaximumPersisted entries
+    // are read, with one warning, however large the size claims to be.
+    void persistedSizeCapped_data()
+    {
+        QTest::addColumn<int>("size");
+        QTest::addColumn<int>("written");
+        QTest::addColumn<int>("rows");
+        QTest::newRow("over the cap") << GrblPositionList::MaximumPersisted + 5
+                                      << GrblPositionList::MaximumPersisted + 5
+                                      << GrblPositionList::MaximumPersisted;
+        QTest::newRow("corrupt size") << 2000000000 << 2 << 2;
+    }
+    void persistedSizeCapped()
+    {
+        QFETCH(int, size);
+        QFETCH(int, written);
+        QFETCH(int, rows);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("p.ini");
+        {
+            QSettings s(path, QSettings::IniFormat);
+            s.beginWriteArray("positions");
+            for (int i = 0; i < written; ++i) {
+                s.setArrayIndex(i);
+                s.setValue("name", QString("E%1").arg(i));
+                s.setValue("x", "1");
+                s.setValue("y", "2");
+                s.setValue("z", "3");
+            }
+            s.endArray();
+            s.setValue("positions/size", size);
+        }
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Reading only the first 1000"));
+        if (written < GrblPositionList::MaximumPersisted)
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Skipping \\d+ malformed"));
+        QTest::failOnWarning(QRegularExpression(".*"));
+        QElapsedTimer timer;
+        timer.start();
+        GrblPositionList list;
+        list.setSettingsPath(path);
+        QVERIFY(timer.elapsed() < 5000);
+        QCOMPARE(list.rowCount(), rows);
+        QCOMPARE(list.at(0)->name, QStringLiteral("E0"));
+    }
+
+    // A file that cannot be written (here a read-only directory) is reported.
+    void failedSaveWarns()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto folder = dir.filePath("ro");
+        QVERIFY(QDir().mkpath(folder));
+        GrblPositionList list;
+        list.setSettingsPath(folder + "/p.ini");
+        list.add(1, 2, 3);
+        QVERIFY(QFile::setPermissions(folder, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        const auto restore = qScopeGuard([&] {
+            QFile::setPermissions(folder, QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                          | QFileDevice::ExeOwner);
+        });
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Unable to save the saved positions"));
+        list.setPersistent(0, true);
     }
 
     void removePersistentForgets()

@@ -49,6 +49,9 @@ class GrblPositionList : public QAbstractListModel
     Q_OBJECT
 public:
     enum Role { NameRole = Qt::UserRole + 1, XRole, YRole, ZRole, PersistentRole };
+    // The most persistent entries read back: a corrupt array size in the
+    // file must not stall the start-up.
+    static constexpr int MaximumPersisted = 1000;
 
     explicit GrblPositionList(QObject *parent = nullptr);
 
