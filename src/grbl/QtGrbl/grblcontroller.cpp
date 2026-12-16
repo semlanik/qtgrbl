@@ -131,7 +131,7 @@ GrblController::GrblController(QObject *parent)
             [this] { abortOperation(m_probeSession->error()); });
     // The new offset shows in the next status (WCO) and $# reads.
     connect(probe, &GrblProbeSession::zeroSet, this, &GrblController::finishOperation);
-    connect(probe, &GrblProbeSession::zeroCheckFailed, this,
+    connect(probe, &GrblProbeSession::endedWithError, this,
             [this] { endOperationWithError(m_probeSession->error()); });
     // The map is with GrblProbeController (scanCompleted) before this.
     connect(probe, &GrblProbeSession::completed, this, &GrblController::finishOperation);

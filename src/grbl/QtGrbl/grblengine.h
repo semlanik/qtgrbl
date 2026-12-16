@@ -96,9 +96,10 @@ public:
     // (planPositionTravel()). False, with the reason in error, when refused.
     Q_INVOKABLE bool goToPosition(int row);
     // After goToPosition(row), with the tool at the top above the entry:
-    // descends at the jog feed to the approach height, then Find Z 0 from
-    // there, never below the saved Z - 1 mm (planPositionTravel()). False,
-    // with the reason in error, when refused.
+    // descends at the jog feed to the approach height (a G38.3 probe: a
+    // contact on the way ends it back at the top, with the reason in error),
+    // then Find Z 0 from there, never below the saved Z - 1 mm
+    // (planPositionTravel()). False, with the reason in error, when refused.
     Q_INVOKABLE bool findZeroAtPosition(int row);
     // Why goToPosition(row) would be refused by planPositionTravel() now
     // (not homed, limits unknown, outside the envelope or above the top, Z

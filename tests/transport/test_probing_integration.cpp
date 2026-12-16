@@ -111,6 +111,7 @@ public:
     double surfaceMz = 33.5;
     bool probeTouching = false;
     int zeroProbes = 0;
+    int descents = 0; // G38.3 lines.
     // The spindle and coolant words of the $G report.
     QByteArray accessories = "M5 M9";
     // $J= lines: each reports Jog, then moves to its target and reports Idle.
@@ -236,10 +237,27 @@ private:
             staleLeft = staleReports;
             if (!holdJogOk)
                 reply("ok\r\n");
-        } else if (line.startsWith("G53 G1 Z")) {
-            // Find Z 0's descent to an approach height, in machine Z.
-            position[2] = TestSupport::word(line, 'Z') - 30;
-            reply("ok\r\n");
+        } else if (line.startsWith("G90 G38.3")) {
+            // Find Z 0's descent to an approach height, in work Z (G54 Z 30):
+            // it stops on the surface if that is in the way. GRBL always
+            // reports the probe, then acknowledges (motion_control.c).
+            ++descents;
+            const double target = TestSupport::word(line, 'Z') + 30;
+            const auto machineXY = TestSupport::number(position[0] + 10) + ","
+                + TestSupport::number(position[1] - 20) + ",";
+            if (probeTouching) {
+                reply("ALARM:4\r\n");
+                return;
+            }
+            if (pauseProbe)
+                return;
+            if (surfaceMz >= target && surfaceMz <= position[2] + 30) {
+                position[2] = surfaceMz - 30;
+                reply("[PRB:" + machineXY + TestSupport::number(surfaceMz) + ":1]\r\nok\r\n");
+                return;
+            }
+            position[2] = target - 30;
+            reply("[PRB:" + machineXY + TestSupport::number(target) + ":0]\r\nok\r\n");
         } else if (line.startsWith("G90 G53 G0 Z")) {
             position[2] = TestSupport::word(line, 'Z') - 30;
             reply("ok\r\n");
@@ -341,6 +359,7 @@ private slots:
     void travelRefusedNotHomed();
     void travelErrorFollowsPlanner();
     void approachProbesFromApproachHeight();
+    void approachContactRetracts();
     void approachRefusedAwayFromEntry();
     void approachCancelDuringDescent();
 
@@ -2033,10 +2052,11 @@ void TestProbingIntegration::approachProbesFromApproachHeight()
     QVERIFY2(m_engine->findZeroAtPosition(0), qPrintable(m_engine->error()));
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
     QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    // The descent is a G38.3 toward machine Z -21: work Z -21 - 30.
     const QByteArrayList expected{ "$$", "$G", "$#", "G21 G90 G94 M5",
-                                   "G53 G1 Z-21.000000 F"
+                                   "G90 G38.3 Z-51.000000 F"
                                            + Numeric::format(m_engine->jog()->feedRate()),
-                                   "G4 P0", "G91 G38.2 Z-10.000000 F100.000000",
+                                   "G91 G38.2 Z-10.000000 F100.000000",
                                    "G90 G53 G0 Z-21.000000", "G4 P0",
                                    // Contact at MZ -30.2, TLO 0, no plate.
                                    "G10 L2 P0 Z-30.200000", "G21 G90 G94 G17 G0 F120.000000" };
@@ -2046,6 +2066,35 @@ void TestProbingIntegration::approachProbesFromApproachHeight()
     QVERIFY(m_engine->probe()->zeroFound());
     QVERIFY(TestSupport::near(m_engine->probe()->zeroReference().machineZ, -30.2));
     QCOMPARE(m_fake->resetCount, 0);
+}
+// Something rose above the saved position since it was saved: the descent
+// stops on contact, and Find Z 0 ends with the reason back at the top, with
+// no probe, no zero, no hold and no reset (GRBL is idle after a probe).
+void TestProbingIntegration::approachContactRetracts()
+{
+    prepareTravel(-10, -20, -1);
+    m_fake->surfaceMz = -15; // Above the approach height (-21).
+    QList<GrblActivity::Activity> seen;
+    connect(m_engine.get(), &GrblEngine::busyChanged, this,
+            [&] { seen.append(m_engine->activity()); });
+    QVERIFY2(m_engine->findZeroAtPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->activity(), GrblActivity::None, 5000);
+    QVERIFY2(m_engine->error().contains("in the way"), qPrintable(m_engine->error()));
+    const QByteArrayList expected{ "$$", "$G", "$#", "G21 G90 G94 M5",
+                                   "G90 G38.3 Z-51.000000 F"
+                                           + Numeric::format(m_engine->jog()->feedRate()),
+                                   "G90 G53 G0 Z-1.000000", "G4 P0",
+                                   "G21 G90 G94 G17 G0 F120.000000" };
+    QCOMPARE(m_fake->commands.mid(0, expected.size()), expected);
+    QVERIFY(TestSupport::near(m_fake->position[2] + 30, -1)); // Back at the top.
+    QCOMPARE(seen, (QList<GrblActivity::Activity>{ GrblActivity::FindZero, GrblActivity::None }));
+    QVERIFY(!m_engine->probe()->zeroFound());
+    QCOMPARE(m_fake->zeroProbes, 0);
+    QTest::qWait(300);
+    QCOMPARE(m_fake->resetCount, 0);
+    QCOMPARE(m_fake->feedHolds, 0);
+    for (const auto &line : m_fake->commands)
+        QVERIFY2(!line.startsWith("G10"), line.constData());
 }
 // Moved away from the entry (or not at the top) between the two operations:
 // refused with nothing sent, rather than probing somewhere else.
@@ -2078,11 +2127,10 @@ void TestProbingIntegration::approachRefusedAwayFromEntry()
 void TestProbingIntegration::approachCancelDuringDescent()
 {
     prepareTravel(-10, -20, -1);
-    m_fake->pauseBarrier = true;
+    m_fake->pauseProbe = true;
     QVERIFY2(m_engine->findZeroAtPosition(0), qPrintable(m_engine->error()));
-    QTRY_COMPARE_WITH_TIMEOUT(m_fake->barriers, 1, 5000);
-    QVERIFY(m_fake->commands.last() == "G4 P0");
-    QVERIFY(m_fake->commands.value(m_fake->commands.size() - 2).startsWith("G53 G1 Z-21"));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->descents, 1, 5000);
+    QVERIFY(m_fake->commands.last().startsWith("G90 G38.3 Z-51"));
     QCOMPARE(m_engine->activity(), GrblActivity::FindZero);
     m_engine->cancelOperation();
     QTRY_COMPARE_WITH_TIMEOUT(m_engine->activity(), GrblActivity::None, 2000);

@@ -75,6 +75,9 @@ private slots:
     void zeroApproachLines_data();
     void zeroApproachLines();
     void zeroApproachRetractsToApproach();
+    void zeroApproachContactAborts();
+    void zeroApproachNeedsReport();
+    void zeroApproachAtStartSkipsDescent();
     void zeroApproachRefusedUpward();
     void zeroApproachRefusedAwayFromXY();
     void zeroWithoutApproachUnchanged();
@@ -117,10 +120,13 @@ struct ZeroRun
 };
 // Acknowledges every request; the G38.2 reports contact at machine Z hitZ
 // (or the given report instead).
-// With settings, they replace the controller's (an approach height).
+// With settings, they replace the controller's (an approach height). The
+// descent's G38.3 reaches its target without contact (PRB ...:0), or touches
+// at machine Z descentHitZ when that is a number (PRB ...:1).
 ZeroRun runFindZero(TestSupport::ProbeHarness &probe, const QtGrbl::MachineSnapshot &state,
                     double hitZ, const QByteArray &report = { }, bool acknowledgeProbe = true,
-                    const QtGrbl::ProbeSettings *settings = nullptr)
+                    const QtGrbl::ProbeSettings *settings = nullptr,
+                    double descentHitZ = qQNaN())
 {
     ZeroRun run;
     QByteArrayList requests;
@@ -136,7 +142,18 @@ ZeroRun runFindZero(TestSupport::ProbeHarness &probe, const QtGrbl::MachineSnaps
         probe.beginFindZero(state);
     for (int next = 0; probe.busy() && next < requests.size() && next < 100; ++next) {
         const auto command = requests[next];
-        if (command.contains("G38.2")) {
+        if (command.contains("G38.3")) {
+            const double x = state.position[0] + state.offset[0];
+            const double y = state.position[1] + state.offset[1];
+            const bool contact = !std::isnan(descentHitZ);
+            const double z = contact ? descentHitZ : TestSupport::word(command, 'Z') + state.offset[2];
+            probe.receiveResponse("[PRB:" + TestSupport::number(x / state.reportScale) + ","
+                                  + TestSupport::number(y / state.reportScale) + ","
+                                  + TestSupport::number(z / state.reportScale)
+                                  + (contact ? ":1]" : ":0]"));
+            if (!probe.busy())
+                break;
+        } else if (command.contains("G38.2")) {
             const double x = state.position[0] + state.offset[0];
             const double y = state.position[1] + state.offset[1];
             probe.receiveResponse(!report.isEmpty()
@@ -780,14 +797,15 @@ void TestProbeController::zeroApproachLines()
     QVERIFY2(run.zeroSet, qPrintable(probe.error() + " | " + run.transcript.join(" | ")));
     const auto &t = run.transcript;
     QCOMPARE(t.value(0), QByteArray("G21 G90 G94 M5"));
-    QCOMPARE(t.value(1), QByteArray("G53 G1 Z-8.000000 F300.000000"));
-    QCOMPARE(t.value(2), QByteArray("G4 P0"));
+    // A probe toward machine Z -8 that does not fail without contact, in work
+    // Z: -8 - (-30.5) with G54 Z -30.5 and no G92 or tool length offset.
+    QCOMPARE(t.value(1), QByteArray("G90 G38.3 Z22.500000 F300.000000"));
     if (!probeLine.isEmpty()) {
-        QCOMPARE(t.value(3), probeLine);
+        QCOMPARE(t.value(2), probeLine);
     } else {
-        QVERIFY2(t.value(3).startsWith("G91 G38.2 Z-"), t.value(3).constData());
-        const double travel = -TestSupport::word(t.value(3), 'Z');
-        QVERIFY2(travel > 1.99 && travel < 2, t.value(3).constData());
+        QVERIFY2(t.value(2).startsWith("G91 G38.2 Z-"), t.value(2).constData());
+        const double travel = -TestSupport::word(t.value(2), 'Z');
+        QVERIFY2(travel > 1.99 && travel < 2, t.value(2).constData());
     }
 }
 // The retract goes back to the approach height, where the probe started,
@@ -802,13 +820,16 @@ void TestProbeController::zeroApproachRetractsToApproach()
     const auto run = runFindZero(probe, state, -11.3, { }, true, &settings);
     QVERIFY2(run.zeroSet, qPrintable(probe.error() + " | " + run.transcript.join(" | ")));
     const auto &t = run.transcript;
-    QCOMPARE(t.value(4), QByteArray("G90 G53 G0 Z-8.000000"));
-    QCOMPARE(t.value(5), QByteArray("G4 P0"));
-    QCOMPARE(t.value(6), QByteArray("G10 L2 P0 Z-11.800000"));
+    // The work Z counts the G92 Z too: -8 - (-30.5 + 7.25).
+    QCOMPARE(t.value(1), QByteArray("G90 G38.3 Z15.250000 F300.000000"));
+    QCOMPARE(t.value(2), QByteArray("G91 G38.2 Z-8.000000 F100.000000"));
+    QCOMPARE(t.value(3), QByteArray("G90 G53 G0 Z-8.000000"));
+    QCOMPARE(t.value(4), QByteArray("G4 P0"));
+    QCOMPARE(t.value(5), QByteArray("G10 L2 P0 Z-11.800000"));
     // At the approach height: work Z = -8 - (-11.3) + 0.5.
-    QCOMPARE(t.value(7), QByteArray("G92 Z3.800000"));
-    QCOMPARE(t.value(8), state.restoreModes());
-    QCOMPARE(t.size(), 9);
+    QCOMPARE(t.value(6), QByteArray("G92 Z3.800000"));
+    QCOMPARE(t.value(7), state.restoreModes());
+    QCOMPARE(t.size(), 8);
     QVERIFY(TestSupport::near(probe.zeroReference().machineZ, -11.8, 1e-9));
     // A contact below the bottom is past the probe's travel: no zero.
     const auto past = runFindZero(probe, state, -16.1, { }, true, &settings);
@@ -816,6 +837,63 @@ void TestProbeController::zeroApproachRetractsToApproach()
     QVERIFY(!probe.busy());
     for (const auto &line : past.transcript)
         QVERIFY2(!line.startsWith("G10") && !line.startsWith("G92"), line.constData());
+}
+// Something in the way above the saved position (a longer tool, thicker
+// stock, a clamp): the descent's G38.3 stops on contact. Find Z 0 ends with
+// the reason, back at the height the descent started from and with the modes
+// restored, without the probe, a new zero or a reset; the contact is not
+// taken as the zero.
+void TestProbeController::zeroApproachContactAborts()
+{
+    TestSupport::ProbeHarness probe;
+    probe.setZeroDistance(12);
+    const auto state = zeroSnapshot(-4.2, 0, 0, false, true, 50);
+    const auto settings = approachSettings(probe, -8, -16);
+    QSignalSpy ended(probe.session(), &QtGrbl::GrblProbeSession::endedWithError);
+    QSignalSpy aborted(probe.session(), &QtGrbl::GrblProbeSession::abortRequested);
+    const auto run = runFindZero(probe, state, -11.3, { }, true, &settings, -6.1);
+    QVERIFY(!run.zeroSet);
+    QVERIFY(!probe.busy());
+    QVERIFY2(probe.error().contains("in the way"), qPrintable(probe.error()));
+    QCOMPARE(ended.size(), 1);
+    QCOMPARE(aborted.size(), 0);
+    QVERIFY(!probe.zeroFound());
+    const QByteArrayList expected{ "G21 G90 G94 M5", "G90 G38.3 Z22.500000 F300.000000",
+                                   "G90 G53 G0 Z-4.200000", "G4 P0", state.restoreModes() };
+    QCOMPARE(run.transcript, expected);
+}
+// The descent always reports (PRB ...:0 or :1) before its ok: an ok without
+// one is not trusted.
+void TestProbeController::zeroApproachNeedsReport()
+{
+    TestSupport::ProbeHarness probe;
+    const auto state = zeroSnapshot(-4.2);
+    const auto settings = approachSettings(probe, -8, -16);
+    QByteArrayList requests;
+    connect(probe.session(), &QtGrbl::GrblProbeSession::commandRequested, this,
+            [&](const QByteArray &command) { requests.append(command); });
+    QVERIFY(probe.session()->beginFindZero(settings, state));
+    probe.commandFinished(requests.value(0), true);
+    QVERIFY(requests.value(1).startsWith("G90 G38.3"));
+    probe.commandFinished(requests.value(1), true);
+    QVERIFY(!probe.busy());
+    QVERIFY(!probe.error().isEmpty());
+    QCOMPARE(requests.size(), 2);
+}
+// Already at the approach height (an approach capped at the top): no
+// descent, since GRBL refuses a G38.3 to where it is (error:37).
+void TestProbeController::zeroApproachAtStartSkipsDescent()
+{
+    TestSupport::ProbeHarness probe;
+    probe.setZeroDistance(12);
+    probe.setFeedRate(80);
+    const auto state = zeroSnapshot(-4.2);
+    const auto settings = approachSettings(probe, -4.2, -16);
+    const auto run = runFindZero(probe, state, -11.3, { }, true, &settings);
+    QVERIFY2(run.zeroSet, qPrintable(probe.error() + " | " + run.transcript.join(" | ")));
+    QCOMPARE(run.transcript.value(1), QByteArray("G91 G38.2 Z-11.800000 F80.000000"));
+    for (const auto &line : run.transcript)
+        QVERIFY2(!line.contains("G38.3"), line.constData());
 }
 // Only downward, at a usable feed, to a bottom below the approach height:
 // otherwise refused before any line.
@@ -886,7 +964,7 @@ void TestProbeController::zeroWithoutApproachUnchanged()
     QCOMPARE(run.transcript.value(1), QByteArray("G91 G38.2 Z-12.000000 F80.000000"));
     QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z-4.200000"));
     for (const auto &line : run.transcript)
-        QVERIFY2(!line.startsWith("G53 G1"), line.constData());
+        QVERIFY2(!line.contains("G38.3"), line.constData());
 }
 
 // Clearance and depth are work Z: without a found zero the scan is refused
@@ -974,7 +1052,7 @@ void TestProbeController::scanChecksZeroFirst()
     connect(probe.session(), &QtGrbl::GrblProbeSession::commandRequested, this,
             [&](const QByteArray &command) { requests.append(command); });
     QSignalSpy aborted(probe.session(), &QtGrbl::GrblProbeSession::abortRequested);
-    QSignalSpy failed(probe.session(), &QtGrbl::GrblProbeSession::zeroCheckFailed);
+    QSignalSpy failed(probe.session(), &QtGrbl::GrblProbeSession::endedWithError);
     QVERIFY(probe.begin(state));
     double x = state.position[0];
     double y = state.position[1];

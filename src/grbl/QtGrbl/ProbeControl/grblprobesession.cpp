@@ -233,7 +233,7 @@ bool GrblProbeSession::beginFindZero(const ProbeSettings &settings, const Machin
         }
         // Still above the entry: the GUI checked a report that may be one
         // behind (a jog it had not seen); this snapshot is fresh. The descent
-        // is a feed move that does not stop on contact.
+        // stops on contact, but only straight down from here is planned.
         const double expected[2] = { settings.approachXY.x(), settings.approachXY.y() };
         for (int axis = 0; axis < 2; ++axis) {
             if (!context.machineAt(axis, expected[axis])) {
@@ -251,12 +251,14 @@ bool GrblProbeSession::beginFindZero(const ProbeSettings &settings, const Machin
     // GRBL checks every target against the soft limits, the probe's and the
     // return's, and one outside them raises ALARM:2 and resets: stop short of
     // the Z limit, and return no higher than machine Z 0.
+    double top = context.machine(2);
     if (context.softLimits && context.maxTravel[2] > 0) {
         if (m_zeroStart[2] > context.positionTolerance(2)) {
             setError(tr("The current Z is above the soft limits"));
             return false;
         }
         m_zeroStart[2] = std::min(m_zeroStart[2], 0.0);
+        top = std::min(top, 0.0);
         travel = std::min(travel,
                           m_zeroStart[2] + context.maxTravel[2] - context.positionTolerance(2));
     }
@@ -269,6 +271,7 @@ bool GrblProbeSession::beginFindZero(const ProbeSettings &settings, const Machin
     }
     // As GrblProbeController's setters bound them; NaN fails every check.
     if (Numeric::format(travel).isEmpty() || Numeric::format(m_zeroStart[2]).isEmpty()
+        || Numeric::format(top).isEmpty()
         || !(settings.feedRate >= 0.000001 && settings.feedRate <= 1e9)
         || !(settings.plateThickness >= 0 && settings.plateThickness <= 1000)
         || !(travel / settings.feedRate * 60 + 15 <= 86400)) {
@@ -283,6 +286,8 @@ bool GrblProbeSession::beginFindZero(const ProbeSettings &settings, const Machin
     m_settings = settings;
     m_context = context;
     m_zeroTravel = travel;
+    m_zeroTop = top;
+    m_checkFailure.clear();
     setSession(Session::FindZero);
     emit busyChanged(true, true);
     setError({ });
@@ -320,30 +325,46 @@ double GrblProbeSession::zeroDescent(const MachineSnapshot &context) const
 void GrblProbeSession::zeroFinished()
 {
     switch (m_phase) {
-    case Phase::ZeroSetup:
-        if (zeroApproach()) {
-            // G-code, not a jog: the session is idle, the G4 P0 barrier waits
-            // for it, and a stop holds and resets as during the probe.
-            const auto approach = Numeric::format(m_zeroStart[2]);
-            const auto feed = Numeric::format(m_settings.approachFeed);
-            if (approach.isEmpty() || feed.isEmpty()) {
-                abort(tr("Invalid Find Z 0 approach"));
-                return;
-            }
-            request("G53 G1 Z" + approach + " F" + feed, Phase::ZeroApproach);
+    case Phase::ZeroSetup: {
+        // GRBL refuses a probe to where it is (error:37): at the approach
+        // height already (an approach capped at the top), probe from here.
+        if (!zeroApproach() || !(zeroDescent(m_context) > m_context.positionTolerance(2))) {
+            requestZeroProbe();
             break;
         }
-        Q_FALLTHROUGH();
-    case Phase::ZeroApproachReady: {
-        m_receivedProbe = false;
-        // Relative: the old zero may be anything, which is why it is found.
-        const auto travel = Numeric::format(m_zeroTravel);
-        const auto feed = Numeric::format(m_settings.feedRate);
-        if (travel.isEmpty() || feed.isEmpty()) {
-            abort(tr("Invalid Find Z 0 configuration"));
+        // A probe toward the approach height that does not fail without
+        // contact (G38.3): anything that rose since the position was saved
+        // stops it. G53 takes only G0/G1, so in work Z (WPos = MPos - WCS -
+        // G92 - TLO, the snapshot's offset). GRBL syncs probing: its ok comes
+        // once the descent is over, so no G4 P0 is needed.
+        const auto approach = Numeric::format(m_zeroStart[2] - m_context.offset[2]);
+        const auto feed = Numeric::format(m_settings.approachFeed);
+        if (approach.isEmpty() || feed.isEmpty()) {
+            abort(tr("Invalid Find Z 0 approach"));
             return;
         }
-        request("G91 G38.2 Z-" + travel + " F" + feed, Phase::ZeroProbe);
+        m_receivedProbe = false;
+        request("G90 G38.3 Z" + approach + " F" + feed, Phase::ZeroApproach);
+        break;
+    }
+    case Phase::ZeroApproach: {
+        // G38.3 always reports, contact or not, before its ok.
+        if (!m_receivedProbe) {
+            abort(tr("Probe acknowledged without a probe report"));
+            return;
+        }
+        if (m_checkFailure.isEmpty()) {
+            requestZeroProbe();
+            break;
+        }
+        // Touched on the way down: GRBL is idle after a probe, so no hold or
+        // reset; back up to where the descent started, then restore.
+        const auto top = Numeric::format(m_zeroTop);
+        if (top.isEmpty()) {
+            abort(tr("Invalid Find Z 0 approach"));
+            return;
+        }
+        request("G90 G53 G0 Z" + top, Phase::ZeroRetract);
         break;
     }
     case Phase::ZeroProbe: {
@@ -361,13 +382,14 @@ void GrblProbeSession::zeroFinished()
         request("G90 G53 G0 Z" + start, Phase::ZeroRetract);
         break;
     }
-    case Phase::ZeroApproach:
-        request("G4 P0", Phase::ZeroApproachReady);
-        break;
     case Phase::ZeroRetract:
         request("G4 P0", Phase::ZeroRetractReady);
         break;
     case Phase::ZeroRetractReady: {
+        if (!m_checkFailure.isEmpty()) {
+            request(m_context.restoreModes(), Phase::ZeroRestore);
+            break;
+        }
         // WPos = MPos - WCS - G92 - TLO: put the zero in the active WCS
         // (EEPROM), from the contact the report gives, not from where the
         // machine stopped after it.
@@ -399,6 +421,13 @@ void GrblProbeSession::zeroFinished()
         request(m_context.restoreModes(), Phase::ZeroRestore);
         break;
     case Phase::ZeroRestore:
+        if (!m_checkFailure.isEmpty()) {
+            endSession();
+            setError(std::exchange(m_checkFailure, { }));
+            emit busyChanged(false, false);
+            emit endedWithError();
+            break;
+        }
         endSession();
         // G92 Z is 0 now (ZeroWcs), so the total Z offset is the zero's
         // machine Z: WCS (contact - TLO - plate) + TLO.
@@ -413,6 +442,19 @@ void GrblProbeSession::zeroFinished()
     }
 }
 
+void GrblProbeSession::requestZeroProbe()
+{
+    m_receivedProbe = false;
+    // Relative: the old zero may be anything, which is why it is found.
+    const auto travel = Numeric::format(m_zeroTravel);
+    const auto feed = Numeric::format(m_settings.feedRate);
+    if (travel.isEmpty() || feed.isEmpty()) {
+        abort(tr("Invalid Find Z 0 configuration"));
+        return;
+    }
+    request("G91 G38.2 Z-" + travel + " F" + feed, Phase::ZeroProbe);
+}
+
 void GrblProbeSession::request(const QByteArray &command, Phase phase)
 {
     m_phase = phase;
@@ -421,8 +463,8 @@ void GrblProbeSession::request(const QByteArray &command, Phase phase)
     const double seconds = phase == Phase::Probe
             ? (m_settings.safeZ - m_settings.probeDepth) / m_settings.feedRate * 60 + 15
         : phase == Phase::ZeroProbe ? m_zeroTravel / m_settings.feedRate * 60 + 15
-        // The barrier after the descent waits for it, at the jog feed.
-        : phase == Phase::ZeroApproachReady
+        // The descent's ok waits for it, at the jog feed.
+        : phase == Phase::ZeroApproach
             ? std::max(300.0, zeroDescent(m_context) / m_settings.approachFeed * 60 + 15)
             : 300;
     if (!std::isfinite(seconds) || seconds > 86400) {
@@ -461,9 +503,25 @@ void GrblProbeSession::receiveResponse(const GrblResponse &reply)
     if (!reply.is(Kind::Probe))
         return;
     const auto line = reply.line().toByteArray();
-    // Parameter queries contain old PRB records too; only a pending G38.2 owns one.
-    if ((m_phase != Phase::Probe && m_phase != Phase::ZeroProbe) || m_pending.isEmpty())
+    // Parameter queries contain old PRB records too; only a pending G38.2
+    // (or the descent's G38.3) owns one.
+    if ((m_phase != Phase::Probe && m_phase != Phase::ZeroProbe && m_phase != Phase::ZeroApproach)
+        || m_pending.isEmpty())
         return;
+    // The descent's report: :0 reached the approach height, :1 touched
+    // something on the way. Never the Find Z 0 contact.
+    if (m_phase == Phase::ZeroApproach) {
+        if (m_receivedProbe || !(line.endsWith(":0]") || line.endsWith(":1]"))) {
+            abort(tr("Probe failed or duplicate result received"));
+            return;
+        }
+        m_receivedProbe = true;
+        if (line.endsWith(":1]")) {
+            m_checkFailure = tr("Something is in the way above the saved position; the descent "
+                                "stopped on contact");
+        }
+        return;
+    }
     if (m_receivedProbe || !line.endsWith(":1]")) {
         abort(tr("Probe failed or duplicate result received"));
         return;
@@ -577,7 +635,7 @@ void GrblProbeSession::commandFinished(const QByteArray &command, bool success)
             m_scan.clear();
             setError(std::exchange(m_checkFailure, { }));
             emit busyChanged(false, false);
-            emit zeroCheckFailed();
+            emit endedWithError();
             break;
         }
         endSession();
