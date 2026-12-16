@@ -80,8 +80,11 @@ GrblEngine::GrblEngine(QObject *parent)
             &GrblEngine::operationCompleted);
     connect(controller, &GrblController::referenceChanged, this,
             [this](bool homed, bool homingEnabled) {
-                m_homed = homed;
                 m_homingEnabled = homingEnabled;
+                if (m_homed != homed) {
+                    m_homed = homed;
+                    emit homedChanged();
+                }
             });
     connect(controller, &GrblController::reportReceived, this, &GrblEngine::receiveReport);
 

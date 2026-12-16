@@ -7,6 +7,7 @@ qt_add_qml_module(QtGrbl
         GrblStateMachine/GrblStateMachine.qml
         JogControl/ButtonJog.qml
         JogControl/JogTextInput.qml
+        JogControl/PositionsView.qml
         JobControl/JobView.qml
         JobControl/JobFileDialog.qml
         GCodeStateView.qml

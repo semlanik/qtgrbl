@@ -63,6 +63,7 @@ class GrblEngine : public QObject
     Q_PROPERTY(QtGrbl::GrblSettingsModel *settings READ settings CONSTANT)
     Q_PROPERTY(QtGrbl::GrblJogController *jog READ jog CONSTANT)
     Q_PROPERTY(QtGrbl::GrblPositionList *positions READ positions CONSTANT)
+    Q_PROPERTY(bool homed READ homed NOTIFY homedChanged)
 public:
     explicit GrblEngine(QObject *parent = nullptr);
     virtual ~GrblEngine();
@@ -151,6 +152,7 @@ signals:
     void jobProgressChanged();
     void operationCompleted();
     void filePathChanged();
+    void homedChanged();
 
     void sendCommand(const QByteArray &command, QtGrbl::CommandPriority prio);
     void sendCommand(const QByteArrayList &command, QtGrbl::CommandPriority prio);

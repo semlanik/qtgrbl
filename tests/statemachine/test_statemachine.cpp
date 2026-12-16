@@ -195,6 +195,92 @@ public:
     int modalRequests = 0;
     int settingsClears = 0;
 };
+// The jog controller's limits and units, for the positions panel. The limits
+// are named by magnitude: the upper one is -travel (the far end), the lower
+// one -margin.
+class FakeJog : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(qreal xUpperLimit MEMBER xUpper NOTIFY changed)
+    Q_PROPERTY(qreal xLowerLimit MEMBER xLower NOTIFY changed)
+    Q_PROPERTY(qreal yUpperLimit MEMBER yUpper NOTIFY changed)
+    Q_PROPERTY(qreal yLowerLimit MEMBER yLower NOTIFY changed)
+    Q_PROPERTY(qreal zUpperLimit MEMBER zUpper NOTIFY changed)
+    Q_PROPERTY(qreal zLowerLimit MEMBER zLower NOTIFY changed)
+    Q_PROPERTY(bool limitsKnown MEMBER limitsKnown NOTIFY changed)
+    Q_PROPERTY(bool reportInches MEMBER reportInches NOTIFY changed)
+public:
+    qreal xUpper = -300;
+    qreal xLower = -1;
+    qreal yUpper = -200;
+    qreal yLower = -1;
+    qreal zUpper = -80;
+    qreal zLower = -1;
+    bool limitsKnown = true;
+    bool reportInches = false;
+    void setInches(bool on)
+    {
+        reportInches = on;
+        emit changed();
+    }
+signals:
+    void changed();
+};
+// What the positions panel reads from GrblEngine, and its two operations.
+class FakeTravelEngine : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QtGrbl::GrblPositionList *positions READ positions CONSTANT)
+    Q_PROPERTY(QtGrbl::GrblStatus *grblStatus READ grblStatus CONSTANT)
+    Q_PROPERTY(FakeJog *jog READ jog CONSTANT)
+    Q_PROPERTY(bool homed MEMBER homed NOTIFY homedChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(int activity READ activity NOTIFY busyChanged)
+    Q_PROPERTY(QString error MEMBER error NOTIFY errorChanged)
+public:
+    QtGrbl::GrblPositionList *positions() { return &list; }
+    QtGrbl::GrblStatus *grblStatus() { return &status; }
+    FakeJog *jog() { return &jogLimits; }
+    bool busy() const { return current != QtGrbl::GrblActivity::None; }
+    int activity() const { return current; }
+    void setHomed(bool on)
+    {
+        homed = on;
+        emit homedChanged();
+    }
+    void setActivity(QtGrbl::GrblActivity::Activity activity)
+    {
+        current = activity;
+        emit busyChanged();
+    }
+    void setError(const QString &text)
+    {
+        error = text;
+        emit errorChanged();
+    }
+    Q_INVOKABLE bool goToPosition(int row)
+    {
+        goCalls.append(row);
+        return true;
+    }
+    Q_INVOKABLE bool findZeroAtPosition(int row)
+    {
+        zeroCalls.append(row);
+        return true;
+    }
+    QtGrbl::GrblPositionList list;
+    QtGrbl::GrblStatus status;
+    FakeJog jogLimits;
+    bool homed = false;
+    QtGrbl::GrblActivity::Activity current = QtGrbl::GrblActivity::None;
+    QString error;
+    QList<int> goCalls;
+    QList<int> zeroCalls;
+signals:
+    void homedChanged();
+    void busyChanged();
+    void errorChanged();
+};
 class TestStateMachine : public QObject
 {
     Q_OBJECT
@@ -238,6 +324,13 @@ private slots:
     void bottomMargin();
     void operationPanelDocksAtRightPanelBottom();
     void operationPanelNamesActivity();
+    void operationPanelNamesTravel();
+    void saveNeedsHomed();
+    void saveConvertsInches();
+    void goDisabledOutsideLimits();
+    void goPolicyIdle();
+    void promptAfterTravel();
+    void noPromptAfterFailure();
     void workEnvelopeFrameMargins();
     void sidePanelsCollapse_data();
     void sidePanelsCollapse();
@@ -265,6 +358,10 @@ private:
     void connectTo(const QByteArray &report, const QString &expected);
     void enterPhase(const QString &phase);
     static void stateRows();
+    // PositionsView over engine, shown in window.
+    std::unique_ptr<QObject> createPositions(FakeTravelEngine &engine, QQuickWindow &window);
+    void enterStates(const QStringList &states);
+    void exitStates(const QStringList &states);
     FakeSerial serial;
     FakeEngine driver{ &serial };
     // The policy singleton deliberately supports one QQmlEngine per process.
@@ -2027,6 +2124,296 @@ void TestStateMachine::policyChanges()
     policy->setAllowed(newAllowed);
     policy->setForbidden(newForbidden);
     QCOMPARE(item.isEnabled(), enabled);
+}
+namespace {
+QQuickItem *findItem(QQuickItem *item, const QString &name)
+{
+    if (!item)
+        return nullptr;
+    if (item->objectName() == name)
+        return item;
+    for (auto *child : item->childItems()) {
+        if (auto *found = findItem(child, name))
+            return found;
+    }
+    return nullptr;
+}
+// The Go button of a row of the positions list.
+QQuickItem *goButtonAt(QQuickItem *view, int row)
+{
+    auto *list = findItem(view, "positionsList");
+    QQuickItem *delegate = nullptr;
+    if (!list
+        || !QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, delegate),
+                                      Q_ARG(int, row))) {
+        return nullptr;
+    }
+    return findItem(delegate, "goButton");
+}
+QString toolTip(QQuickItem *item)
+{
+    return QQmlProperty(item, "ToolTip.text", qmlContext(item)).read().toString();
+}
+} // namespace
+std::unique_ptr<QObject> TestStateMachine::createPositions(FakeTravelEngine &engine,
+                                                           QQuickWindow &window)
+{
+    // The fixture's machine stays out: the listed states alone apply.
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    StatePolicyCollection::instance()->exitState("disconnected");
+    window.resize(800, 600);
+    window.show();
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/JogControl/PositionsView.qml"));
+    if (component.status() == QQmlComponent::Loading)
+        QTest::qWait(10);
+    if (!component.isReady())
+        qWarning() << component.errorString();
+    std::unique_ptr<QObject> view(component.createWithInitialProperties({
+        { "engine", QVariant::fromValue(&engine)               },
+        { "width", 24 * 16                                     },
+        { "parent", QVariant::fromValue(window.contentItem()) }
+    }));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    return view;
+}
+void TestStateMachine::enterStates(const QStringList &states)
+{
+    for (const auto &state : states)
+        StatePolicyCollection::instance()->enterState(state);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+}
+void TestStateMachine::exitStates(const QStringList &states)
+{
+    for (const auto &state : states)
+        StatePolicyCollection::instance()->exitState(state);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+}
+// Saving reads the reported MPos: only once the machine is homed and the
+// position is known.
+void TestStateMachine::saveNeedsHomed()
+{
+    FakeTravelEngine engine;
+    QQuickWindow window;
+    auto view = createPositions(engine, window);
+    auto *root = qobject_cast<QQuickItem *>(view.get());
+    QVERIFY(root);
+    auto *save = findItem(root, "savePositionButton");
+    QVERIFY(save);
+    QVERIFY(!save->isEnabled());
+    engine.setHomed(true);
+    QVERIFY(!save->isEnabled()); // No position reported yet.
+    engine.status.parseRawData("<Idle|MPos:-10.000,-20.000,-3.000|FS:0,0>\r\n");
+    QVERIFY(engine.status.mPosKnown());
+    QVERIFY(save->isEnabled());
+    engine.setHomed(false);
+    QVERIFY(!save->isEnabled());
+    engine.setHomed(true);
+    QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
+    QCOMPARE(engine.list.rowCount(), 1);
+    const auto entry = engine.list.at(0);
+    QVERIFY(entry);
+    QCOMPARE(entry->machine[0], -10.0);
+    QCOMPARE(entry->machine[1], -20.0);
+    QCOMPARE(entry->machine[2], -3.0);
+}
+// Entries are mm; a report in inches ($13=1) is converted when saved.
+void TestStateMachine::saveConvertsInches()
+{
+    FakeTravelEngine engine;
+    QQuickWindow window;
+    auto view = createPositions(engine, window);
+    auto *save = findItem(qobject_cast<QQuickItem *>(view.get()), "savePositionButton");
+    QVERIFY(save);
+    engine.jogLimits.setInches(true);
+    engine.setHomed(true);
+    engine.status.parseRawData("<Idle|MPos:-1.000,-2.000,-0.500|FS:0,0>\r\n");
+    QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
+    const auto entry = engine.list.at(0);
+    QVERIFY(entry);
+    QCOMPARE(entry->machine[0], -1.0 * 25.4);
+    QCOMPARE(entry->machine[1], -2.0 * 25.4);
+    QCOMPARE(entry->machine[2], -0.5 * 25.4);
+}
+// An entry outside [-travel, 0] on any axis (saved on a machine with other
+// $130-$132) is listed, but Go is off and says why.
+void TestStateMachine::goDisabledOutsideLimits()
+{
+    FakeTravelEngine engine;
+    QQuickWindow window;
+    auto view = createPositions(engine, window);
+    auto *root = qobject_cast<QQuickItem *>(view.get());
+    QVERIFY(root);
+    const QStringList states{ "connected", "idle", "accessoriesOff" };
+    enterStates(states);
+    const auto leave = qScopeGuard([&] { exitStates(states); });
+    engine.setHomed(true);
+    engine.list.add(-400, -10, -5); // X beyond the 300 mm travel.
+    engine.list.add(-10, -10, 1); // Above machine Z 0.
+    engine.list.add(-10, -10, -5);
+    QTRY_VERIFY(goButtonAt(root, 2));
+    auto *outside = goButtonAt(root, 0);
+    QVERIFY(outside && !outside->isEnabled());
+    QVERIFY2(toolTip(outside).contains("travel"), qPrintable(toolTip(outside)));
+    auto *above = goButtonAt(root, 1);
+    QVERIFY(above && !above->isEnabled());
+    auto *go = goButtonAt(root, 2);
+    QVERIFY2(go->isEnabled(), qPrintable(toolTip(go)));
+    // Not homed, limits unknown, or another operation running: off as well.
+    engine.setHomed(false);
+    QVERIFY(!go->isEnabled());
+    QVERIFY2(toolTip(go).contains("Home"), qPrintable(toolTip(go)));
+    engine.setHomed(true);
+    engine.jogLimits.limitsKnown = false;
+    emit engine.jogLimits.changed();
+    QVERIFY(!go->isEnabled());
+    engine.jogLimits.limitsKnown = true;
+    emit engine.jogLimits.changed();
+    engine.setActivity(QtGrbl::GrblActivity::Job);
+    QVERIFY(!go->isEnabled());
+    engine.setActivity(QtGrbl::GrblActivity::None);
+    QVERIFY(go->isEnabled());
+}
+// Go moves the machine: idle only, through StatePolicy on a wrapper (the
+// button itself binds enabled to the entry's limits).
+void TestStateMachine::goPolicyIdle()
+{
+    FakeTravelEngine engine;
+    QQuickWindow window;
+    auto view = createPositions(engine, window);
+    auto *root = qobject_cast<QQuickItem *>(view.get());
+    QVERIFY(root);
+    engine.setHomed(true);
+    engine.list.add(-10, -10, -5);
+    QTRY_VERIFY(goButtonAt(root, 0));
+    auto *go = goButtonAt(root, 0);
+    auto *wrapper = go->parentItem();
+    QVERIFY(wrapper);
+    auto *policy = qobject_cast<StatePolicyAttached *>(
+            qmlAttachedPropertiesObject<StatePolicy>(wrapper, false));
+    QVERIFY(policy);
+    QCOMPARE(policy->allowed(), QString("idle"));
+    QVERIFY(!go->isEnabled());
+    for (const auto *state : { "running", "jog", "alarm", "hold" }) {
+        const QStringList states{ "connected", state };
+        enterStates(states);
+        QVERIFY2(!go->isEnabled(), state);
+        exitStates(states);
+    }
+    const QStringList idle{ "connected", "idle", "accessoriesOn" };
+    enterStates(idle);
+    QVERIFY(go->isEnabled());
+    exitStates(idle);
+    QVERIFY(!go->isEnabled());
+}
+// A travel that ends without an error asks before probing: "Probe now"
+// starts Find Z 0 at that entry, "Not now" sends nothing.
+void TestStateMachine::promptAfterTravel()
+{
+    FakeTravelEngine engine;
+    QQuickWindow window;
+    auto view = createPositions(engine, window);
+    auto *root = qobject_cast<QQuickItem *>(view.get());
+    QVERIFY(root);
+    const QStringList states{ "connected", "idle", "accessoriesOff" };
+    enterStates(states);
+    const auto leave = qScopeGuard([&] { exitStates(states); });
+    engine.setHomed(true);
+    engine.list.add(-50, -50, -5);
+    engine.list.add(-10, -10, -5);
+    auto *popup = view->findChild<QObject *>("probeNowPopup");
+    QVERIFY(popup);
+    QVERIFY(!popup->property("visible").toBool());
+    const auto travel = [&](int row) {
+        QTRY_VERIFY(goButtonAt(root, row));
+        auto *go = goButtonAt(root, row);
+        QVERIFY(go->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(go, "clicked"));
+        engine.setActivity(QtGrbl::GrblActivity::GoToPosition);
+        engine.setActivity(QtGrbl::GrblActivity::None);
+    };
+    travel(1);
+    QCOMPARE(engine.goCalls, QList<int>{ 1 });
+    QTRY_VERIFY(popup->property("opened").toBool());
+    QCOMPARE(popup->property("headerText").toString(), QString("Plate in place, clip on?"));
+    auto *content = popup->property("contentItem").value<QQuickItem *>();
+    auto *probeNow = findItem(content, "confirmButton");
+    auto *notNow = findItem(content, "secondaryButton");
+    QVERIFY(probeNow && notNow);
+    QCOMPARE(probeNow->property("text").toString(), QString("Probe now"));
+    QCOMPARE(notNow->property("text").toString(), QString("Not now"));
+    QVERIFY(probeNow->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(notNow, "clicked"));
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QVERIFY(engine.zeroCalls.isEmpty());
+    QCOMPARE(engine.goCalls.size(), 1);
+
+    travel(1);
+    QTRY_VERIFY(popup->property("opened").toBool());
+    // Find Z 0's policy: off with the spindle or coolant on.
+    exitStates({ "accessoriesOff" });
+    enterStates({ "accessoriesOn" });
+    QVERIFY(!probeNow->isEnabled());
+    exitStates({ "accessoriesOn" });
+    enterStates({ "accessoriesOff" });
+    QVERIFY(probeNow->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(probeNow, "clicked"));
+    QCOMPARE(engine.zeroCalls, QList<int>{ 1 });
+    QTRY_VERIFY(!popup->property("visible").toBool());
+}
+// A travel that failed or was cancelled leaves its reason in error: no
+// prompt. Nor after another operation.
+void TestStateMachine::noPromptAfterFailure()
+{
+    FakeTravelEngine engine;
+    QQuickWindow window;
+    auto view = createPositions(engine, window);
+    auto *root = qobject_cast<QQuickItem *>(view.get());
+    QVERIFY(root);
+    const QStringList states{ "connected", "idle", "accessoriesOff" };
+    enterStates(states);
+    const auto leave = qScopeGuard([&] { exitStates(states); });
+    engine.setHomed(true);
+    engine.list.add(-10, -10, -5);
+    QTRY_VERIFY(goButtonAt(root, 0));
+    auto *go = goButtonAt(root, 0);
+    auto *popup = view->findChild<QObject *>("probeNowPopup");
+    QVERIFY(popup);
+    for (const auto *reason :
+         { "Operation cancelled", "The machine stopped before reaching the position" }) {
+        engine.setError({ });
+        QVERIFY(QMetaObject::invokeMethod(go, "clicked"));
+        engine.setActivity(QtGrbl::GrblActivity::GoToPosition);
+        // As GrblController: the error, then the end of the operation.
+        engine.setError(QString::fromLatin1(reason));
+        engine.setActivity(QtGrbl::GrblActivity::None);
+        QTest::qWait(20);
+        QVERIFY2(!popup->property("visible").toBool(), reason);
+    }
+    engine.setError({ });
+    engine.setActivity(QtGrbl::GrblActivity::FindZero);
+    engine.setActivity(QtGrbl::GrblActivity::None);
+    QTest::qWait(20);
+    QVERIFY(!popup->property("visible").toBool());
+    QVERIFY(engine.zeroCalls.isEmpty());
+}
+void TestStateMachine::operationPanelNamesTravel()
+{
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/OperationView.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.createWithInitialProperties(
+            { { "width", 320 },
+              { "activity", int(QtGrbl::GrblActivity::GoToPosition) },
+              { "travelName", "Vise corner" } }));
+    auto *panel = qobject_cast<QQuickItem *>(object.get());
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    auto *message = panel->findChild<QQuickItem *>("operationMessage");
+    QVERIFY(message);
+    const auto text = message->property("text").toString();
+    QVERIFY2(text.startsWith("Moving to"), qPrintable(text));
+    QCOMPARE(text, QString("Moving to Vise corner"));
+    QCOMPARE(panel->property("note").toString(), QString("RUNNING"));
 }
 int main(int argc, char **argv)
 {
