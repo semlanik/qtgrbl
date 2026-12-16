@@ -27,6 +27,8 @@
 
 #include "grblnumeric.h"
 
+#include <cmath>
+
 namespace QtGrbl {
 // Snapshot acquisition order: $$, $G, $#, then a fresh realtime ? response.
 // This decouples report units ($13) from program units (G20/G21).
@@ -35,14 +37,29 @@ struct MachineSnapshot
     bool consume(const QByteArray &response, QString *error = nullptr);
     bool ready() const;
     QByteArray restoreModes() const;
-    double reportTolerance() const { return reportScale == 1 ? 0.002 : 0.00508; }
-    // How far a reported position may be from its commanded target on one axis
-    // (0 = X): report rounding plus GRBL's rounding of targets to whole steps,
-    // up to half a step ($100-$102 from the $$ report).
+    // Report rounding, mm, for reports in reportScale mm per unit ($13).
+    static double reportTolerance(double reportScale)
+    {
+        return reportScale == 1 ? 0.002 : 0.00508;
+    }
+    double reportTolerance() const { return reportTolerance(reportScale); }
+    // How far a reported position may be from its commanded target on one
+    // axis: report rounding plus GRBL's rounding of targets to whole steps, up
+    // to half a step (stepsPerMm from $100-$102; 0 when not reported).
+    static double positionTolerance(double reportScale, double stepsPerMm)
+    {
+        return reportTolerance(reportScale) + (stepsPerMm > 0 ? 0.5 / stepsPerMm : 0);
+    }
     double positionTolerance(int axis) const
     {
-        const double steps = stepsPerMm[axis];
-        return reportTolerance() + (steps > 0 ? 0.5 / steps : 0);
+        return positionTolerance(reportScale, stepsPerMm[axis]);
+    }
+    // The reported machine position on axis (0 = X), mm.
+    double machine(int axis) const { return position[axis] + offset[axis]; }
+    // Whether the machine is at target (mm) on axis, within positionTolerance().
+    bool machineAt(int axis, double target) const
+    {
+        return std::abs(machine(axis) - target) <= positionTolerance(axis);
     }
     Numeric::Position position{ }; // Work position, always mm.
     Numeric::Position offset{ }; // WCS + G92 + tool length, always mm.

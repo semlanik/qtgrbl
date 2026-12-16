@@ -91,34 +91,36 @@ and feed from the probe dialog, which keeps each as soon as it is edited (see
 [Probing](probing.md)).
 
 The left panel's last section is Positions (`JogControl/PositionsView.qml`)
-over `GrblEngine.positions` (entries in machine mm). Save position stores the
-reported MPos (times 25.4 with `jog.reportInches`) and needs `GrblEngine.homed`
-and `grblStatus.mPosKnown`. A row has the name (a `TextField`, renamed on
-`editingFinished`; an empty name restores the old one), Go, Keep (persistent)
-and delete (off for a kept row, unkeep first, and while busy so rows keep
-their numbers), over the MPos and the WPos (MPos minus the current offset,
-`grblStatus.mPos − wPos`, dimmed) in the report units. Go follows `StatePolicy`
-"idle" on a wrapper; the button itself needs no activity and an empty
-`GrblEngine.travelError(row)`: the planner `goToPosition()` uses
-(`planPositionTravel()`: homed, limits known, the entry within the envelope
-and not above the top, Z homing up, 1 mm above the plate), re-read whenever
-`travelRevision` changes (homing, a setting, the jog feed, the probe
-configuration, the language). Its tooltip, hovered through a `HoverHandler`
-beside it, says what is missing. When a
-`GoToPosition` activity returns to None with `GrblEngine.error` empty (a
-cancel or failure leaves its reason there first), `probeNowPopup` (a
-`GrblPopup` with a second button) asks "Plate in place, clip on?": "Probe now"
-(the `accessoriesOff` policy and `!busy`, as Find Z 0) calls
-`findZeroAtPosition()` for the entry travelled to, "Not now" only closes. The
-two are separate operations: nothing is active while the prompt is open, and
-the engine refuses Probe now if the tool has moved since. Any refused action
-during the travel (e.g. another operation started) sets the error too, so
-it suppresses the prompt: fail-safe, the user can still press Find Z 0. The
-heading collapses the section (kept in `appearance.ini`). The section is not
-part of the window's minimum height: Save and the list live in the rest of the
-panel, the list in whole rows that scroll, none at the minimum height. Each `SideToolbar` collapses with its
-`BookmarkTab` (on the panel's inner edge; `collapsed` gives the panel zero width,
-so the preview takes the space and the tab stays on the window edge).
+over `GrblEngine.positions` (entries in machine mm). Save position calls
+`GrblEngine::savePosition()`, which stores the reported MPos in mm
+(`machinePosition()`) and refuses, with the error set, unless homed, Idle, not
+busy and `mPosKnown`. The button follows `StatePolicy` "idle" on a wrapper and
+needs `GrblEngine.homed`, `grblStatus.mPosKnown` and `!busy`. A row has the
+name (a `TextField`, renamed on `editingFinished`; an empty name restores the
+old one), Go, Keep (persistent) and delete (off for a kept row, unkeep first,
+and while busy so rows keep their numbers), over the MPos and the WPos (MPos
+minus the current offset, `grblStatus.mPos − wPos`, dimmed) in the report
+units. Go follows `StatePolicy` "idle" on a wrapper; the button itself needs
+no activity and an empty `GrblEngine.travelError(row)`: the planner
+`goToPosition()` uses (`planPositionTravel()`: homed, limits known, the entry
+within the envelope and not above the top, Z homing up, 1 mm above the plate),
+re-read whenever `travelRevision` changes (homing, a setting, the jog feed,
+the probe configuration, the language). Its tooltip, hovered through a
+`HoverHandler` beside it, says what is missing. When a `GoToPosition` activity
+returns to None with `GrblEngine.error` empty (a cancel or failure leaves its
+reason there first), `probeNowPopup` (a `GrblPopup` with a second button) asks
+"Plate in place, clip on?": "Probe now" (the `accessoriesOff` policy and
+`!busy`, as Find Z 0) calls `findZeroAtPosition()` for the entry travelled to,
+"Not now" only closes. The two are separate operations: nothing is active
+while the prompt is open, and the engine refuses Probe now if the tool has
+moved since. Any refused action during the travel (e.g. another operation
+started) sets the error too, so it suppresses the prompt: fail-safe, the user
+can still press Find Z 0. The heading collapses the section (kept in
+`appearance.ini`). The section is not part of the window's minimum height:
+Save and the list live in the rest of the panel, the list in whole rows that
+scroll, none at the minimum height. Each `SideToolbar` collapses with its
+`BookmarkTab` (on the panel's inner edge; `collapsed` gives the panel zero
+width, so the preview takes the space and the tab stays on the window edge).
 A `SideToolbar` `footer` is fixed to the panel's bottom, one cell above the
 window edge, and the content ends two cells above it while it is
 visible. The right panel's Job section (`JobControl/JobView.qml`) holds file

@@ -26,6 +26,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 
 
 #include "JobControl/grbljobfile.h"
@@ -86,6 +87,11 @@ public:
     // Probes down at the current XY and sets the active WCS's Z zero there
     // (GrblProbeSession::beginFindZero()).
     Q_INVOKABLE void findZero();
+    // Saves the reported machine position (mm, whatever $13 says) as a new
+    // entry of positions. Homed, idle and not busy only: a moving machine's
+    // report is already behind. Returns the new row, or -1 with the reason
+    // in error.
+    Q_INVOKABLE int savePosition();
     // Travels to the saved position at row: Z up to the top, then XY
     // (planPositionTravel()). False, with the reason in error, when refused.
     Q_INVOKABLE bool goToPosition(int row);
@@ -182,6 +188,11 @@ private:
     Numeric::Position machinePosition() const;
     // planPositionTravel() from the GUI models.
     TravelPlan planTravel(const SavedPosition &position) const;
+    // The plan for the saved position at row, checked for goToPosition() and
+    // findZeroAtPosition(): not busy, the row exists (missing is the error
+    // otherwise), the machine position is known and the planner accepts it.
+    // Empty, with the reason in error, when refused.
+    std::optional<TravelPlan> positionPlan(int row, const QString &missing);
 
     std::unique_ptr<GrblController> m_controller;
     bool m_attached = false;

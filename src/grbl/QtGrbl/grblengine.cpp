@@ -56,16 +56,15 @@ GrblEngine::GrblEngine(QObject *parent)
     // $110-$112, $130-$132; the jog limits follow them first, connected in
     // the jog controller's constructor), the jog feed, the probe distance and
     // plate, and the language of the message.
-    const auto travelInputsChanged = [this] {
+    const auto newTravelRevision = [this] {
         ++m_travelRevision;
-        emit this->travelInputsChanged();
+        emit travelInputsChanged();
     };
-    connect(this, &GrblEngine::homedChanged, this, travelInputsChanged);
-    connect(m_settings.get(), &GrblSettingsModel::settingUpdated, this, travelInputsChanged);
-    connect(m_jog.get(), &GrblJogController::feedRateChanged, this, travelInputsChanged);
-    connect(m_probe.get(), &GrblProbeController::configurationChanged, this,
-            travelInputsChanged);
-    connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this, travelInputsChanged);
+    connect(this, &GrblEngine::homedChanged, this, newTravelRevision);
+    connect(m_settings.get(), &GrblSettingsModel::settingUpdated, this, newTravelRevision);
+    connect(m_jog.get(), &GrblJogController::feedRateChanged, this, newTravelRevision);
+    connect(m_probe.get(), &GrblProbeController::configurationChanged, this, newTravelRevision);
+    connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this, newTravelRevision);
     // Model text is translated when read: re-announce it in the new language.
     connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this, [this] {
         m_gcodeState->retranslate();
@@ -313,29 +312,57 @@ QString GrblEngine::travelError(int row) const
         return tr("No saved position to travel to");
     return planTravel(*position).error;
 }
-bool GrblEngine::goToPosition(int row)
+int GrblEngine::savePosition()
+{
+    if (!m_homed) {
+        setError(tr("Home the machine before saving a position"));
+        return -1;
+    }
+    if (busy() || m_grblStatus->grblState() != GrblStatus::GrblState::Idle) {
+        setError(tr("Save a position while the machine is idle"));
+        return -1;
+    }
+    if (!m_grblStatus->mPosKnown()) {
+        setError(tr("The machine position is not known yet"));
+        return -1;
+    }
+    const auto machine = machinePosition();
+    const int row = m_positions->add(machine[0], machine[1], machine[2]);
+    if (row < 0)
+        setError(tr("Invalid machine position"));
+    return row;
+}
+std::optional<TravelPlan> GrblEngine::positionPlan(int row, const QString &missing)
 {
     if (busy()) {
         setError(tr("Wait for the current operation to finish"));
-        return false;
+        return std::nullopt;
     }
     const auto position = m_positions->at(row);
     if (!position) {
-        setError(tr("No saved position to travel to"));
-        return false;
+        setError(missing);
+        return std::nullopt;
     }
-    const auto plan = planTravel(*position);
-    if (!plan.error.isEmpty()) {
-        setError(plan.error);
-        return false;
-    }
-    // The raise keeps the current XY: it must be known.
+    // The travel keeps the current XY, and Find Z 0 checks the tool is above
+    // the entry: the position must be known.
     if (!m_grblStatus->mPosKnown()) {
         setError(tr("The machine position is not known yet"));
-        return false;
+        return std::nullopt;
     }
-    const QByteArrayList lines{ plan.raise, plan.move };
-    const QList<Numeric::Position> targets{ plan.raiseTarget, plan.moveTarget };
+    auto plan = planTravel(*position);
+    if (!plan.error.isEmpty()) {
+        setError(plan.error);
+        return std::nullopt;
+    }
+    return plan;
+}
+bool GrblEngine::goToPosition(int row)
+{
+    const auto plan = positionPlan(row, tr("No saved position to travel to"));
+    if (!plan)
+        return false;
+    const QByteArrayList lines{ plan->raise, plan->move };
+    const QList<Numeric::Position> targets{ plan->raiseTarget, plan->moveTarget };
     toController([controller = m_controller.get(), lines, targets] {
         controller->travel(lines, targets);
     });
@@ -343,49 +370,33 @@ bool GrblEngine::goToPosition(int row)
 }
 bool GrblEngine::findZeroAtPosition(int row)
 {
-    if (busy()) {
-        setError(tr("Wait for the current operation to finish"));
+    const auto plan = positionPlan(row, tr("No saved position to probe at"));
+    if (!plan)
         return false;
-    }
-    const auto position = m_positions->at(row);
-    if (!position) {
-        setError(tr("No saved position to probe at"));
-        return false;
-    }
-    const auto plan = planTravel(*position);
-    if (!plan.error.isEmpty()) {
-        setError(plan.error);
-        return false;
-    }
     // The descent runs at the jog feed: never F0 or a broken F.
-    if (!std::isfinite(plan.approachFeed) || plan.approachFeed <= 0) {
+    if (!std::isfinite(plan->approachFeed) || plan->approachFeed <= 0) {
         setError(tr("Set a positive jog feed for the descent"));
-        return false;
-    }
-    if (!m_grblStatus->mPosKnown()) {
-        setError(tr("The machine position is not known yet"));
         return false;
     }
     // goToPosition() left the tool at the top above the entry. Anywhere else
     // (jogged since), descending would probe somewhere else. The tolerance
     // is the probe session's: report rounding plus half a step ($100-$102).
-    MachineSnapshot reports;
-    reports.reportScale = reportScale();
-    for (int axis = 0; axis < 3; ++axis)
-        reports.stepsPerMm[axis] = m_settings->value(100 + axis).value_or(0);
+    const double scale = reportScale();
     const auto current = machinePosition();
     for (int axis = 0; axis < 3; ++axis) {
-        if (!(std::abs(current[axis] - plan.moveTarget[axis]) <= reports.positionTolerance(axis))) {
+        const double steps = m_settings->value(100 + axis).value_or(0);
+        if (!(std::abs(current[axis] - plan->moveTarget[axis])
+              <= MachineSnapshot::positionTolerance(scale, steps))) {
             setError(tr("Go to the saved position first: the tool is not at the top above it"));
             return false;
         }
     }
     auto settings = m_probe->settings();
     // The session checks its fresh snapshot against this XY too.
-    settings.approachXY = QPointF(plan.moveTarget[0], plan.moveTarget[1]);
-    settings.approachZ = plan.approachZ;
-    settings.bottomZ = plan.bottomZ;
-    settings.approachFeed = plan.approachFeed;
+    settings.approachXY = QPointF(plan->moveTarget[0], plan->moveTarget[1]);
+    settings.approachZ = plan->approachZ;
+    settings.bottomZ = plan->bottomZ;
+    settings.approachFeed = plan->approachFeed;
     toController([controller = m_controller.get(), settings] { controller->findZero(settings); });
     return true;
 }

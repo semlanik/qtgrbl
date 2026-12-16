@@ -509,8 +509,7 @@ void GrblController::prepareTravel()
     // still be there.
     const auto &start = m_travelTargets[int(TravelStep::Raise)];
     for (int axis = 0; axis < 2; ++axis) {
-        const double machine = m_snapshot.position[axis] + m_snapshot.offset[axis];
-        if (!(std::abs(machine - start[axis]) <= m_snapshot.positionTolerance(axis))) {
+        if (!m_snapshot.machineAt(axis, start[axis])) {
             abortOperation(tr("The machine moved since the travel was planned"));
             return;
         }
@@ -547,8 +546,7 @@ void GrblController::receiveTravelStatus(const GrblResponse &reply)
         return;
     const auto &target = m_travelTargets[int(m_travelStep)];
     for (int axis = 0; axis < 3; ++axis) {
-        const double machine = m_snapshot.position[axis] + m_snapshot.offset[axis];
-        if (std::abs(machine - target[axis]) <= m_snapshot.positionTolerance(axis))
+        if (m_snapshot.machineAt(axis, target[axis]))
             continue;
         // Idle away from the target after the ok: a hold, a door or a jog
         // cancel stopped it. GRBL is idle; nothing to cancel.

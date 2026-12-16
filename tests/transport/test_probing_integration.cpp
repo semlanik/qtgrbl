@@ -327,6 +327,8 @@ private slots:
     void cancelledConnectNotAnnounced();
     void travelRaisesThenMoves();
     void travelRaisesWhenAlreadyAtTop();
+    void savePositionChecks();
+    void savePositionConvertsInches();
     void travelIgnoresStaleIdle();
     void travelStoppedBeforeFirstPoll();
     void travelInInchReports();
@@ -1779,6 +1781,41 @@ void TestProbingIntegration::travelRaisesWhenAlreadyAtTop()
     QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
     QCOMPARE(m_fake->jogLines.size(), 2);
     QVERIFY(m_fake->jogLines[0].startsWith("$J=G21G53Z-1.000000"));
+}
+// Save reads the reported MPos: refused unless homed, idle and not busy.
+void TestProbingIntegration::savePositionChecks()
+{
+    prepareTravel(-50, -60, -20, false);
+    QCOMPARE(m_engine->positions()->rowCount(), 1);
+    QCOMPARE(m_engine->savePosition(), -1);
+    QVERIFY2(m_engine->error().contains("Home"), qPrintable(m_engine->error()));
+    QCOMPARE(m_engine->positions()->rowCount(), 1);
+    m_serial->sendCommand(QByteArray("$H"));
+    QTRY_VERIFY_WITH_TIMEOUT(m_engine->homed(), 2000);
+    QCOMPARE(m_engine->savePosition(), 1);
+    const auto entry = m_engine->positions()->at(1);
+    QVERIFY(entry);
+    QVERIFY(TestSupport::near(entry->machine[0], -50, 1e-9));
+    QVERIFY(TestSupport::near(entry->machine[1], -60, 1e-9));
+    QVERIFY(TestSupport::near(entry->machine[2], -20, 1e-9));
+    // Moving: the reported MPos is already behind.
+    report("<Jog|MPos:-40.000,-60.000,-20.000|FS:500,0>\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->grblStatus()->grblState(),
+                              GrblStatus::GrblState::Jog, 2000);
+    QCOMPARE(m_engine->savePosition(), -1);
+    QVERIFY2(m_engine->error().contains("idle"), qPrintable(m_engine->error()));
+    QCOMPARE(m_engine->positions()->rowCount(), 2);
+}
+// Entries are mm; a report in inches ($13=1) is converted when saved.
+void TestProbingIntegration::savePositionConvertsInches()
+{
+    prepareTravel(-50.8, -63.5, -25.4, true, true); // -2, -2.5, -1 in.
+    QCOMPARE(m_engine->savePosition(), 1);
+    const auto entry = m_engine->positions()->at(1);
+    QVERIFY(entry);
+    QVERIFY(TestSupport::near(entry->machine[0], -50.8, 1e-9));
+    QVERIFY(TestSupport::near(entry->machine[1], -63.5, 1e-9));
+    QVERIFY(TestSupport::near(entry->machine[2], -25.4, 1e-9));
 }
 // An Idle report from before GRBL acknowledged the jog shows the old
 // position: the step is not over, and no error either. GRBL sets Jog before

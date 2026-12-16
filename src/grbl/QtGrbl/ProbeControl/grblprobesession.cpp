@@ -216,7 +216,7 @@ bool GrblProbeSession::beginFindZero(const ProbeSettings &settings, const Machin
     if (!accessoriesOff(context))
         return false;
     for (int i = 0; i < 3; ++i)
-        m_zeroStart[i] = context.position[i] + context.offset[i];
+        m_zeroStart[i] = context.machine(i);
     if (!Numeric::finite(m_zeroStart)) {
         setError(tr("Invalid machine position"));
         return false;
@@ -236,8 +236,7 @@ bool GrblProbeSession::beginFindZero(const ProbeSettings &settings, const Machin
         // is a feed move that does not stop on contact.
         const double expected[2] = { settings.approachXY.x(), settings.approachXY.y() };
         for (int axis = 0; axis < 2; ++axis) {
-            if (!(std::abs(m_zeroStart[axis] - expected[axis])
-                  <= context.positionTolerance(axis))) {
+            if (!context.machineAt(axis, expected[axis])) {
                 setError(tr("The machine moved away from the saved position"));
                 return false;
             }
@@ -315,7 +314,7 @@ bool GrblProbeSession::zeroContact(const QByteArray &line)
 
 double GrblProbeSession::zeroDescent(const MachineSnapshot &context) const
 {
-    return std::max(0.0, context.position[2] + context.offset[2] - m_zeroStart[2]);
+    return std::max(0.0, context.machine(2) - m_zeroStart[2]);
 }
 
 void GrblProbeSession::zeroFinished()

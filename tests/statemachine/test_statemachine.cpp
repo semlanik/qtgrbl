@@ -286,6 +286,14 @@ public:
         error = text;
         emit errorChanged();
     }
+    // GrblEngine::savePosition() reads and converts the MPos; here the
+    // report is taken as mm.
+    Q_INVOKABLE int savePosition()
+    {
+        ++saveCalls;
+        const auto mPos = status.mPos();
+        return list.add(mPos.x(), mPos.y(), mPos.z());
+    }
     Q_INVOKABLE bool goToPosition(int row)
     {
         goCalls.append(row);
@@ -304,6 +312,7 @@ public:
     QString error;
     QList<int> goCalls;
     QList<int> zeroCalls;
+    int saveCalls = 0;
     int revision = 0;
 signals:
     void travelInputsChanged();
@@ -357,7 +366,7 @@ private slots:
     void operationPanelNamesTravel();
     void positionsOutsideMinimumHeight();
     void saveNeedsHomed();
-    void saveConvertsInches();
+    void saveFollowsIdlePolicy();
     void goDisabledOutsideLimits();
     void goPolicyIdle();
     void promptAfterTravel();
@@ -2224,7 +2233,7 @@ void TestStateMachine::exitStates(const QStringList &states)
     QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
 }
 // Saving reads the reported MPos: only once the machine is homed and the
-// position is known.
+// position is known; GrblEngine::savePosition() saves it.
 void TestStateMachine::saveNeedsHomed()
 {
     FakeTravelEngine engine;
@@ -2232,6 +2241,9 @@ void TestStateMachine::saveNeedsHomed()
     auto view = createPositions(engine, window);
     auto *root = qobject_cast<QQuickItem *>(view.get());
     QVERIFY(root);
+    const QStringList states{ "connected", "idle" };
+    enterStates(states);
+    const auto leave = qScopeGuard([&] { exitStates(states); });
     auto *save = findItem(root, "savePositionButton");
     QVERIFY(save);
     QVERIFY(!save->isEnabled());
@@ -2244,6 +2256,7 @@ void TestStateMachine::saveNeedsHomed()
     QVERIFY(!save->isEnabled());
     engine.setHomed(true);
     QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
+    QCOMPARE(engine.saveCalls, 1);
     QCOMPARE(engine.list.rowCount(), 1);
     const auto entry = engine.list.at(0);
     QVERIFY(entry);
@@ -2251,23 +2264,38 @@ void TestStateMachine::saveNeedsHomed()
     QCOMPARE(entry->machine[1], -20.0);
     QCOMPARE(entry->machine[2], -3.0);
 }
-// Entries are mm; a report in inches ($13=1) is converted when saved.
-void TestStateMachine::saveConvertsInches()
+// A moving machine's report is already behind: Save is idle only (StatePolicy
+// on a wrapper) and off while an operation runs.
+void TestStateMachine::saveFollowsIdlePolicy()
 {
     FakeTravelEngine engine;
     QQuickWindow window;
     auto view = createPositions(engine, window);
-    auto *save = findItem(qobject_cast<QQuickItem *>(view.get()), "savePositionButton");
+    auto *root = qobject_cast<QQuickItem *>(view.get());
+    QVERIFY(root);
+    auto *save = findItem(root, "savePositionButton");
     QVERIFY(save);
-    engine.jogLimits.setInches(true);
     engine.setHomed(true);
-    engine.status.parseRawData("<Idle|MPos:-1.000,-2.000,-0.500|FS:0,0>\r\n");
-    QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
-    const auto entry = engine.list.at(0);
-    QVERIFY(entry);
-    QCOMPARE(entry->machine[0], -1.0 * 25.4);
-    QCOMPARE(entry->machine[1], -2.0 * 25.4);
-    QCOMPARE(entry->machine[2], -0.5 * 25.4);
+    engine.status.parseRawData("<Idle|MPos:-10.000,-20.000,-3.000|FS:0,0>\r\n");
+    auto *wrapper = save->parentItem();
+    auto *policy = qobject_cast<StatePolicyAttached *>(
+            qmlAttachedPropertiesObject<StatePolicy>(wrapper, false));
+    QVERIFY(policy);
+    QCOMPARE(policy->allowed(), QString("idle"));
+    for (const auto *state : { "running", "jog", "alarm", "hold" }) {
+        const QStringList states{ "connected", state };
+        enterStates(states);
+        QVERIFY2(!save->isEnabled(), state);
+        exitStates(states);
+    }
+    const QStringList idle{ "connected", "idle" };
+    enterStates(idle);
+    const auto leave = qScopeGuard([&] { exitStates(idle); });
+    QVERIFY(save->isEnabled());
+    engine.setActivity(QtGrbl::GrblActivity::FindZero);
+    QVERIFY(!save->isEnabled());
+    engine.setActivity(QtGrbl::GrblActivity::None);
+    QVERIFY(save->isEnabled());
 }
 // An entry outside [-travel, 0] on any axis (saved on a machine with other
 // $130-$132) is listed, but Go is off and says why.

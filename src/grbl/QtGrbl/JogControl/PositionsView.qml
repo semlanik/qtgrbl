@@ -32,9 +32,9 @@ import PolicyStateMachine
 import BlueprintTheme
 
 // Saved machine positions (GrblEngine.positions, MPos in mm): Save adds the
-// current one; each row has an editable name, Go, Keep (persistent) and
-// delete over its MPos and WPos in the report units. Go raises Z to the top,
-// then moves XY (GrblEngine.goToPosition()); when that ends without an error,
+// current one (GrblEngine.savePosition(), idle only); each row has an
+// editable name, Go, Keep (persistent) and delete over its MPos and WPos in
+// the report units. Go raises Z to the top, then moves XY (GrblEngine.goToPosition()); when that ends without an error,
 // a prompt offers Find Z 0 there (GrblEngine.findZeroAtPosition()). The two
 // are separate operations: nothing runs while the prompt is open.
 // The section is the left panel's last and adds nothing to the window's
@@ -57,7 +57,7 @@ Item {
     property string travelName
     // The activity before the current one ended: the prompt follows a travel.
     property int lastActivity: GrblActivity.None
-    // mm per reported unit ($13); entries are mm.
+    // mm per reported unit ($13), for showing the entries (mm).
     readonly property real scale: engine.jog.reportInches ? 25.4 : 1
     readonly property int decimals: engine.jog.reportInches ? 4 : 3
     // A row: the name line (two cells) over MPos and WPos (one cell); one
@@ -128,23 +128,28 @@ Item {
             width: parent.width
             height: root.collapsed ? 0 : root.listY - section.bodyY + list.height
             visible: !root.collapsed
-            Button {
+            // A moving machine's report is already behind: idle only.
+            // StatePolicy sets enabled, so it sits on a wrapper.
+            Item {
                 id: saveButton
-                objectName: "savePositionButton"
                 width: 12 * Theme.grid
                 height: Theme.controlHeight
-                text: qsTr("Save position")
-                enabled: root.engine.homed && root.engine.grblStatus.mPosKnown
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Save the current machine position (MPos)")
-                onClicked: {
-                    const mPos = root.engine.grblStatus.mPos
-                    const row = root.engine.positions.add(mPos.x * root.scale, mPos.y * root.scale,
-                                                          mPos.z * root.scale)
-                    // The new entry is the last row: show it.
-                    if (row >= 0)
-                        list.positionViewAtIndex(row, ListView.End)
+                StatePolicy.allowed: "idle"
+                Button {
+                    objectName: "savePositionButton"
+                    anchors.fill: parent
+                    text: qsTr("Save position")
+                    enabled: root.engine.homed && root.engine.grblStatus.mPosKnown
+                             && !root.engine.busy
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("Save the current machine position (MPos)")
+                    onClicked: {
+                        const row = root.engine.savePosition()
+                        // The new entry is the last row: show it.
+                        if (row >= 0)
+                            list.positionViewAtIndex(row, ListView.End)
+                    }
                 }
             }
             // The legend of the rows' second line, as in the Position panel.
