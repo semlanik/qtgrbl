@@ -45,8 +45,10 @@ GrblEngine::GrblEngine(QObject *parent)
       m_gcodeState(std::make_unique<GrblGCodeState>()),
       m_grblStatus(std::make_unique<GrblStatus>()),
       m_settings(std::make_unique<GrblSettingsModel>()),
-      m_jog(std::make_unique<GrblJogController>(m_settings.get(), this))
+      m_jog(std::make_unique<GrblJogController>(m_settings.get(), this)),
+      m_positions(std::make_unique<GrblPositionList>())
 {
+    m_positions->setSettingsPath(GrblLanguage::settingsPath());
     // Model text is translated when read: re-announce it in the new language.
     connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this, [this] {
         m_gcodeState->retranslate();

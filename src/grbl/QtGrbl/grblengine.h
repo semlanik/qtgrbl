@@ -30,6 +30,7 @@
 
 #include "JobControl/grbljobfile.h"
 #include "JogControl/grbljogcontroller.h"
+#include "JogControl/grblpositionlist.h"
 #include "ProbeControl/grblprobecontroller.h"
 #include "grblcontroller.h"
 #include "grblgcodestate.h"
@@ -60,6 +61,7 @@ class GrblEngine : public QObject
     Q_PROPERTY(QtGrbl::GrblStatus *grblStatus READ grblStatus CONSTANT)
     Q_PROPERTY(QtGrbl::GrblSettingsModel *settings READ settings CONSTANT)
     Q_PROPERTY(QtGrbl::GrblJogController *jog READ jog CONSTANT)
+    Q_PROPERTY(QtGrbl::GrblPositionList *positions READ positions CONSTANT)
 public:
     explicit GrblEngine(QObject *parent = nullptr);
     virtual ~GrblEngine();
@@ -115,6 +117,8 @@ public:
 
     QtGrbl::GrblJogController *jog() const { return m_jog.get(); }
 
+    QtGrbl::GrblPositionList *positions() const { return m_positions.get(); }
+
     // As GrblPositionTracker last reported: a $H was acknowledged and nothing
     // since lost the position; $22 enables homing.
     bool homed() const { return m_homed; }
@@ -169,6 +173,7 @@ private:
     std::unique_ptr<GrblStatus> m_grblStatus;
     std::unique_ptr<GrblSettingsModel> m_settings;
     std::unique_ptr<QtGrbl::GrblJogController> m_jog;
+    std::unique_ptr<GrblPositionList> m_positions;
 };
 
 class QmlGrblEngine : public QmlSingletoneBase<GrblEngine>

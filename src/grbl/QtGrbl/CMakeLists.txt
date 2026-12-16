@@ -37,6 +37,7 @@ qt_add_qml_module(QtGrbl
         JogControl/grblmachinereference.h
         JogControl/grbljogsequencer.cpp JogControl/grbljogsequencer.h
         JogControl/grblpositiontravel.cpp JogControl/grblpositiontravel.h
+        JogControl/grblpositionlist.cpp JogControl/grblpositionlist.h
         JobControl/grblgcodestatistics.cpp JobControl/grblgcodestatistics.h
         JobControl/grbljobfile.cpp JobControl/grbljobfile.h
         grblserial.cpp grblserial.h

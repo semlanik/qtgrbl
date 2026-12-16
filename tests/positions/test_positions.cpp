@@ -23,8 +23,11 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
+#include "grblpositionlist.h"
 #include "grblpositiontravel.h"
 
+#include <QSettings>
+#include <QTemporaryDir>
 #include <QtTest>
 #include <cmath>
 #include <limits>
@@ -201,6 +204,116 @@ private slots:
         QVERIFY(!plan.error.isEmpty());
         QVERIFY(plan.raise.isEmpty());
         QVERIFY(plan.move.isEmpty());
+    }
+
+    void addNamesSequentially()
+    {
+        GrblPositionList list;
+        QCOMPARE(list.add(1, 2, 3), 0);
+        QCOMPARE(list.add(4, 5, 6), 1);
+        QCOMPARE(list.at(0)->name, QStringLiteral("Position 1"));
+        QCOMPARE(list.at(1)->name, QStringLiteral("Position 2"));
+        QVERIFY(!list.at(0)->persistent);
+        QVERIFY(!list.at(2).has_value());
+        QCOMPARE(list.data(list.index(1), GrblPositionList::YRole).toDouble(), 5.0);
+        const auto nan = std::numeric_limits<double>::quiet_NaN();
+        const auto inf = std::numeric_limits<double>::infinity();
+        QCOMPARE(list.add(nan, 0, 0), -1);
+        QCOMPARE(list.add(0, inf, 0), -1);
+        QCOMPARE(list.add(0, 0, -inf), -1);
+        QCOMPARE(list.rowCount(), 2);
+    }
+
+    void onlyPersistentSaved()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("p.ini");
+        {
+            QSettings other(path, QSettings::IniFormat);
+            other.setValue("appearance/theme", "dark");
+        }
+        {
+            GrblPositionList list;
+            list.setSettingsPath(path);
+            list.add(1, 2, 3);
+            list.add(-0.1, 1.0 / 3.0, -123.456789);
+            list.setPersistent(1, true);
+        }
+        GrblPositionList reloaded;
+        reloaded.setSettingsPath(path);
+        QCOMPARE(reloaded.rowCount(), 1);
+        const auto entry = reloaded.at(0);
+        QVERIFY(entry.has_value());
+        QCOMPARE(entry->name, QStringLiteral("Position 2"));
+        QVERIFY(entry->persistent);
+        QCOMPARE(entry->machine[0], -0.1);
+        QCOMPARE(entry->machine[1], 1.0 / 3.0);
+        QCOMPARE(entry->machine[2], -123.456789);
+        QSettings other(path, QSettings::IniFormat);
+        QCOMPARE(other.value("appearance/theme").toString(), QStringLiteral("dark"));
+    }
+
+    void corruptEntrySkipped()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("p.ini");
+        {
+            QSettings s(path, QSettings::IniFormat);
+            s.beginWriteArray("positions");
+            const char *xs[3] = { "1", "abc", "3" };
+            for (int i = 0; i < 3; ++i) {
+                s.setArrayIndex(i);
+                s.setValue("name", QString("E%1").arg(i));
+                s.setValue("x", xs[i]);
+                s.setValue("y", "2");
+                s.setValue("z", "3");
+            }
+            s.endArray();
+        }
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Skipping a malformed"));
+        GrblPositionList list;
+        list.setSettingsPath(path);
+        QCOMPARE(list.rowCount(), 2);
+        QCOMPARE(list.at(0)->name, QStringLiteral("E0"));
+        QCOMPARE(list.at(1)->name, QStringLiteral("E2"));
+        QVERIFY(list.at(1)->persistent);
+    }
+
+    void removePersistentForgets()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("p.ini");
+        {
+            GrblPositionList list;
+            list.setSettingsPath(path);
+            list.add(1, 2, 3);
+            list.setPersistent(0, true);
+            list.remove(0);
+            QCOMPARE(list.rowCount(), 0);
+        }
+        GrblPositionList reloaded;
+        reloaded.setSettingsPath(path);
+        QCOMPARE(reloaded.rowCount(), 0);
+    }
+
+    void renamePersistentSaved()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("p.ini");
+        {
+            GrblPositionList list;
+            list.setSettingsPath(path);
+            list.add(1, 2, 3);
+            list.setPersistent(0, true);
+            list.rename(0, "Corner");
+        }
+        GrblPositionList reloaded;
+        reloaded.setSettingsPath(path);
+        QCOMPARE(reloaded.at(0)->name, QStringLiteral("Corner"));
     }
 };
 
