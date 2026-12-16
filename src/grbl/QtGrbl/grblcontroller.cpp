@@ -471,9 +471,8 @@ void GrblController::commandFinished(const QByteArray &command, bool success)
             abortOperation(tr("Unexpected acknowledgement while travelling"));
             return;
         }
-        if (m_travelProgress == TravelProgress::AwaitingOk)
-            m_travelProgress = TravelProgress::Planned;
-        // Planned, not yet run: the step ends on an Idle report at its target.
+        m_travelProgress = TravelProgress::Planned;
+        // The step ends on an Idle report at its target.
         send(QByteArray("?"), CommandPriority::Realtime);
     } else if (m_operation == Operation::Stream) {
         if (m_jobIndex >= m_job.size() || command.trimmed() != m_job[m_jobIndex]) {
@@ -543,24 +542,17 @@ void GrblController::receiveTravelStatus(const GrblResponse &reply)
         abortOperation(error);
         return;
     }
-    const auto state = reply.stateName();
-    if (state == "Jog") {
-        m_travelProgress = TravelProgress::Jogging;
-        return;
-    }
     // A report sent before the ok may still say Idle where the jog started.
-    if (state != "Idle" || m_travelProgress == TravelProgress::AwaitingOk)
+    if (reply.stateName() != "Idle" || m_travelProgress == TravelProgress::AwaitingOk)
         return;
     const auto &target = m_travelTargets[int(m_travelStep)];
     for (int axis = 0; axis < 3; ++axis) {
         const double machine = m_snapshot.position[axis] + m_snapshot.offset[axis];
         if (std::abs(machine - target[axis]) <= m_snapshot.positionTolerance(axis))
             continue;
-        // Idle away from the target after it jogged: a hold or a jog cancel
-        // stopped it. GRBL is idle; nothing to cancel. Before any Jog report
-        // the report may be stale: keep polling.
-        if (m_travelProgress == TravelProgress::Jogging)
-            endOperationWithError(tr("The machine stopped before reaching the position"));
+        // Idle away from the target after the ok: a hold, a door or a jog
+        // cancel stopped it. GRBL is idle; nothing to cancel.
+        endOperationWithError(tr("The machine stopped before reaching the position"));
         return;
     }
     if (m_travelStep == TravelStep::Move) {

@@ -132,8 +132,8 @@ two `$J=G21G53` jogs: Z to the top, then XY. After the same snapshot it sends
 each jog as an owned line, with no `G4 P0` (GRBL refuses G-code while it jogs,
 error:9). A step ends on an Idle report at its target within
 `positionTolerance()`, read with the snapshot's status parser. Idle away from
-the target ends it with an error once Jog was reported for the step, and is
-ignored before. The step's jog is tracked by the controller's
+the target ends it with an error once the jog's ok came, and is ignored
+before it (GRBL sets Jog before it writes the ok, `jog.c`). The step's jog is tracked by the controller's
 `GrblJogSequencer` (`track()`), so a cancel or Stop sends at most one `0x85`,
 once GRBL has the line (on its ok or a Jog report), with no hold and no reset.
 Alarms and banners end it as any operation, without a cancel. The raise runs at

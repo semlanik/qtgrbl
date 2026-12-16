@@ -116,8 +116,8 @@ public:
     // $J= lines: each reports Jog, then moves to its target and reports Idle.
     // Jogs past the first completeJogs stay in Jog; a zero-length jog never
     // reports Jog (GRBL plans no motion). The first staleReports polls after
-    // each jog still say Idle at the old position, as a report already in
-    // flight would.
+    // each jog still say Idle at the old position, as a report in flight
+    // before its ok would (holdJogOk: GRBL sets Jog before the ok).
     QByteArrayList jogLines;
     int completeJogs = std::numeric_limits<int>::max();
     int staleReports = 0;
@@ -126,6 +126,9 @@ public:
     int jogReports = 0;
     bool jogging = false;
     Numeric::Position jogTarget{ };
+    // $13=1: $$ says so, and the status and $# reports are in inches (the
+    // positions only; jogs and probes still take mm).
+    bool inches = false;
 
 private:
     void readInput()
@@ -177,11 +180,12 @@ private:
         }
         reply(statusLine(state));
     }
+    QByteArray reported(double mm) const { return TestSupport::number(inches ? mm / 25.4 : mm); }
     QByteArray statusLine(const QByteArray &state) const
     {
-        return "<" + state + "|MPos:" + TestSupport::number(position[0] + 10) + ","
-            + TestSupport::number(position[1] - 20) + "," + TestSupport::number(position[2] + 30)
-            + "|WCO:10,-20,30|FS:0,0>\r\n";
+        return "<" + state + "|MPos:" + reported(position[0] + 10) + ","
+            + reported(position[1] - 20) + "," + reported(position[2] + 30) + "|WCO:"
+            + reported(10) + "," + reported(-20) + "," + reported(30) + "|FS:0,0>\r\n";
     }
     void execute(const QByteArray &line)
     {
@@ -189,11 +193,12 @@ private:
         if (!respond)
             return;
         if (line == "$$") {
-            reply("$13=0\r\nok\r\n");
+            reply(inches ? "$13=1\r\nok\r\n" : "$13=0\r\nok\r\n");
         } else if (line == "$G") {
             reply("[GC:G0 G54 G17 G21 G90 G94 " + accessories + " T0 F120 S0]\r\nok\r\n");
         } else if (line == "$#") {
-            reply("[G54:10,-20,30]\r\n[G92:0,0,0]\r\n[TLO:0]\r\n[PRB:0,0,0:0]\r\nok\r\n");
+            reply("[G54:" + reported(10) + "," + reported(-20) + "," + reported(30)
+                  + "]\r\n[G92:0,0,0]\r\n[TLO:0]\r\n[PRB:0,0,0:0]\r\nok\r\n");
         } else if (line == "G4 P0") {
             ++barriers;
             if (!pauseBarrier)
@@ -323,6 +328,8 @@ private slots:
     void travelRaisesThenMoves();
     void travelRaisesWhenAlreadyAtTop();
     void travelIgnoresStaleIdle();
+    void travelStoppedBeforeFirstPoll();
+    void travelInInchReports();
     void travelStoppedShortFails();
     void travelCancelDuringMove_data();
     void travelCancelDuringMove();
@@ -348,7 +355,8 @@ private:
     void configureJog(bool softLimits);
     // Settings for a travel, a homed machine at machine (x, y, z) and one
     // saved position, row 0, at machine (-10, -20, -30).
-    void prepareTravel(double x = -50, double y = -60, double z = -20, bool home = true);
+    void prepareTravel(double x = -50, double y = -60, double z = -20, bool home = true,
+                       bool inches = false);
     std::unique_ptr<SimulatedGrbl> m_fake;
     std::unique_ptr<GrblEngine> m_engine;
     GrblSerial *m_serial = nullptr;
@@ -1709,12 +1717,14 @@ void TestProbingIntegration::cancelledConnectNotAnnounced()
     QVERIFY(!port->isConnected());
 }
 
-void TestProbingIntegration::prepareTravel(double x, double y, double z, bool home)
+void TestProbingIntegration::prepareTravel(double x, double y, double z, bool home,
+                                           bool inches)
 {
     configureJog(false); // $130-$132: 200, 200, 50; the top is Z -1.
+    m_fake->inches = inches;
     for (const QByteArray line : { QByteArray("$110=3000.000"), QByteArray("$111=2000.000"),
                                    QByteArray("$112=500.000"), QByteArray("$23=0"),
-                                   QByteArray("$13=0") }) {
+                                   QByteArray(inches ? "$13=1" : "$13=0") }) {
         emit GrblSerial::instance()->replyReceived(GrblResponse(line + "\r\n"));
     }
     if (home) {
@@ -1724,8 +1734,8 @@ void TestProbingIntegration::prepareTravel(double x, double y, double z, bool ho
     m_fake->position = { x - 10, y + 20, z - 30 }; // The WCO is (10, -20, 30).
     m_serial->sendCommand(QByteArray("?"), CommandPriority::Realtime);
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->grblStatus()->mPosKnown()
-                                     && TestSupport::near(m_engine->grblStatus()->mPos().z(), z,
-                                                          1e-6),
+                                     && TestSupport::near(m_engine->grblStatus()->mPos().z(),
+                                                          inches ? z / 25.4 : z, 1e-6),
                              2000);
     QTest::qWait(100); // The $G refresh after $H is acknowledged.
     QCOMPARE(m_engine->positions()->add(-10, -20, -30), 0);
@@ -1770,22 +1780,66 @@ void TestProbingIntegration::travelRaisesWhenAlreadyAtTop()
     QCOMPARE(m_fake->jogLines.size(), 2);
     QVERIFY(m_fake->jogLines[0].startsWith("$J=G21G53Z-1.000000"));
 }
-// An Idle report from before the jog started (in flight when the ok came)
-// shows the old position: the step is not over, and no error either.
+// An Idle report from before GRBL acknowledged the jog shows the old
+// position: the step is not over, and no error either. GRBL sets Jog before
+// it writes the ok (jog.c), so only reports before the ok can be stale.
 void TestProbingIntegration::travelIgnoresStaleIdle()
 {
     prepareTravel();
     m_fake->staleReports = 2;
+    m_fake->holdJogOk = true;
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
     QVERIFY2(m_engine->goToPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogLines.size(), 1, 5000);
+    for (int i = 0; i < 2; ++i)
+        m_serial->sendCommand(QByteArray("?"), CommandPriority::Realtime);
     QTRY_COMPARE_WITH_TIMEOUT(m_fake->staleServed, 2, 5000);
-    QCOMPARE(m_fake->jogLines.size(), 1);
+    QTest::qWait(100);
     QCOMPARE(m_engine->activity(), GrblActivity::GoToPosition);
     QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    m_fake->staleReports = 0;
+    m_fake->holdJogOk = false;
+    m_fake->reply("ok\r\n");
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
     QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
     QCOMPARE(m_fake->jogLines.size(), 2);
-    QCOMPARE(m_fake->staleServed, 4);
+    QCOMPARE(m_fake->staleServed, 2);
+}
+// A hold (or a jog cancel from elsewhere) ends the jog before the first poll
+// after its ok: the first report already says Idle short of the target. GRBL
+// is idle; the travel ends at once with the error, nothing to cancel.
+void TestProbingIntegration::travelStoppedBeforeFirstPoll()
+{
+    prepareTravel();
+    m_fake->holdJogOk = true;
+    QVERIFY2(m_engine->goToPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogLines.size(), 1, 5000);
+    m_fake->jogging = false;
+    m_fake->position[2] += 5; // Part of the way up, then stopped.
+    m_fake->holdJogOk = false;
+    m_fake->reply("ok\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->activity(), GrblActivity::None, 2000);
+    QVERIFY2(m_engine->error().contains("stopped before reaching"), qPrintable(m_engine->error()));
+    QTest::qWait(300);
+    QCOMPARE(m_fake->jogLines.size(), 1);
+    QCOMPARE(m_fake->jogCancels, 0);
+    QCOMPARE(m_fake->resetCount, 0);
+    QCOMPARE(m_fake->feedHolds, 0);
+}
+// $13=1: GRBL reports in inches; the plan and the step targets stay mm, and
+// the reports are converted before they are compared.
+void TestProbingIntegration::travelInInchReports()
+{
+    prepareTravel(-50, -60, -20, true, true);
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    QVERIFY2(m_engine->goToPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QCOMPARE(m_fake->jogLines, (QByteArrayList{ "$J=G21G53Z-1.000000F500.000000",
+                                                "$J=G21G53X-10.000000Y-20.000000F2000.000000" }));
+    QVERIFY(TestSupport::near(m_fake->position[0] + 10, -10, 1e-9));
+    QVERIFY(TestSupport::near(m_fake->position[1] - 20, -20, 1e-9));
+    QVERIFY(TestSupport::near(m_fake->position[2] + 30, -1, 1e-9));
 }
 // Idle away from the target after the jog was seen running: something
 // stopped it (a hold, a jog cancel from elsewhere). Fail, and send no more.

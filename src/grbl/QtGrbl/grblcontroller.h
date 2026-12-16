@@ -134,10 +134,11 @@ private:
     // The jog a travel runs: up to the top, then XY there.
     enum class TravelStep : uint8_t { Raise, Move };
     static constexpr int TravelSteps = 2;
-    // How far GRBL has got with the step's jog. A jog's ok comes once it is
-    // planned, before it moves: an Idle report away from the target counts
-    // as the jog having stopped only once a Jog report was seen.
-    enum class TravelProgress : uint8_t { AwaitingOk, Planned, Jogging };
+    // How far GRBL has got with the step's jog. GRBL sets Jog before it
+    // writes the jog's ok (jog.c), so only a report sent before the ok may
+    // still say Idle where the jog started; after it, Idle away from the
+    // target means the jog stopped short.
+    enum class TravelProgress : uint8_t { AwaitingOk, Planned };
     // Reading $$, $G, $# and a status before a session's first line.
     bool acquiringSnapshot() const
     {
