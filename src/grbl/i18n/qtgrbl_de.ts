@@ -1526,7 +1526,7 @@
         <translation>QtGrbl</translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+93"/>
         <source>Work zero</source>
         <translation>Werkstücknullpunkt</translation>
     </message>
@@ -1556,7 +1556,7 @@
         <translation>Tippbetrieb</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+31"/>
         <source>Theme</source>
         <translation>Design</translation>
     </message>
@@ -1576,7 +1576,7 @@
         <translation>Protokoll</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+77"/>
         <source>Command line</source>
         <translation>Befehlszeile</translation>
     </message>
@@ -1649,7 +1649,7 @@
 <context>
     <name>OperationView</name>
     <message>
-        <location filename="../QtGrbl/OperationView.qml" line="+50"/>
+        <location filename="../QtGrbl/OperationView.qml" line="+52"/>
         <source>Running %1</source>
         <translation>Läuft: %1</translation>
     </message>
@@ -1662,6 +1662,11 @@
         <location line="+2"/>
         <source>Finding Z 0</source>
         <translation>Z 0 wird gesucht</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Moving to %1</source>
+        <translation>Fahrt zu %1</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -1687,6 +1692,139 @@
         <location line="+31"/>
         <source>Cancel operation</source>
         <translation>Vorgang abbrechen</translation>
+    </message>
+</context>
+<context>
+    <name>PositionsView</name>
+    <message>
+        <location filename="../QtGrbl/JogControl/PositionsView.qml" line="+77"/>
+        <source>Wait for the current operation to finish</source>
+        <translation>Den laufenden Vorgang abwarten</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Home the machine first</source>
+        <translation>Zuerst eine Referenzfahrt ausführen</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The machine limits are not known yet</source>
+        <translation>Die Maschinengrenzen sind noch nicht bekannt</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Outside the machine travel</source>
+        <translation>Außerhalb des Verfahrwegs</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Plate in place, clip on?</source>
+        <translation>Platte aufgelegt, Klemme angeschlossen?</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Probe now lowers the tool above %1 and finds Z 0 there.</source>
+        <translation>„Jetzt antasten“ senkt das Werkzeug über %1 ab und findet dort Z 0.</translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <source>Positions</source>
+        <translation>Positionen</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>SHOW</source>
+        <translation>EINBLENDEN</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>HIDE</source>
+        <translation>AUSBLENDEN</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Save position</source>
+        <translation>Position speichern</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Save the current machine position (MPos)</source>
+        <translation>Aktuelle Maschinenposition (MPos) speichern</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>MPOS</source>
+        <translation>MPOS</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>/ WPOS</source>
+        <translation>/ WPOS</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>IN</source>
+        <translation>ZOLL</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>MM</source>
+        <translation>MM</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>No saved positions</source>
+        <translation>Keine gespeicherten Positionen</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <source>Go</source>
+        <translation>Fahren</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>The machine must be idle</source>
+        <translation>Die Maschine muss im Leerlauf (Idle) sein</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Raise Z to the top, then move X and Y here</source>
+        <translation>Z ganz nach oben fahren, dann X und Y hierher</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Keep</source>
+        <translation>Merken</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Keep this position after a restart; turn off to delete it</source>
+        <translation>Position nach einem Neustart behalten; zum Löschen ausschalten</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Delete</source>
+        <translation>Löschen</translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>Show positions</source>
+        <translation>Positionen einblenden</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Hide positions</source>
+        <translation>Positionen ausblenden</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Probe now</source>
+        <translation>Jetzt antasten</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Not now</source>
+        <translation>Nicht jetzt</translation>
     </message>
 </context>
 <context>
@@ -1864,9 +2002,52 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
 </context>
 <context>
+    <name>QtGrbl</name>
+    <message>
+        <location filename="../QtGrbl/JogControl/grblpositiontravel.cpp" line="+54"/>
+        <source>Home the machine before travelling to a saved position.</source>
+        <translation>Vor der Fahrt zu einer gespeicherten Position eine Referenzfahrt ausführen.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The machine limits are not known yet.</source>
+        <translation>Die Maschinengrenzen sind noch nicht bekannt.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Travelling to a saved position needs Z to home upward.</source>
+        <translation>Die Fahrt zu einer gespeicherten Position erfordert eine Z-Referenzfahrt nach oben.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>The saved position or machine limits are not valid numbers.</source>
+        <translation>Die gespeicherte Position oder die Maschinengrenzen sind keine gültigen Zahlen.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The saved position is outside the machine travel.</source>
+        <translation>Die gespeicherte Position liegt außerhalb des Verfahrwegs.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The saved position is above the safe Z height.</source>
+        <translation>Die gespeicherte Position liegt über der sicheren Z-Höhe.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Not enough room above the plate: increase the probe distance.</source>
+        <translation>Zu wenig Platz über der Platte: den Tastweg vergrößern.</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>The travel could not be planned from the current settings.</source>
+        <translation>Die Fahrt ließ sich mit den aktuellen Einstellungen nicht planen.</translation>
+    </message>
+</context>
+<context>
     <name>QtGrbl::GrblController</name>
     <message>
-        <location filename="../QtGrbl/grblcontroller.cpp" line="+103"/>
+        <location filename="../QtGrbl/grblcontroller.cpp" line="+104"/>
         <location line="+12"/>
         <source>Controller response timed out</source>
         <translation>Zeitüberschreitung bei der Controller-Antwort</translation>
@@ -1887,7 +2068,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Einstellungen können nur übernommen werden, wenn die Maschine im Leerlauf ist</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+71"/>
         <source>Operation cancelled</source>
         <translation>Vorgang abgebrochen</translation>
     </message>
@@ -1897,13 +2078,18 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Es läuft bereits ein Vorgang</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+533"/>
+        <location line="-14"/>
+        <source>The travel could not be planned</source>
+        <translation>Die Fahrt ließ sich nicht planen</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <location line="+631"/>
         <source>Wait until the machine has stopped</source>
         <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
-        <location line="-486"/>
+        <location line="-581"/>
         <source>Select a G-code file first</source>
         <translation>Zuerst eine G-Code-Datei wählen</translation>
     </message>
@@ -1928,7 +2114,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ein vollständiger Maschinenzustand im Zustand Bereit ist erforderlich</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+41"/>
         <source>Controller rejected a command: %1</source>
         <translation>Der Controller hat einen Befehl abgelehnt: %1</translation>
     </message>
@@ -1938,12 +2124,27 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Unerwartete Bestätigung beim Lesen des Maschinenzustands</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
+        <source>Unexpected acknowledgement while travelling</source>
+        <translation>Unerwartete Bestätigung während der Fahrt</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Unexpected acknowledgement while streaming</source>
         <translation>Unerwartete Bestätigung beim Senden des Programms</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+35"/>
+        <source>The machine moved since the travel was planned</source>
+        <translation>Die Maschine hat sich seit der Planung der Fahrt bewegt</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>The machine stopped before reaching the position</source>
+        <translation>Die Maschine hat vor Erreichen der Position angehalten</translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>G-code file is too large or cannot be rewound</source>
         <translation>Die G-Code-Datei ist zu groß oder kann nicht zurückgespult werden</translation>
     </message>
@@ -1964,7 +2165,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="-343"/>
+        <location line="-445"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
@@ -1974,7 +2175,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+657"/>
+        <location line="+774"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>
@@ -1987,7 +2188,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+90"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+98"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Die Karte ist im Speicher, aber das automatische Speichern ist fehlgeschlagen: %1</translation>
     </message>
@@ -2000,6 +2201,38 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <location line="+16"/>
         <source>File not found: %1</source>
         <translation>Datei nicht gefunden: %1</translation>
+    </message>
+    <message>
+        <location line="+124"/>
+        <location line="+28"/>
+        <source>Wait for the current operation to finish</source>
+        <translation>Den laufenden Vorgang abwarten</translation>
+    </message>
+    <message>
+        <location line="-23"/>
+        <source>No saved position to travel to</source>
+        <translation>Keine gespeicherte Position zum Anfahren</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <location line="+32"/>
+        <source>The machine position is not known yet</source>
+        <translation>Die Maschinenposition ist noch nicht bekannt</translation>
+    </message>
+    <message>
+        <location line="-14"/>
+        <source>No saved position to probe at</source>
+        <translation>Keine gespeicherte Position zum Antasten</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Set a positive jog feed for the descent</source>
+        <translation>Für das Absenken einen positiven Tippvorschub einstellen</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Go to the saved position first: the tool is not at the top above it</source>
+        <translation>Zuerst die gespeicherte Position anfahren: das Werkzeug steht nicht oben darüber</translation>
     </message>
 </context>
 <context>
@@ -2144,6 +2377,14 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
 </context>
 <context>
+    <name>QtGrbl::GrblPositionList</name>
+    <message>
+        <location filename="../QtGrbl/JogControl/grblpositionlist.cpp" line="+85"/>
+        <source>Position %1</source>
+        <translation>Position %1</translation>
+    </message>
+</context>
+<context>
     <name>QtGrbl::GrblProbeController</name>
     <message>
         <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+156"/>
@@ -2244,30 +2485,47 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ungültige Maschinenposition</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
+        <location line="+50"/>
+        <location line="+50"/>
+        <source>Invalid Find Z 0 approach</source>
+        <translation>Ungültige Anfahrt für „Z 0 finden“</translation>
+    </message>
+    <message>
+        <location line="-90"/>
+        <source>The machine moved away from the saved position</source>
+        <translation>Die Maschine hat die gespeicherte Position verlassen</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>The approach height is above the current Z</source>
+        <translation>Die Anfahrhöhe liegt über dem aktuellen Z</translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>The current Z is above the soft limits</source>
         <translation>Das aktuelle Z liegt über den Software-Endschaltern</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+11"/>
         <source>No Z travel left below the current position within the soft limits</source>
         <translation>Innerhalb der Software-Endschalter ist unter der aktuellen Position kein Z-Weg mehr frei</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+44"/>
-        <location line="+14"/>
+        <location line="+68"/>
+        <location line="+15"/>
         <source>Invalid Find Z 0 configuration</source>
         <translation>Ungültige Einstellungen für „Z 0 finden“</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+19"/>
         <location line="+14"/>
         <source>Invalid Find Z 0 result</source>
         <translation>Ungültiges Ergebnis von „Z 0 finden“</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+38"/>
         <source>Probe travel time exceeds 24 hours</source>
         <translation>Die Antastdauer überschreitet 24 Stunden</translation>
     </message>
@@ -2282,20 +2540,20 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Antasten fehlgeschlagen oder doppeltes Ergebnis empfangen</translation>
     </message>
     <message>
-        <location line="-143"/>
-        <location line="+152"/>
+        <location line="-169"/>
+        <location line="+178"/>
         <source>Malformed probe coordinates</source>
         <translation>Fehlerhafte Tastkoordinaten</translation>
     </message>
     <message>
-        <location line="-143"/>
-        <location line="+155"/>
+        <location line="-169"/>
+        <location line="+181"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation>Das Tastergebnis liegt außerhalb der erwarteten Position oder des Wegs</translation>
     </message>
     <message>
-        <location line="-75"/>
-        <location line="+87"/>
+        <location line="-78"/>
+        <location line="+90"/>
         <source>Unexpected command acknowledgement during probing</source>
         <translation>Unerwartete Befehlsbestätigung beim Antasten</translation>
     </message>
@@ -2305,8 +2563,8 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Der Controller hat einen Tastbefehl abgelehnt</translation>
     </message>
     <message>
-        <location line="-149"/>
-        <location line="+184"/>
+        <location line="-156"/>
+        <location line="+191"/>
         <source>Probe acknowledged without a successful contact report</source>
         <translation>Tastbefehl ohne erfolgreiche Kontaktmeldung bestätigt</translation>
     </message>
@@ -2435,7 +2693,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>WorkEnvelopeView</name>
     <message>
-        <location filename="../QtGrbl/WorkEnvelopeView.qml" line="+62"/>
+        <location filename="../QtGrbl/WorkEnvelopeView.qml" line="+67"/>
         <source>work envelope — plan view</source>
         <translation>Arbeitsraum — Draufsicht</translation>
     </message>
