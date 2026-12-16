@@ -31,6 +31,7 @@
 #include "JobControl/grbljobfile.h"
 #include "JogControl/grbljogcontroller.h"
 #include "JogControl/grblpositionlist.h"
+#include "JogControl/grblpositiontravel.h"
 #include "ProbeControl/grblprobecontroller.h"
 #include "grblcontroller.h"
 #include "grblgcodestate.h"
@@ -85,6 +86,11 @@ public:
     // Travels to the saved position at row: Z up to the top, then XY
     // (planPositionTravel()). False, with the reason in error, when refused.
     Q_INVOKABLE bool goToPosition(int row);
+    // After goToPosition(row), with the tool at the top above the entry:
+    // descends at the jog feed to the approach height, then Find Z 0 from
+    // there, never below the saved Z - 1 mm (planPositionTravel()). False,
+    // with the reason in error, when refused.
+    Q_INVOKABLE bool findZeroAtPosition(int row);
     Q_INVOKABLE void cancelOperation();
     GrblProbeController *probe() const { return m_probe.get(); }
     bool busy() const { return m_activity != GrblActivity::None; }
@@ -159,6 +165,12 @@ private:
     void receiveReport(const GrblResponse &reply);
     void setError(const QString &error);
     QString automaticMapPath() const;
+    // mm per reported unit ($13).
+    double reportScale() const;
+    // The last reported MPos in mm, whatever $13 says.
+    Numeric::Position machinePosition() const;
+    // planPositionTravel() from the GUI models.
+    TravelPlan planTravel(const SavedPosition &position) const;
 
     std::unique_ptr<GrblController> m_controller;
     bool m_attached = false;

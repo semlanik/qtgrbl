@@ -25,7 +25,6 @@
 
 #include "grblengine.h"
 
-#include "JogControl/grblpositiontravel.h"
 #include "grbllanguage.h"
 #include "grblserial.h"
 
@@ -38,6 +37,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <cmath>
 
 using namespace QtGrbl;
 
@@ -253,24 +253,23 @@ void GrblEngine::findZero()
         controller->findZero(settings);
     });
 }
-bool GrblEngine::goToPosition(int row)
+double GrblEngine::reportScale() const
 {
-    if (busy()) {
-        setError(tr("Wait for the current operation to finish"));
-        return false;
-    }
-    const auto position = m_positions->at(row);
-    if (!position) {
-        setError(tr("No saved position to travel to"));
-        return false;
-    }
+    // Reported in inches with $13=1; saved positions and settings are mm.
+    return m_jog->reportInches() ? 25.4 : 1;
+}
+Numeric::Position GrblEngine::machinePosition() const
+{
+    const double scale = reportScale();
+    const auto mPos = m_grblStatus->mPos();
+    return { mPos.x() * scale, mPos.y() * scale, mPos.z() * scale };
+}
+TravelPlan GrblEngine::planTravel(const SavedPosition &position) const
+{
     const auto setting = [this](int code) { return m_settings->value(code).value_or(0); };
     TravelInputs inputs;
-    inputs.target = position->machine;
-    // Reported in inches with $13=1; the settings are always mm.
-    const double scale = m_jog->reportInches() ? 25.4 : 1;
-    const auto mPos = m_grblStatus->mPos();
-    inputs.current = { mPos.x() * scale, mPos.y() * scale, mPos.z() * scale };
+    inputs.target = position.machine;
+    inputs.current = machinePosition();
     // The top of the Z envelope, -envelopeMargin(): GrblJogController's
     // limits are named by magnitude, so this is zLowerLimit (zUpperLimit is
     // -$132, the bottom).
@@ -288,7 +287,20 @@ bool GrblEngine::goToPosition(int row)
     inputs.jogFeed = m_jog->feedRate();
     inputs.zeroDistance = m_probe->zeroDistance();
     inputs.plateThickness = m_probe->plateThickness();
-    const auto plan = planPositionTravel(inputs);
+    return planPositionTravel(inputs);
+}
+bool GrblEngine::goToPosition(int row)
+{
+    if (busy()) {
+        setError(tr("Wait for the current operation to finish"));
+        return false;
+    }
+    const auto position = m_positions->at(row);
+    if (!position) {
+        setError(tr("No saved position to travel to"));
+        return false;
+    }
+    const auto plan = planTravel(*position);
     if (!plan.error.isEmpty()) {
         setError(plan.error);
         return false;
@@ -303,6 +315,52 @@ bool GrblEngine::goToPosition(int row)
     toController([controller = m_controller.get(), lines, targets] {
         controller->travel(lines, targets);
     });
+    return true;
+}
+bool GrblEngine::findZeroAtPosition(int row)
+{
+    if (busy()) {
+        setError(tr("Wait for the current operation to finish"));
+        return false;
+    }
+    const auto position = m_positions->at(row);
+    if (!position) {
+        setError(tr("No saved position to probe at"));
+        return false;
+    }
+    const auto plan = planTravel(*position);
+    if (!plan.error.isEmpty()) {
+        setError(plan.error);
+        return false;
+    }
+    // The descent runs at the jog feed: never F0 or a broken F.
+    if (!std::isfinite(plan.approachFeed) || plan.approachFeed <= 0) {
+        setError(tr("Set a positive jog feed for the descent"));
+        return false;
+    }
+    if (!m_grblStatus->mPosKnown()) {
+        setError(tr("The machine position is not known yet"));
+        return false;
+    }
+    // goToPosition() left the tool at the top above the entry. Anywhere else
+    // (jogged since), descending would probe somewhere else. The tolerance
+    // is the probe session's: report rounding plus half a step ($100-$102).
+    MachineSnapshot reports;
+    reports.reportScale = reportScale();
+    for (int axis = 0; axis < 3; ++axis)
+        reports.stepsPerMm[axis] = m_settings->value(100 + axis).value_or(0);
+    const auto current = machinePosition();
+    for (int axis = 0; axis < 3; ++axis) {
+        if (!(std::abs(current[axis] - plan.moveTarget[axis]) <= reports.positionTolerance(axis))) {
+            setError(tr("Go to the saved position first: the tool is not at the top above it"));
+            return false;
+        }
+    }
+    auto settings = m_probe->settings();
+    settings.approachZ = plan.approachZ;
+    settings.bottomZ = plan.bottomZ;
+    settings.approachFeed = plan.approachFeed;
+    toController([controller = m_controller.get(), settings] { controller->findZero(settings); });
     return true;
 }
 void GrblEngine::cancelOperation()

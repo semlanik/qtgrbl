@@ -31,9 +31,12 @@
 #include "grblresponse.h"
 
 #include <QObject>
+#include <QtNumeric>
 #include <QTimer>
 #include <QPointF>
 #include <QRectF>
+
+#include <cmath>
 
 namespace QtGrbl {
 
@@ -58,6 +61,13 @@ struct ProbeSettings
     double feedRate = 100;
     double plateThickness = 0;
     double zeroDistance = 10;
+    // Find Z 0 from a saved position (GrblEngine::findZeroAtPosition()), in
+    // machine mm: descend to approachZ at approachFeed (mm/min) first, then
+    // probe no lower than bottomZ, and retract to approachZ. NaN: Find Z 0
+    // starts at the current height, as it always did.
+    double approachZ = qQNaN();
+    double bottomZ = qQNaN();
+    double approachFeed = 0;
     // A grid scan can run with these: finite bounds, 2+ points per axis, a
     // positive feed and clearance above depth.
     bool valid() const;
@@ -110,9 +120,10 @@ public:
     // tolerance; probes the Find Z 0 spot before the grid. Turns
     // compensation off: the map it makes replaces the old one.
     bool begin(const ProbeSettings &settings, const MachineSnapshot &context);
-    // Starts Find Z 0 at the current XY. Leaves the height map and
-    // compensation alone; the new offset makes compensationMatches() fail
-    // for a map probed against the old one.
+    // Starts Find Z 0 at the current XY; from settings.approachZ when it is
+    // not NaN (only downward). Leaves the height map and compensation alone;
+    // the new offset makes compensationMatches() fail for a map probed
+    // against the old one.
     bool beginFindZero(const ProbeSettings &settings, const MachineSnapshot &context);
     void receiveResponse(const GrblResponse &reply);
     void receiveResponse(const QByteArray &response) { receiveResponse(GrblResponse(response)); }
@@ -155,6 +166,8 @@ private:
         Probe,
         Restore,
         ZeroSetup,
+        ZeroApproach, // Descending to ProbeSettings::approachZ.
+        ZeroApproachReady, // Its G4 P0: the descent is over.
         ZeroProbe,
         ZeroRetract,
         ZeroRetractReady,
@@ -168,6 +181,9 @@ private:
     void setSession(Session session);
     void zeroFinished(); // Advances Find Z 0 after an ok.
     bool zeroContact(const QByteArray &line);
+    bool zeroApproach() const { return !std::isnan(m_settings.approachZ); }
+    // The approach descent from context's machine Z to m_zeroStart, mm.
+    double zeroDescent(const MachineSnapshot &context) const;
     void request(const QByteArray &command, Phase phase);
     void retract();
     QPointF scanPosition() const; // The Find Z 0 spot while checking, else the grid point.

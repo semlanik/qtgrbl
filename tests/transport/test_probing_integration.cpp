@@ -231,6 +231,10 @@ private:
             staleLeft = staleReports;
             if (!holdJogOk)
                 reply("ok\r\n");
+        } else if (line.startsWith("G53 G1 Z")) {
+            // Find Z 0's descent to an approach height, in machine Z.
+            position[2] = TestSupport::word(line, 'Z') - 30;
+            reply("ok\r\n");
         } else if (line.startsWith("G90 G53 G0 Z")) {
             position[2] = TestSupport::word(line, 'Z') - 30;
             reply("ok\r\n");
@@ -326,6 +330,9 @@ private slots:
     void travelCancelBeforeOk();
     void travelAlarmEnds();
     void travelRefusedNotHomed();
+    void approachProbesFromApproachHeight();
+    void approachRefusedAwayFromEntry();
+    void approachCancelDuringDescent();
 
 private:
     // The simulator's G54 is (10, -20, 30): a zero found at work
@@ -1894,4 +1901,78 @@ void TestProbingIntegration::travelRefusedNotHomed()
     QTest::qWait(300);
     QCOMPARE(m_fake->commands, QByteArrayList{ });
     QVERIFY(m_fake->jogLines.isEmpty());
+}
+// Operation 2 at the saved position (-10, -20, -30), the machine at the top
+// above it: down to the approach height (-30 + 10 - 1) at the jog feed,
+// then the probe no further than 1 mm below the saved Z.
+void TestProbingIntegration::approachProbesFromApproachHeight()
+{
+    prepareTravel(-10, -20, -1);
+    m_fake->surfaceMz = -30.2;
+    QList<GrblActivity::Activity> seen;
+    connect(m_engine.get(), &GrblEngine::busyChanged, this,
+            [&] { seen.append(m_engine->activity()); });
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    QVERIFY2(m_engine->findZeroAtPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    const QByteArrayList expected{ "$$", "$G", "$#", "G21 G90 G94 M5",
+                                   "G53 G1 Z-21.000000 F"
+                                           + Numeric::format(m_engine->jog()->feedRate()),
+                                   "G4 P0", "G91 G38.2 Z-10.000000 F100.000000",
+                                   "G90 G53 G0 Z-21.000000", "G4 P0",
+                                   // Contact at MZ -30.2, TLO 0, no plate.
+                                   "G10 L2 P0 Z-30.200000", "G21 G90 G94 G17 G0 F120.000000" };
+    QCOMPARE(m_fake->commands.mid(0, expected.size()), expected);
+    QVERIFY(TestSupport::near(m_fake->position[2] + 30, -21)); // Back at the approach height.
+    QCOMPARE(seen, (QList<GrblActivity::Activity>{ GrblActivity::FindZero, GrblActivity::None }));
+    QVERIFY(m_engine->probe()->zeroFound());
+    QVERIFY(TestSupport::near(m_engine->probe()->zeroReference().machineZ, -30.2));
+    QCOMPARE(m_fake->resetCount, 0);
+}
+// Moved away from the entry (or not at the top) between the two operations:
+// refused with nothing sent, rather than probing somewhere else.
+void TestProbingIntegration::approachRefusedAwayFromEntry()
+{
+    prepareTravel(-10, -20, -1);
+    const auto moveTo = [this](double x, double y, double z) {
+        m_fake->position = { x - 10, y + 20, z - 30 };
+        m_serial->sendCommand(QByteArray("?"), CommandPriority::Realtime);
+        QTRY_VERIFY_WITH_TIMEOUT(TestSupport::near(m_engine->grblStatus()->mPos().x(), x, 1e-6)
+                                         && TestSupport::near(m_engine->grblStatus()->mPos().z(),
+                                                              z, 1e-6),
+                                 2000);
+    };
+    moveTo(-15, -20, -1); // Jogged away in X.
+    QVERIFY(!m_engine->findZeroAtPosition(0));
+    QVERIFY2(m_engine->error().contains("saved position"), qPrintable(m_engine->error()));
+    moveTo(-10, -20, -5); // Lowered.
+    QVERIFY(!m_engine->findZeroAtPosition(0));
+    QVERIFY(!m_engine->error().isEmpty());
+    moveTo(-10, -20, -1);
+    QVERIFY(!m_engine->findZeroAtPosition(1)); // No such row.
+    QVERIFY(!m_engine->error().isEmpty());
+    QVERIFY(!m_engine->busy());
+    QTest::qWait(300);
+    QCOMPARE(m_fake->commands, QByteArrayList{ });
+}
+// Cancel while descending: the descent is G-code in the Find Z 0 session, so
+// the session's stop applies (hold, then reset once stopped); no probe.
+void TestProbingIntegration::approachCancelDuringDescent()
+{
+    prepareTravel(-10, -20, -1);
+    m_fake->pauseBarrier = true;
+    QVERIFY2(m_engine->findZeroAtPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->barriers, 1, 5000);
+    QVERIFY(m_fake->commands.last() == "G4 P0");
+    QVERIFY(m_fake->commands.value(m_fake->commands.size() - 2).startsWith("G53 G1 Z-21"));
+    QCOMPARE(m_engine->activity(), GrblActivity::FindZero);
+    m_engine->cancelOperation();
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->activity(), GrblActivity::None, 2000);
+    QVERIFY(!m_engine->probe()->findingZero());
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount, 1, 2000);
+    QCOMPARE(m_fake->feedHolds, 1);
+    QVERIFY(!m_engine->error().isEmpty());
+    for (const auto &line : m_fake->commands)
+        QVERIFY2(!line.contains("G38.2") && !line.startsWith("G10"), line.constData());
 }

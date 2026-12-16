@@ -72,6 +72,11 @@ private slots:
     void findZeroRejectsBadContact_data();
     void findZeroRejectsBadContact();
     void findZeroIsExclusive();
+    void zeroApproachLines_data();
+    void zeroApproachLines();
+    void zeroApproachRetractsToApproach();
+    void zeroApproachRefusedUpward();
+    void zeroWithoutApproachUnchanged();
     void scanNeedsFoundZero();
     void scanRefusesChangedZero_data();
     void scanRefusesChangedZero();
@@ -111,8 +116,10 @@ struct ZeroRun
 };
 // Acknowledges every request; the G38.2 reports contact at machine Z hitZ
 // (or the given report instead).
+// With settings, they replace the controller's (an approach height).
 ZeroRun runFindZero(TestSupport::ProbeHarness &probe, const QtGrbl::MachineSnapshot &state,
-                    double hitZ, const QByteArray &report = { }, bool acknowledgeProbe = true)
+                    double hitZ, const QByteArray &report = { }, bool acknowledgeProbe = true,
+                    const QtGrbl::ProbeSettings *settings = nullptr)
 {
     ZeroRun run;
     QByteArrayList requests;
@@ -122,7 +129,10 @@ ZeroRun runFindZero(TestSupport::ProbeHarness &probe, const QtGrbl::MachineSnaps
                                             });
     const auto done = QObject::connect(probe.session(), &QtGrbl::GrblProbeSession::zeroSet, &probe,
                                        [&] { run.zeroSet = true; });
-    probe.beginFindZero(state);
+    if (settings)
+        probe.session()->beginFindZero(*settings, state);
+    else
+        probe.beginFindZero(state);
     for (int next = 0; probe.busy() && next < requests.size() && next < 100; ++next) {
         const auto command = requests[next];
         if (command.contains("G38.2")) {
@@ -727,6 +737,130 @@ void TestProbeController::findZeroIsExclusive()
     probe.setZeroDistance(0);
     QCOMPARE(probe.plateThickness(), 0.0);
     QCOMPARE(probe.zeroDistance(), 10.0);
+}
+// Find Z 0 from a saved position (GrblEngine::findZeroAtPosition()): the
+// controller's settings with an approach height, its bottom and feed, in
+// machine mm.
+static QtGrbl::ProbeSettings approachSettings(TestSupport::ProbeHarness &probe, double approachZ,
+                                              double bottomZ, double approachFeed = 300)
+{
+    auto settings = probe.settings();
+    settings.approachZ = approachZ;
+    settings.bottomZ = bottomZ;
+    settings.approachFeed = approachFeed;
+    return settings;
+}
+void TestProbeController::zeroApproachLines_data()
+{
+    QTest::addColumn<double>("distance");
+    QTest::addColumn<bool>("softLimits");
+    QTest::addColumn<QByteArray>("probeLine");
+    // Down to the approach height, then no further than the bottom.
+    QTest::newRow("bottom") << 12.0 << false << QByteArray("G91 G38.2 Z-8.000000 F80.000000");
+    // A shorter probe distance stays as it is.
+    QTest::newRow("distance") << 5.0 << false << QByteArray("G91 G38.2 Z-5.000000 F80.000000");
+    // The soft-limit clamp still applies, from the approach height: $132=10
+    // leaves 2 mm below machine Z -8.
+    QTest::newRow("soft-limits") << 12.0 << true << QByteArray();
+}
+void TestProbeController::zeroApproachLines()
+{
+    QFETCH(double, distance);
+    QFETCH(bool, softLimits);
+    QFETCH(QByteArray, probeLine);
+    TestSupport::ProbeHarness probe;
+    probe.setZeroDistance(distance);
+    probe.setFeedRate(80);
+    const auto state = zeroSnapshot(-4.2, 0, 0, false, softLimits, softLimits ? 10 : 0);
+    QVERIFY(state.ready());
+    const auto settings = approachSettings(probe, -8, -16);
+    const auto run = runFindZero(probe, state, -9.5, { }, true, &settings);
+    QVERIFY2(run.zeroSet, qPrintable(probe.error() + " | " + run.transcript.join(" | ")));
+    const auto &t = run.transcript;
+    QCOMPARE(t.value(0), QByteArray("G21 G90 G94 M5"));
+    QCOMPARE(t.value(1), QByteArray("G53 G1 Z-8.000000 F300.000000"));
+    QCOMPARE(t.value(2), QByteArray("G4 P0"));
+    if (!probeLine.isEmpty()) {
+        QCOMPARE(t.value(3), probeLine);
+    } else {
+        QVERIFY2(t.value(3).startsWith("G91 G38.2 Z-"), t.value(3).constData());
+        const double travel = -TestSupport::word(t.value(3), 'Z');
+        QVERIFY2(travel > 1.99 && travel < 2, t.value(3).constData());
+    }
+}
+// The retract goes back to the approach height, where the probe started,
+// and a G92 Z is set there; the zero is the contact's.
+void TestProbeController::zeroApproachRetractsToApproach()
+{
+    TestSupport::ProbeHarness probe;
+    probe.setZeroDistance(12);
+    probe.setPlateThickness(0.5);
+    const auto state = zeroSnapshot(-4.2, 7.25);
+    const auto settings = approachSettings(probe, -8, -16);
+    const auto run = runFindZero(probe, state, -11.3, { }, true, &settings);
+    QVERIFY2(run.zeroSet, qPrintable(probe.error() + " | " + run.transcript.join(" | ")));
+    const auto &t = run.transcript;
+    QCOMPARE(t.value(4), QByteArray("G90 G53 G0 Z-8.000000"));
+    QCOMPARE(t.value(5), QByteArray("G4 P0"));
+    QCOMPARE(t.value(6), QByteArray("G10 L2 P0 Z-11.800000"));
+    // At the approach height: work Z = -8 - (-11.3) + 0.5.
+    QCOMPARE(t.value(7), QByteArray("G92 Z3.800000"));
+    QCOMPARE(t.value(8), state.restoreModes());
+    QCOMPARE(t.size(), 9);
+    QVERIFY(TestSupport::near(probe.zeroReference().machineZ, -11.8, 1e-9));
+    // A contact below the bottom is past the probe's travel: no zero.
+    const auto past = runFindZero(probe, state, -16.1, { }, true, &settings);
+    QVERIFY(!past.zeroSet);
+    QVERIFY(!probe.busy());
+    for (const auto &line : past.transcript)
+        QVERIFY2(!line.startsWith("G10") && !line.startsWith("G92"), line.constData());
+}
+// Only downward, at a usable feed, to a bottom below the approach height:
+// otherwise refused before any line.
+void TestProbeController::zeroApproachRefusedUpward()
+{
+    TestSupport::ProbeHarness probe;
+    const auto state = zeroSnapshot(-4.2);
+    QSignalSpy commands(probe.session(), &QtGrbl::GrblProbeSession::commandRequested);
+    const auto refused = [&](const QtGrbl::ProbeSettings &settings) {
+        const bool started = probe.session()->beginFindZero(settings, state);
+        if (started)
+            probe.abort("started");
+        return !started && !probe.busy() && !probe.error().isEmpty() && commands.isEmpty();
+    };
+    QVERIFY(refused(approachSettings(probe, -3, -16)));
+    QVERIFY2(probe.error().contains("above"), qPrintable(probe.error()));
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    QVERIFY(refused(approachSettings(probe, -8, -16, 0)));
+    QVERIFY(refused(approachSettings(probe, -8, -16, -100)));
+    QVERIFY(refused(approachSettings(probe, -8, -16, nan)));
+    QVERIFY(refused(approachSettings(probe, -8, -16, inf)));
+    QVERIFY(refused(approachSettings(probe, -8, nan)));
+    QVERIFY(refused(approachSettings(probe, -8, -8)));
+    QVERIFY(refused(approachSettings(probe, -8, -7)));
+    QVERIFY(refused(approachSettings(probe, -inf, -16)));
+    // At the current height (within the report tolerance) it may start.
+    QVERIFY(probe.session()->beginFindZero(approachSettings(probe, -4.199, -16), state));
+    probe.abort("done");
+}
+// Without an approach height (NaN, the default) Find Z 0 starts here, as
+// it always did.
+void TestProbeController::zeroWithoutApproachUnchanged()
+{
+    QtGrbl::ProbeSettings defaults;
+    QVERIFY(std::isnan(defaults.approachZ));
+    QVERIFY(std::isnan(defaults.bottomZ));
+    TestSupport::ProbeHarness probe;
+    probe.setZeroDistance(12);
+    probe.setFeedRate(80);
+    const auto state = zeroSnapshot(-4.2);
+    const auto run = runFindZero(probe, state, -11.3);
+    QVERIFY(run.zeroSet);
+    QCOMPARE(run.transcript.value(1), QByteArray("G91 G38.2 Z-12.000000 F80.000000"));
+    QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z-4.200000"));
+    for (const auto &line : run.transcript)
+        QVERIFY2(!line.startsWith("G53 G1"), line.constData());
 }
 
 // Clearance and depth are work Z: without a found zero the scan is refused
