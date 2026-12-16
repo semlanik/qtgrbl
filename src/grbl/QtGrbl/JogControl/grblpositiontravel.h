@@ -36,7 +36,7 @@ struct TravelInputs
 {
     Numeric::Position target; // entry MPos, mm
     Numeric::Position current; // current MPos, mm
-    double topZ = 0; // GrblJogController::zUpperLimit()
+    double topZ = 0; // GrblJogController::zLowerLimit() (= -margin; limits are named by magnitude)
     std::array<double, 3> maxTravel{}; // $130-$132 (positive)
     bool limitsKnown = false;
     bool homed = false;
