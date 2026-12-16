@@ -357,6 +357,8 @@ bool GrblEngine::findZeroAtPosition(int row)
         }
     }
     auto settings = m_probe->settings();
+    // The session checks its fresh snapshot against this XY too.
+    settings.approachXY = QPointF(plan.moveTarget[0], plan.moveTarget[1]);
     settings.approachZ = plan.approachZ;
     settings.bottomZ = plan.bottomZ;
     settings.approachFeed = plan.approachFeed;

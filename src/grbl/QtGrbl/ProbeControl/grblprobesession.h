@@ -64,7 +64,9 @@ struct ProbeSettings
     // Find Z 0 from a saved position (GrblEngine::findZeroAtPosition()), in
     // machine mm: descend to approachZ at approachFeed (mm/min) first, then
     // probe no lower than bottomZ, and retract to approachZ. NaN: Find Z 0
-    // starts at the current height, as it always did.
+    // starts at the current height, as it always did. approachXY is the
+    // machine XY the descent was planned above; the snapshot must match it.
+    QPointF approachXY{ qQNaN(), qQNaN() };
     double approachZ = qQNaN();
     double bottomZ = qQNaN();
     double approachFeed = 0;

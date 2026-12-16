@@ -76,6 +76,7 @@ private slots:
     void zeroApproachLines();
     void zeroApproachRetractsToApproach();
     void zeroApproachRefusedUpward();
+    void zeroApproachRefusedAwayFromXY();
     void zeroWithoutApproachUnchanged();
     void scanNeedsFoundZero();
     void scanRefusesChangedZero_data();
@@ -745,6 +746,7 @@ static QtGrbl::ProbeSettings approachSettings(TestSupport::ProbeHarness &probe, 
                                               double bottomZ, double approachFeed = 300)
 {
     auto settings = probe.settings();
+    settings.approachXY = QPointF(10.123, -20.765); // zeroSnapshot()'s machine XY.
     settings.approachZ = approachZ;
     settings.bottomZ = bottomZ;
     settings.approachFeed = approachFeed;
@@ -844,6 +846,29 @@ void TestProbeController::zeroApproachRefusedUpward()
     QVERIFY(probe.session()->beginFindZero(approachSettings(probe, -4.199, -16), state));
     probe.abort("done");
 }
+// The snapshot is fresher than the GUI's check: moved away from the entry's
+// XY (a jog the GUI had not seen yet), the descent is refused before any line.
+void TestProbeController::zeroApproachRefusedAwayFromXY()
+{
+    TestSupport::ProbeHarness probe;
+    const auto state = zeroSnapshot(-4.2);
+    QSignalSpy commands(probe.session(), &QtGrbl::GrblProbeSession::commandRequested);
+    auto settings = approachSettings(probe, -8, -16);
+    settings.approachXY = QPointF(10.123 + 0.5, -20.765);
+    QVERIFY(!probe.session()->beginFindZero(settings, state));
+    QVERIFY(!probe.busy());
+    QVERIFY2(probe.error().contains("moved"), qPrintable(probe.error()));
+    settings.approachXY = QPointF(10.123, -20.765 - 0.01);
+    QVERIFY(!probe.session()->beginFindZero(settings, state));
+    // Unknown XY with an approach: refused too.
+    settings.approachXY = QPointF(qQNaN(), qQNaN());
+    QVERIFY(!probe.session()->beginFindZero(settings, state));
+    QCOMPARE(commands.size(), 0);
+    // Within the report tolerance it starts.
+    settings.approachXY = QPointF(10.123 + 0.001, -20.765 - 0.001);
+    QVERIFY2(probe.session()->beginFindZero(settings, state), qPrintable(probe.error()));
+    probe.abort("done");
+}
 // Without an approach height (NaN, the default) Find Z 0 starts here, as
 // it always did.
 void TestProbeController::zeroWithoutApproachUnchanged()
@@ -851,6 +876,7 @@ void TestProbeController::zeroWithoutApproachUnchanged()
     QtGrbl::ProbeSettings defaults;
     QVERIFY(std::isnan(defaults.approachZ));
     QVERIFY(std::isnan(defaults.bottomZ));
+    QVERIFY(std::isnan(defaults.approachXY.x()) && std::isnan(defaults.approachXY.y()));
     TestSupport::ProbeHarness probe;
     probe.setZeroDistance(12);
     probe.setFeedRate(80);

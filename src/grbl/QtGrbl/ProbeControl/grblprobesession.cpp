@@ -231,6 +231,17 @@ bool GrblProbeSession::beginFindZero(const ProbeSettings &settings, const Machin
             setError(tr("Invalid Find Z 0 approach"));
             return false;
         }
+        // Still above the entry: the GUI checked a report that may be one
+        // behind (a jog it had not seen); this snapshot is fresh. The descent
+        // is a feed move that does not stop on contact.
+        const double expected[2] = { settings.approachXY.x(), settings.approachXY.y() };
+        for (int axis = 0; axis < 2; ++axis) {
+            if (!(std::abs(m_zeroStart[axis] - expected[axis])
+                  <= context.positionTolerance(axis))) {
+                setError(tr("The machine moved away from the saved position"));
+                return false;
+            }
+        }
         // Descending only: the tool must not rise from where it was put.
         if (settings.approachZ > m_zeroStart[2] + context.positionTolerance(2)) {
             setError(tr("The approach height is above the current Z"));

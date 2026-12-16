@@ -83,8 +83,9 @@ operation progress bar stays at 0 during Find Z 0.
 height (`planPositionTravel()`), after `goToPosition(row)`: refused unless the
 tool is still at the top above the entry (`MachineSnapshot::positionTolerance`
 from the GUI's `$13`/`$100`–`$102`) and the jog feed is positive. The session
-(`ProbeSettings::approachZ/bottomZ/approachFeed`, NaN = start here) refuses an
-approach above the current Z, then sends `G53 G1 Z<approach> F<jog feed>` and
+(`ProbeSettings::approachXY/approachZ/bottomZ/approachFeed`, NaN = start here)
+refuses, against its fresh snapshot, an XY away from the entry (the GUI's report
+may be one behind) and an approach above the current Z, then sends `G53 G1 Z<approach> F<jog feed>` and
 `G4 P0` after the setup line, probes `min(distance, approach − bottom)` (then
 the soft-limit clamp), so never below saved Z − 1 mm, and retracts to the
 approach height. A cancel during the descent is the same hold-then-reset stop.
