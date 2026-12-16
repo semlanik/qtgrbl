@@ -1727,17 +1727,17 @@
         <translation>AUSBLENDEN</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+16"/>
         <source>Save position</source>
         <translation>Position speichern</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Save the current machine position (MPos)</source>
         <translation>Aktuelle Maschinenposition (MPos) speichern</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+15"/>
         <source>MPOS</source>
         <translation>MPOS</translation>
     </message>
@@ -1989,7 +1989,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl</name>
     <message>
-        <location filename="../QtGrbl/JogControl/grblpositiontravel.cpp" line="+54"/>
+        <location filename="../QtGrbl/JogControl/grblpositiontravel.cpp" line="+58"/>
         <source>Home the machine before travelling to a saved position.</source>
         <translation>Vor der Fahrt zu einer gespeicherten Position eine Referenzfahrt ausführen.</translation>
     </message>
@@ -2069,12 +2069,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+18"/>
-        <location line="+631"/>
+        <location line="+621"/>
         <source>Wait until the machine has stopped</source>
         <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
-        <location line="-581"/>
+        <location line="-571"/>
         <source>Select a G-code file first</source>
         <translation>Zuerst eine G-Code-Datei wählen</translation>
     </message>
@@ -2114,17 +2114,17 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Unerwartete Bestätigung während der Fahrt</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+8"/>
         <source>Unexpected acknowledgement while streaming</source>
         <translation>Unerwartete Bestätigung beim Senden des Programms</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+34"/>
         <source>The machine moved since the travel was planned</source>
         <translation>Die Maschine hat sich seit der Planung der Fahrt bewegt</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+40"/>
         <source>The machine stopped before reaching the position</source>
         <translation>Die Maschine hat vor Erreichen der Position angehalten</translation>
     </message>
@@ -2150,7 +2150,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="-445"/>
+        <location line="-435"/>
         <source>Serial port disconnected</source>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
@@ -2160,7 +2160,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+774"/>
+        <location line="+764"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>
@@ -2173,7 +2173,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+112"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+111"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Die Karte ist im Speicher, aber das automatische Speichern ist fehlgeschlagen: %1</translation>
     </message>
@@ -2188,35 +2188,49 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Datei nicht gefunden: %1</translation>
     </message>
     <message>
-        <location line="+131"/>
-        <location line="+28"/>
+        <location line="+151"/>
         <source>Wait for the current operation to finish</source>
         <translation>Den laufenden Vorgang abwarten</translation>
     </message>
     <message>
-        <location line="-34"/>
-        <location line="+11"/>
+        <location line="-26"/>
+        <location line="+49"/>
         <source>No saved position to travel to</source>
         <translation>Keine gespeicherte Position zum Anfahren</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+32"/>
+        <location line="-43"/>
+        <source>Home the machine before saving a position</source>
+        <translation>Maschine vor dem Speichern einer Position referenzieren</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Save a position while the machine is idle</source>
+        <translation>Position nur im Leerlauf der Maschine speichern</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+23"/>
         <source>The machine position is not known yet</source>
         <translation>Die Maschinenposition ist noch nicht bekannt</translation>
     </message>
     <message>
-        <location line="-14"/>
+        <location line="-17"/>
+        <source>Invalid machine position</source>
+        <translation>Ungültige Maschinenposition</translation>
+    </message>
+    <message>
+        <location line="+41"/>
         <source>No saved position to probe at</source>
         <translation>Keine gespeicherte Position zum Antasten</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+5"/>
         <source>Set a positive jog feed for the descent</source>
         <translation>Für das Absenken einen positiven Tippvorschub einstellen</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+12"/>
         <source>Go to the saved position first: the tool is not at the top above it</source>
         <translation>Zuerst die gespeicherte Position anfahren: das Werkzeug steht nicht oben darüber</translation>
     </message>
@@ -2365,7 +2379,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblPositionList</name>
     <message>
-        <location filename="../QtGrbl/JogControl/grblpositionlist.cpp" line="+85"/>
+        <location filename="../QtGrbl/JogControl/grblpositionlist.cpp" line="+86"/>
         <source>Position %1</source>
         <translation>Position %1</translation>
     </message>
@@ -2472,13 +2486,14 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+50"/>
-        <location line="+50"/>
+        <location line="+52"/>
+        <location line="+60"/>
+        <location line="+21"/>
         <source>Invalid Find Z 0 approach</source>
         <translation>Ungültige Anfahrt für „Z 0 finden“</translation>
     </message>
     <message>
-        <location line="-90"/>
+        <location line="-124"/>
         <source>The machine moved away from the saved position</source>
         <translation>Die Maschine hat die gespeicherte Position verlassen</translation>
     </message>
@@ -2488,30 +2503,35 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Die Anfahrhöhe liegt über dem aktuellen Z</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>The current Z is above the soft limits</source>
         <translation>Das aktuelle Z liegt über den Software-Endschaltern</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>No Z travel left below the current position within the soft limits</source>
         <translation>Innerhalb der Software-Endschalter ist unter der aktuellen Position kein Z-Weg mehr frei</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <location line="+68"/>
-        <location line="+15"/>
+        <location line="+9"/>
+        <location line="+101"/>
+        <location line="+73"/>
         <source>Invalid Find Z 0 configuration</source>
         <translation>Ungültige Einstellungen für „Z 0 finden“</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="-99"/>
+        <source>Probe acknowledged without a probe report</source>
+        <translation>Antasten ohne Tasterbericht bestätigt</translation>
+    </message>
+    <message>
+        <location line="+46"/>
         <location line="+14"/>
         <source>Invalid Find Z 0 result</source>
         <translation>Ungültiges Ergebnis von „Z 0 finden“</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+58"/>
         <source>Probe travel time exceeds 24 hours</source>
         <translation>Die Antastdauer überschreitet 24 Stunden</translation>
     </message>
@@ -2521,36 +2541,42 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Der Controller hat das Antasten unterbrochen: %1</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+15"/>
+        <location line="+11"/>
         <source>Probe failed or duplicate result received</source>
         <translation>Antasten fehlgeschlagen oder doppeltes Ergebnis empfangen</translation>
     </message>
     <message>
-        <location line="-169"/>
-        <location line="+178"/>
+        <location line="-222"/>
+        <location line="+231"/>
         <source>Malformed probe coordinates</source>
         <translation>Fehlerhafte Tastkoordinaten</translation>
     </message>
     <message>
-        <location line="-169"/>
-        <location line="+181"/>
+        <location line="-222"/>
+        <location line="+234"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation>Das Tastergebnis liegt außerhalb der erwarteten Position oder des Wegs</translation>
     </message>
     <message>
-        <location line="-78"/>
-        <location line="+90"/>
+        <location line="-107"/>
+        <location line="+119"/>
         <source>Unexpected command acknowledgement during probing</source>
         <translation>Unerwartete Befehlsbestätigung beim Antasten</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-39"/>
+        <source>Something is in the way above the saved position; the descent stopped on contact</source>
+        <translation>Über der gespeicherten Position ist ein Hindernis; die Absenkung stoppte bei Kontakt</translation>
+    </message>
+    <message>
+        <location line="+45"/>
         <source>Controller rejected a probe command</source>
         <translation>Der Controller hat einen Tastbefehl abgelehnt</translation>
     </message>
     <message>
-        <location line="-156"/>
-        <location line="+191"/>
+        <location line="-193"/>
+        <location line="+228"/>
         <source>Probe acknowledged without a successful contact report</source>
         <translation>Tastbefehl ohne erfolgreiche Kontaktmeldung bestätigt</translation>
     </message>

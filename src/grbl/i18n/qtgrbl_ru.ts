@@ -1731,17 +1731,17 @@
         <translation>СКРЫТЬ</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+16"/>
         <source>Save position</source>
         <translation>Сохранить позицию</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Save the current machine position (MPos)</source>
         <translation>Сохранить текущую машинную позицию (MPos)</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+15"/>
         <source>MPOS</source>
         <translation>МАШ.</translation>
     </message>
@@ -1993,7 +1993,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl</name>
     <message>
-        <location filename="../QtGrbl/JogControl/grblpositiontravel.cpp" line="+54"/>
+        <location filename="../QtGrbl/JogControl/grblpositiontravel.cpp" line="+58"/>
         <source>Home the machine before travelling to a saved position.</source>
         <translation>Перед перемещением к сохранённой позиции выполните поиск нуля.</translation>
     </message>
@@ -2073,12 +2073,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+18"/>
-        <location line="+631"/>
+        <location line="+621"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="-581"/>
+        <location line="-571"/>
         <source>Select a G-code file first</source>
         <translation>Сначала выберите файл G-кода</translation>
     </message>
@@ -2118,17 +2118,17 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Неожиданное подтверждение при перемещении</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+8"/>
         <source>Unexpected acknowledgement while streaming</source>
         <translation>Неожиданное подтверждение при передаче программы</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+34"/>
         <source>The machine moved since the travel was planned</source>
         <translation>Станок сдвинулся после планирования перемещения</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+40"/>
         <source>The machine stopped before reaching the position</source>
         <translation>Станок остановился, не достигнув позиции</translation>
     </message>
@@ -2154,7 +2154,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="-445"/>
+        <location line="-435"/>
         <source>Serial port disconnected</source>
         <translation>Последовательный порт отключён</translation>
     </message>
@@ -2164,7 +2164,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Очередь команд очищена</translation>
     </message>
     <message>
-        <location line="+774"/>
+        <location line="+764"/>
         <source>Operation stopped</source>
         <translation>Операция остановлена</translation>
     </message>
@@ -2177,7 +2177,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+112"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+111"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Карта есть в памяти, но автосохранение не удалось: %1</translation>
     </message>
@@ -2192,35 +2192,49 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Файл не найден: %1</translation>
     </message>
     <message>
-        <location line="+131"/>
-        <location line="+28"/>
+        <location line="+151"/>
         <source>Wait for the current operation to finish</source>
         <translation>Дождитесь завершения текущей операции</translation>
     </message>
     <message>
-        <location line="-34"/>
-        <location line="+11"/>
+        <location line="-26"/>
+        <location line="+49"/>
         <source>No saved position to travel to</source>
         <translation>Нет сохранённой позиции для перемещения</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+32"/>
+        <location line="-43"/>
+        <source>Home the machine before saving a position</source>
+        <translation>Выполните поиск дома перед сохранением положения</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Save a position while the machine is idle</source>
+        <translation>Сохраняйте положение, когда станок простаивает</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+23"/>
         <source>The machine position is not known yet</source>
         <translation>Положение станка ещё не известно</translation>
     </message>
     <message>
-        <location line="-14"/>
+        <location line="-17"/>
+        <source>Invalid machine position</source>
+        <translation>Недопустимое положение станка</translation>
+    </message>
+    <message>
+        <location line="+41"/>
         <source>No saved position to probe at</source>
         <translation>Нет сохранённой позиции для измерения</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+5"/>
         <source>Set a positive jog feed for the descent</source>
         <translation>Задайте положительную подачу перемещения для спуска</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+12"/>
         <source>Go to the saved position first: the tool is not at the top above it</source>
         <translation>Сначала перейдите к сохранённой позиции: инструмент не стоит вверху над ней</translation>
     </message>
@@ -2369,7 +2383,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblPositionList</name>
     <message>
-        <location filename="../QtGrbl/JogControl/grblpositionlist.cpp" line="+85"/>
+        <location filename="../QtGrbl/JogControl/grblpositionlist.cpp" line="+86"/>
         <source>Position %1</source>
         <translation>Позиция %1</translation>
     </message>
@@ -2476,13 +2490,14 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+50"/>
-        <location line="+50"/>
+        <location line="+52"/>
+        <location line="+60"/>
+        <location line="+21"/>
         <source>Invalid Find Z 0 approach</source>
         <translation>Некорректный подвод «Найти Z 0»</translation>
     </message>
     <message>
-        <location line="-90"/>
+        <location line="-124"/>
         <source>The machine moved away from the saved position</source>
         <translation>Станок ушёл с сохранённой позиции</translation>
     </message>
@@ -2492,30 +2507,35 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Высота подвода выше текущей Z</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>The current Z is above the soft limits</source>
         <translation>Текущая Z выше программных ограничений</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>No Z travel left below the current position within the soft limits</source>
         <translation>Ниже текущего положения не осталось хода по Z в пределах программных ограничений</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <location line="+68"/>
-        <location line="+15"/>
+        <location line="+9"/>
+        <location line="+101"/>
+        <location line="+73"/>
         <source>Invalid Find Z 0 configuration</source>
         <translation>Недопустимые настройки «Найти Z 0»</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="-99"/>
+        <source>Probe acknowledged without a probe report</source>
+        <translation>Зондирование подтверждено без отчёта зонда</translation>
+    </message>
+    <message>
+        <location line="+46"/>
         <location line="+14"/>
         <source>Invalid Find Z 0 result</source>
         <translation>Недопустимый результат «Найти Z 0»</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+58"/>
         <source>Probe travel time exceeds 24 hours</source>
         <translation>Время измерения превышает 24 часа</translation>
     </message>
@@ -2525,36 +2545,42 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Контроллер прервал измерение: %1</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+15"/>
+        <location line="+11"/>
         <source>Probe failed or duplicate result received</source>
         <translation>Измерение не удалось или получен повторный результат</translation>
     </message>
     <message>
-        <location line="-169"/>
-        <location line="+178"/>
+        <location line="-222"/>
+        <location line="+231"/>
         <source>Malformed probe coordinates</source>
         <translation>Некорректные координаты щупа</translation>
     </message>
     <message>
-        <location line="-169"/>
-        <location line="+181"/>
+        <location line="-222"/>
+        <location line="+234"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation>Результат измерения вне ожидаемой позиции или хода</translation>
     </message>
     <message>
-        <location line="-78"/>
-        <location line="+90"/>
+        <location line="-107"/>
+        <location line="+119"/>
         <source>Unexpected command acknowledgement during probing</source>
         <translation>Неожиданное подтверждение команды во время измерения</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-39"/>
+        <source>Something is in the way above the saved position; the descent stopped on contact</source>
+        <translation>Над сохранённым положением есть препятствие; спуск остановлен при касании</translation>
+    </message>
+    <message>
+        <location line="+45"/>
         <source>Controller rejected a probe command</source>
         <translation>Контроллер отклонил команду щупа</translation>
     </message>
     <message>
-        <location line="-156"/>
-        <location line="+191"/>
+        <location line="-193"/>
+        <location line="+228"/>
         <source>Probe acknowledged without a successful contact report</source>
         <translation>Команда щупа подтверждена без отчёта о касании</translation>
     </message>
