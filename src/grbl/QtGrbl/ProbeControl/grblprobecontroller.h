@@ -127,6 +127,12 @@ public:
     Q_INVOKABLE bool save(const QUrl &url);
     Q_INVOKABLE bool load(const QUrl &url);
     Q_INVOKABLE void clear();
+    // Numeric::clearanceError(), for the probe dialog: empty when Find Z 0
+    // can retract to clearance off a plate that thick.
+    Q_INVOKABLE QString clearanceError(double clearance, double plateThickness) const
+    {
+        return Numeric::clearanceError(clearance, plateThickness);
+    }
 signals:
     void dimentionsChanged();
     void gridSizeChanged();

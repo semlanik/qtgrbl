@@ -69,7 +69,8 @@ TravelPlan planPositionTravel(const TravelInputs &in)
     const bool maxTravelFinite = std::isfinite(in.maxTravel[0]) && std::isfinite(in.maxTravel[1])
         && std::isfinite(in.maxTravel[2]);
     if (!Numeric::finite(in.target) || !std::isfinite(in.topZ) || !maxTravelFinite
-        || !std::isfinite(in.zeroDistance) || !std::isfinite(in.plateThickness)) {
+        || !std::isfinite(in.zeroDistance) || !std::isfinite(in.plateThickness)
+        || !std::isfinite(in.safeZ)) {
         plan.error = tr("The saved position or machine limits are not valid numbers.");
         return plan;
     }
@@ -83,6 +84,11 @@ TravelPlan planPositionTravel(const TravelInputs &in)
         plan.error = tr("The saved position is above the safe Z height.");
         return plan;
     }
+    // Find Z 0 there refuses this too (GrblProbeSession::beginFindZero()):
+    // keep Go off rather than fail after the travel.
+    plan.error = Numeric::clearanceError(in.safeZ, in.plateThickness);
+    if (!plan.error.isEmpty())
+        return plan;
 
     const double approach = std::min(in.topZ, in.target[2] + (in.zeroDistance - 1));
     if (approach < in.target[2] + in.plateThickness + PlateClearance) {

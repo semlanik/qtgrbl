@@ -86,8 +86,9 @@ of `idle` entered while the last `$G` reads `M5` and `M9`; `accessoriesOn` cover
 a running spindle or coolant and an unread modal state. In Idle the modal state is
 GRBL's output: QtGrbl sends no override bytes. The poll transition's guard tests
 `active`, since `currentState` then names the substate. Find Z 0 is also off
-while `GrblEngine.busy` (Start or a scan reads the snapshot in Idle). It uses the plate thickness, probe distance
-and feed from the probe dialog, which keeps each as soon as it is edited (see
+while `GrblEngine.busy` (Start or a scan reads the snapshot in Idle). It uses the plate thickness, probe distance,
+feed and the clearance it retracts to from the probe dialog, which keeps each as
+soon as it is edited (see
 [Probing](probing.md)).
 
 The left panel's last section is Positions (`JogControl/PositionsView.qml`)
@@ -98,12 +99,15 @@ busy and `mPosKnown`. The button follows `StatePolicy` "idle" on a wrapper and
 needs `GrblEngine.homed`, `grblStatus.mPosKnown` and `!busy`. A row has the
 name (a `TextField`, renamed on `editingFinished`; an empty name restores the
 old one), Go, Keep (persistent) and delete (off for a kept row, unkeep first,
-and while busy so rows keep their numbers), over the MPos and the WPos (MPos
-minus the current offset, `grblStatus.mPos − wPos`, dimmed) in the report
-units. Go follows `StatePolicy` "idle" on a wrapper; the button itself needs
+and while busy so rows keep their numbers), over two labelled lines: MPOS
+(small, dimmed) over WPOS (MPos minus the current offset,
+`grblStatus.mPos − wPos`), each X/Y/Z a letter and its value, in the report
+units shown as MM/IN beside Save. The lines are a constant `Repeater` model, so
+status polls only rebind their texts. Go follows `StatePolicy` "idle" on a wrapper; the button itself needs
 no activity and an empty `GrblEngine.travelError(row)`: the planner
 `goToPosition()` uses (`planPositionTravel()`: homed, limits known, the entry
-within the envelope and not above the top, Z homing up, 1 mm above the plate),
+within the envelope and not above the top, Z homing up, 1 mm above the plate,
+clearance above the plate),
 re-read whenever `travelRevision` changes (homing, a setting, the jog feed,
 the probe configuration, the language). Its tooltip, hovered through a
 `HoverHandler` beside it, says what is missing. When a `GoToPosition` activity

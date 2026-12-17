@@ -46,6 +46,7 @@ struct TravelInputs
     double jogFeed = 0; // GrblJogController::feedRate()
     double zeroDistance = 0; // GrblProbeController
     double plateThickness = 0; // GrblProbeController
+    double safeZ = 0; // GrblProbeController: the clearance Find Z 0 retracts to (work Z)
 };
 
 struct TravelPlan

@@ -63,14 +63,20 @@ struct ProbeSettings
     double zeroDistance = 10;
     // Find Z 0 from a saved position (GrblEngine::findZeroAtPosition()), in
     // machine mm: descend to approachZ at approachFeed (mm/min) first, as a
-    // probe that stops on contact (G38.3), then probe no lower than bottomZ,
-    // and retract to approachZ. NaN: Find Z 0 starts at the current height,
-    // as it always did. approachXY is the machine XY the descent was planned
-    // above; the snapshot must match it.
+    // probe that stops on contact (G38.3), then probe no lower than bottomZ.
+    // NaN: Find Z 0 starts at the current height, as it always did. approachXY
+    // is the machine XY the descent was planned above; the snapshot must match
+    // it.
     QPointF approachXY{ qQNaN(), qQNaN() };
     double approachZ = qQNaN();
     double bottomZ = qQNaN();
     double approachFeed = 0;
+    // Machine Z (mm) Find Z 0 retracts no higher than, unless it started
+    // higher: the top of the jog envelope (GrblJogController::zLowerLimit(),
+    // off the Z-top switch) when homed with the limits known; NaN otherwise.
+    // GrblEngine::findZero() sets it; from a saved position the start (that
+    // top) already caps the retract.
+    double ceilingZ = qQNaN();
     // A grid scan can run with these: finite bounds, 2+ points per axis, a
     // positive feed and clearance above depth.
     bool valid() const;
@@ -208,8 +214,11 @@ private:
     QPointF m_zeroCheckPosition; // Work XY of the Find Z 0 spot for this scan.
     double m_zeroTravel = 0; // This run's probe distance, after the soft-limit clamp.
     // Machine coordinates, mm. m_zeroTop: Z where the descent starts, and
-    // where a contact during it retracts to.
+    // where a contact during it retracts to. m_zeroRetractZ: Z Find Z 0
+    // retracts to after contact (the probe clearance above the new work Z 0,
+    // capped as zeroFinished() says).
     double m_zeroTop = 0;
+    double m_zeroRetractZ = 0;
     Numeric::Position m_zeroStart{ };
     Numeric::Position m_zeroHit{ };
     double m_probeZ = 0;

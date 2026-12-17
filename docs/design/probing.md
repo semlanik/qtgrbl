@@ -64,19 +64,24 @@ the old zero may be anything. With soft limits (`$20=1`, `$132` known) the
 distance stops short of machine Z -`$132`, because GRBL checks a probe's target
 too and answers ALARM:2 with a reset; no room at all is refused before motion.
 The return below is checked as well: a start above machine Z 0 by more than the
-report tolerance is refused, and a start within it (rebuilt from rounded
-reports) returns to Z 0.
+report tolerance is refused, and clearance must lie a thousandth of a mm above the
+plate thickness (above work Z 0 without a plate).
 The `[PRB:…:1]` contact must keep XY and lie within the travel. Then
-`G90 G53 G0 Z<start machine Z>` (a height known to be reachable), `G4 P0`, and
+`G90 G53 G0 Z<contact MZ − plate thickness + clearance>` (work Z = clearance
+above the new zero), capped at a height known to be clear: from a saved
+position, where the run started; when homed with the limits known
+(`ProbeSettings::ceilingZ` = `GrblJogController::zLowerLimit()`), the envelope
+top off the Z-top switch, unless the run started higher; under soft limits,
+machine Z 0. Unhomed without soft limits it is not capped. Then `G4 P0`, and
 `G10 L2 P0 Z<contact MZ − TLO − plate thickness>`: the zero goes into the
 active G54–G59 (EEPROM), computed from the report, not from where the machine
 stopped past the contact. A non-zero G92 Z would move that zero when a soft
-reset (any stop or cancel) clears G92, so `G92 Z<start − contact + plate>` at
-the start height sets it to 0; G92 X/Y stay. The modal restore ends it.
+reset (any stop or cancel) clears G92, so `G92 Z<retract MZ − contact + plate>` at
+the retract height sets it to 0; G92 X/Y stay. The modal restore ends it.
 ALARM:4 (already touching) and ALARM:5 (no contact) lock GRBL; nothing follows.
 GRBL sends ALARM:5 before its `[PRB:…:0]`, so the session ends on the alarm
-and sends no hold. The dialog keeps the plate thickness, distance and feed on
-every edit, so the toolbar button never probes with older values; the
+and sends no hold. The dialog keeps the clearance, plate thickness, distance and
+feed on every edit, so the toolbar button never probes with older values; the
 operation progress bar stays at 0 during Find Z 0.
 
 `GrblEngine::findZeroAtPosition(row)` runs it from a saved position's approach
@@ -93,7 +98,7 @@ error:37). GRBL syncs probing, so its ok comes after the motion and no `G4 P0`
 follows, and it always reports `[PRB:…:0|1]` first (`motion_control.c`).
 `:0` reached the approach height: the session probes
 `min(distance, approach − bottom)` (then the soft-limit clamp), so never below
-saved Z − 1 mm, and retracts to the approach height. `:1` touched something
+saved Z − 1 mm, and retracts to the probe clearance (capped as above). `:1` touched something
 that rose since the save (a longer tool, thicker stock, a clamp): that report
 is never taken as the zero; the session retracts to where the descent started
 (`G90 G53 G0`, `G4 P0`), restores the modes and ends with the reason through

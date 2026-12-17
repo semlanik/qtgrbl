@@ -790,6 +790,19 @@
     </message>
 </context>
 <context>
+    <name>GrblFindZero</name>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblnumeric.h" line="+87"/>
+        <source>Clearance must be above the plate thickness</source>
+        <translation>Безопасная высота должна быть больше толщины пластины</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Clearance must be above Z 0</source>
+        <translation>Безопасная высота должна быть выше Z 0</translation>
+    </message>
+</context>
+<context>
     <name>GrblMessagePopup</name>
     <message>
         <location filename="../QtGrbl/GrblMessagePopup.qml" line="+50"/>
@@ -1551,11 +1564,11 @@
     </message>
     <message>
         <location line="+4"/>
-        <source>Probe down at most %1 mm here and set work Z = %2 at the contact (set in the probe dialog)</source>
-        <translation>Опустить щуп здесь не более чем на %1 мм и задать рабочий Z = %2 в точке касания (настраивается в окне щупа)</translation>
+        <source>Probe down at most %1 mm here, set work Z = %2 at the contact and retract to Z %3 (set in the probe dialog)</source>
+        <translation>Опустить щуп здесь не более чем на %1 мм, задать рабочий Z = %2 в точке касания и отвести на Z %3 (настраивается в окне щупа)</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Jog</source>
         <translation>Перемещение</translation>
     </message>
@@ -1701,7 +1714,7 @@
 <context>
     <name>PositionsView</name>
     <message>
-        <location filename="../QtGrbl/JogControl/PositionsView.qml" line="+79"/>
+        <location filename="../QtGrbl/JogControl/PositionsView.qml" line="+80"/>
         <source>Wait for the current operation to finish</source>
         <translation>Дождитесь завершения текущей операции</translation>
     </message>
@@ -1741,17 +1754,17 @@
         <translation>Сохранить текущую машинную позицию (MPos)</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+162"/>
         <source>MPOS</source>
         <translation>МАШ.</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <source>/ WPOS</source>
-        <translation>/ РАБ.</translation>
+        <location line="-140"/>
+        <source>No saved positions</source>
+        <translation>Нет сохранённых позиций</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-10"/>
         <source>IN</source>
         <translation>ДЮЙМ</translation>
     </message>
@@ -1761,12 +1774,7 @@
         <translation>ММ</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>No saved positions</source>
-        <translation>Нет сохранённых позиций</translation>
-    </message>
-    <message>
-        <location line="+64"/>
+        <location line="+74"/>
         <source>Go</source>
         <translation>Перейти</translation>
     </message>
@@ -1796,7 +1804,12 @@
         <translation>Удалить</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+24"/>
+        <source>WPOS</source>
+        <translation>РАБ.</translation>
+    </message>
+    <message>
+        <location line="+47"/>
         <source>Show positions</source>
         <translation>Показать позиции</translation>
     </message>
@@ -1819,7 +1832,7 @@
 <context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+74"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+77"/>
         <source>Save probe grid</source>
         <translation>Сохранить сетку измерений</translation>
     </message>
@@ -1865,7 +1878,7 @@
         <translation>Безоп. Z / глубина Z</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+15"/>
         <source>Probe feed (mm/min)</source>
         <translation>Подача щупа (мм/мин)</translation>
     </message>
@@ -1876,8 +1889,8 @@
     </message>
     <message>
         <location line="+15"/>
-        <source>Find Z 0 at the current XY (uses the probe feed)</source>
-        <translation>Найти Z 0 в текущей точке XY (с подачей щупа)</translation>
+        <source>Find Z 0 at the current XY (uses the probe feed, then retracts to clearance Z)</source>
+        <translation>Найти Z 0 в текущей точке XY (с подачей щупа, затем отвод на безопасный Z)</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -1920,7 +1933,7 @@
         <translation>Найти Z 0</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+29"/>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
@@ -2008,7 +2021,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Для перемещения к сохранённой позиции поиск нуля по Z должен идти вверх.</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>The saved position or machine limits are not valid numbers.</source>
         <translation>Сохранённая позиция или пределы станка не являются допустимыми числами.</translation>
     </message>
@@ -2023,7 +2036,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Сохранённая позиция выше безопасной высоты Z.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+11"/>
         <source>Not enough room above the plate: increase the probe distance.</source>
         <translation>Недостаточно места над пластиной: увеличьте ход щупа.</translation>
     </message>
@@ -2192,7 +2205,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Файл не найден: %1</translation>
     </message>
     <message>
-        <location line="+151"/>
+        <location line="+158"/>
         <source>Wait for the current operation to finish</source>
         <translation>Дождитесь завершения текущей операции</translation>
     </message>
@@ -2490,14 +2503,14 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+52"/>
+        <location line="+64"/>
         <location line="+60"/>
         <location line="+21"/>
         <source>Invalid Find Z 0 approach</source>
         <translation>Некорректный подвод «Найти Z 0»</translation>
     </message>
     <message>
-        <location line="-124"/>
+        <location line="-136"/>
         <source>The machine moved away from the saved position</source>
         <translation>Станок ушёл с сохранённой позиции</translation>
     </message>
@@ -2517,19 +2530,19 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Ниже текущего положения не осталось хода по Z в пределах программных ограничений</translation>
     </message>
     <message>
-        <location line="+9"/>
-        <location line="+101"/>
-        <location line="+73"/>
+        <location line="+14"/>
+        <location line="+193"/>
         <source>Invalid Find Z 0 configuration</source>
         <translation>Недопустимые настройки «Найти Z 0»</translation>
     </message>
     <message>
-        <location line="-99"/>
+        <location line="-111"/>
         <source>Probe acknowledged without a probe report</source>
         <translation>Зондирование подтверждено без отчёта зонда</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+38"/>
+        <location line="+20"/>
         <location line="+14"/>
         <source>Invalid Find Z 0 result</source>
         <translation>Недопустимый результат «Найти Z 0»</translation>
@@ -2551,14 +2564,14 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Измерение не удалось или получен повторный результат</translation>
     </message>
     <message>
-        <location line="-222"/>
-        <location line="+231"/>
+        <location line="-234"/>
+        <location line="+243"/>
         <source>Malformed probe coordinates</source>
         <translation>Некорректные координаты щупа</translation>
     </message>
     <message>
-        <location line="-222"/>
-        <location line="+234"/>
+        <location line="-234"/>
+        <location line="+246"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation>Результат измерения вне ожидаемой позиции или хода</translation>
     </message>
@@ -2579,8 +2592,8 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Контроллер отклонил команду щупа</translation>
     </message>
     <message>
-        <location line="-193"/>
-        <location line="+228"/>
+        <location line="-205"/>
+        <location line="+240"/>
         <source>Probe acknowledged without a successful contact report</source>
         <translation>Команда щупа подтверждена без отчёта о касании</translation>
     </message>

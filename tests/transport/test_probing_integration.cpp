@@ -344,6 +344,8 @@ private slots:
     void refusedStartKeepsActiveJob();
     void cancelledConnectNotAnnounced();
     void travelRaisesThenMoves();
+    void findZeroRetractCeiling_data();
+    void findZeroRetractCeiling();
     void travelRaisesWhenAlreadyAtTop();
     void savePositionChecks();
     void savePositionConvertsInches();
@@ -1108,9 +1110,9 @@ void TestProbingIntegration::activityNamesTheOperation()
 }
 
 // Find Z 0 reads the machine state like a scan, probes down relative to the
-// current Z, returns to it in machine coordinates and stores the contact as
-// the active WCS's Z zero (G10 L2 P0, from the PRB report, not from where the
-// machine stopped past it).
+// current Z, returns to the probe clearance above the new zero in machine
+// coordinates and stores the contact as the active WCS's Z zero (G10 L2 P0,
+// from the PRB report, not from where the machine stopped past it).
 void TestProbingIntegration::findZeroSetsWorkZero()
 {
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
@@ -1121,13 +1123,14 @@ void TestProbingIntegration::findZeroSetsWorkZero()
     QVERIFY(!m_engine->busy());
     QVERIFY(!m_engine->probe()->findingZero());
     const QByteArrayList expected{ "$$", "$G", "$#", "G21 G90 G94 M5",
-                                   "G91 G38.2 Z-10.000000 F100.000000", "G90 G53 G0 Z35.000000",
+                                   "G91 G38.2 Z-10.000000 F100.000000", "G90 G53 G0 Z38.000000",
                                    "G4 P0",
                                    // Contact at MZ 33.5, TLO 0, plate 0.5: the
-                                   // new G54 Z puts work Z 0.5 at the contact.
+                                   // new G54 Z puts work Z 0.5 at the contact
+                                   // and retracts to work Z 5 (MZ 38).
                                    "G10 L2 P0 Z33.000000", "G21 G90 G94 G17 G0 F120.000000" };
     QCOMPARE(m_fake->commands.mid(0, expected.size()), expected);
-    QVERIFY(TestSupport::near(m_fake->position[2], 5)); // Back at the start.
+    QVERIFY(TestSupport::near(m_fake->position[2] + 30, 38)); // At clearance (work Z 5).
     QCOMPARE(m_fake->resetCount, 0);
     QVERIFY(!m_engine->probe()->hasMap()); // No scan, no map, nothing saved.
     // The zero the scan will check: G54 Z 33 (G92 and TLO are 0), at the
@@ -1789,6 +1792,33 @@ void TestProbingIntegration::travelRaisesThenMoves()
     QVERIFY(released);
     m_serial->release(this);
 }
+void TestProbingIntegration::findZeroRetractCeiling_data()
+{
+    QTest::addColumn<bool>("home");
+    QTest::addColumn<QByteArray>("retract");
+    // Contact at MZ -8, no plate, clearance 10: MZ 2, past the Z-top switch
+    // (MZ 0 after the pull-off). Homed: the envelope top (Z -1) instead.
+    QTest::newRow("homed") << true << QByteArray("G90 G53 G0 Z-1.000000");
+    // Not homed: machine Z says nothing about the switch; not capped.
+    QTest::newRow("not-homed") << false << QByteArray("G90 G53 G0 Z2.000000");
+}
+// GrblEngine::findZero() hands the session the jog envelope's top as the
+// retract ceiling only when homed with the limits known.
+void TestProbingIntegration::findZeroRetractCeiling()
+{
+    QFETCH(bool, home);
+    QFETCH(QByteArray, retract);
+    prepareTravel(-10, -20, -5, home);
+    m_fake->surfaceMz = -8;
+    m_engine->probe()->setPlateThickness(0);
+    m_engine->probe()->setSafeZ(10);
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QVERIFY2(m_fake->commands.contains(retract), m_fake->commands.join(" | ").constData());
+    QCOMPARE(m_fake->resetCount, 0);
+}
 // No "already high enough" shortcut: at the top the raise is still sent; it
 // plans no motion, and the first Idle report at the top completes it.
 void TestProbingIntegration::travelRaisesWhenAlreadyAtTop()
@@ -2033,6 +2063,13 @@ void TestProbingIntegration::travelErrorFollowsPlanner()
     QVERIFY(changed.size() > 0);
     QVERIFY(m_engine->travelRevision() != revision);
     m_engine->probe()->setPlateThickness(plate);
+    // Find Z 0 there would refuse a clearance not above the plate.
+    const double clearance = m_engine->probe()->safeZ();
+    m_engine->probe()->setSafeZ(plate);
+    QVERIFY2(m_engine->travelError(0).contains("Clearance must be above"),
+             qPrintable(m_engine->travelError(0)));
+    m_engine->probe()->setSafeZ(clearance);
+    QVERIFY2(m_engine->travelError(0).isEmpty(), qPrintable(m_engine->travelError(0)));
     changed.clear();
     emit GrblSerial::instance()->replyReceived(GrblResponse(QByteArray("$23=4\r\n")));
     QTRY_VERIFY(changed.size() > 0);
@@ -2057,11 +2094,12 @@ void TestProbingIntegration::approachProbesFromApproachHeight()
                                    "G90 G38.3 Z-51.000000 F"
                                            + Numeric::format(m_engine->jog()->feedRate()),
                                    "G91 G38.2 Z-10.000000 F100.000000",
-                                   "G90 G53 G0 Z-21.000000", "G4 P0",
+                                   // Contact at MZ -30.2, no plate, clearance 5 -> MZ -25.2.
+                                   "G90 G53 G0 Z-25.200000", "G4 P0",
                                    // Contact at MZ -30.2, TLO 0, no plate.
                                    "G10 L2 P0 Z-30.200000", "G21 G90 G94 G17 G0 F120.000000" };
     QCOMPARE(m_fake->commands.mid(0, expected.size()), expected);
-    QVERIFY(TestSupport::near(m_fake->position[2] + 30, -21)); // Back at the approach height.
+    QVERIFY(TestSupport::near(m_fake->position[2] + 30, -25.2)); // At clearance (work Z 5).
     QCOMPARE(seen, (QList<GrblActivity::Activity>{ GrblActivity::FindZero, GrblActivity::None }));
     QVERIFY(m_engine->probe()->zeroFound());
     QVERIFY(TestSupport::near(m_engine->probe()->zeroReference().machineZ, -30.2));

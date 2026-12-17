@@ -790,6 +790,19 @@
     </message>
 </context>
 <context>
+    <name>GrblFindZero</name>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblnumeric.h" line="+87"/>
+        <source>Clearance must be above the plate thickness</source>
+        <translation>Die Sicherheitshöhe muss über der Plattendicke liegen</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Clearance must be above Z 0</source>
+        <translation>Die Sicherheitshöhe muss über Z 0 liegen</translation>
+    </message>
+</context>
+<context>
     <name>GrblMessagePopup</name>
     <message>
         <location filename="../QtGrbl/GrblMessagePopup.qml" line="+50"/>
@@ -1547,11 +1560,11 @@
     </message>
     <message>
         <location line="+4"/>
-        <source>Probe down at most %1 mm here and set work Z = %2 at the contact (set in the probe dialog)</source>
-        <translation>Hier höchstens %1 mm nach unten tasten und am Kontakt Werkstück-Z = %2 setzen (im Tastdialog einstellbar)</translation>
+        <source>Probe down at most %1 mm here, set work Z = %2 at the contact and retract to Z %3 (set in the probe dialog)</source>
+        <translation>Hier höchstens %1 mm nach unten tasten, am Kontakt Werkstück-Z = %2 setzen und auf Z %3 zurückziehen (im Tastdialog einstellbar)</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Jog</source>
         <translation>Tippbetrieb</translation>
     </message>
@@ -1697,7 +1710,7 @@
 <context>
     <name>PositionsView</name>
     <message>
-        <location filename="../QtGrbl/JogControl/PositionsView.qml" line="+79"/>
+        <location filename="../QtGrbl/JogControl/PositionsView.qml" line="+80"/>
         <source>Wait for the current operation to finish</source>
         <translation>Den laufenden Vorgang abwarten</translation>
     </message>
@@ -1737,17 +1750,17 @@
         <translation>Aktuelle Maschinenposition (MPos) speichern</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+162"/>
         <source>MPOS</source>
         <translation>MPOS</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <source>/ WPOS</source>
-        <translation>/ WPOS</translation>
+        <location line="-140"/>
+        <source>No saved positions</source>
+        <translation>Keine gespeicherten Positionen</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-10"/>
         <source>IN</source>
         <translation>ZOLL</translation>
     </message>
@@ -1757,12 +1770,7 @@
         <translation>MM</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>No saved positions</source>
-        <translation>Keine gespeicherten Positionen</translation>
-    </message>
-    <message>
-        <location line="+64"/>
+        <location line="+74"/>
         <source>Go</source>
         <translation>Fahren</translation>
     </message>
@@ -1792,7 +1800,12 @@
         <translation>Löschen</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+24"/>
+        <source>WPOS</source>
+        <translation>WPOS</translation>
+    </message>
+    <message>
+        <location line="+47"/>
         <source>Show positions</source>
         <translation>Positionen einblenden</translation>
     </message>
@@ -1815,7 +1828,7 @@
 <context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+74"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+77"/>
         <source>Save probe grid</source>
         <translation>Tastraster speichern</translation>
     </message>
@@ -1861,7 +1874,7 @@
         <translation>Sicherheits-Z / Tiefe Z</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+15"/>
         <source>Probe feed (mm/min)</source>
         <translation>Tastvorschub (mm/min)</translation>
     </message>
@@ -1872,8 +1885,8 @@
     </message>
     <message>
         <location line="+15"/>
-        <source>Find Z 0 at the current XY (uses the probe feed)</source>
-        <translation>Z 0 an der aktuellen XY-Position finden (mit dem Tastvorschub)</translation>
+        <source>Find Z 0 at the current XY (uses the probe feed, then retracts to clearance Z)</source>
+        <translation>Z 0 an der aktuellen XY-Position finden (mit dem Tastvorschub, dann Rückzug auf Sicherheits-Z)</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -1916,7 +1929,7 @@
         <translation>Z 0 finden</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+29"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
@@ -2004,7 +2017,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Die Fahrt zu einer gespeicherten Position erfordert eine Z-Referenzfahrt nach oben.</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>The saved position or machine limits are not valid numbers.</source>
         <translation>Die gespeicherte Position oder die Maschinengrenzen sind keine gültigen Zahlen.</translation>
     </message>
@@ -2019,7 +2032,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Die gespeicherte Position liegt über der sicheren Z-Höhe.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+11"/>
         <source>Not enough room above the plate: increase the probe distance.</source>
         <translation>Zu wenig Platz über der Platte: den Tastweg vergrößern.</translation>
     </message>
@@ -2188,7 +2201,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Datei nicht gefunden: %1</translation>
     </message>
     <message>
-        <location line="+151"/>
+        <location line="+158"/>
         <source>Wait for the current operation to finish</source>
         <translation>Den laufenden Vorgang abwarten</translation>
     </message>
@@ -2486,14 +2499,14 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+52"/>
+        <location line="+64"/>
         <location line="+60"/>
         <location line="+21"/>
         <source>Invalid Find Z 0 approach</source>
         <translation>Ungültige Anfahrt für „Z 0 finden“</translation>
     </message>
     <message>
-        <location line="-124"/>
+        <location line="-136"/>
         <source>The machine moved away from the saved position</source>
         <translation>Die Maschine hat die gespeicherte Position verlassen</translation>
     </message>
@@ -2513,19 +2526,19 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Innerhalb der Software-Endschalter ist unter der aktuellen Position kein Z-Weg mehr frei</translation>
     </message>
     <message>
-        <location line="+9"/>
-        <location line="+101"/>
-        <location line="+73"/>
+        <location line="+14"/>
+        <location line="+193"/>
         <source>Invalid Find Z 0 configuration</source>
         <translation>Ungültige Einstellungen für „Z 0 finden“</translation>
     </message>
     <message>
-        <location line="-99"/>
+        <location line="-111"/>
         <source>Probe acknowledged without a probe report</source>
         <translation>Antasten ohne Tasterbericht bestätigt</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+38"/>
+        <location line="+20"/>
         <location line="+14"/>
         <source>Invalid Find Z 0 result</source>
         <translation>Ungültiges Ergebnis von „Z 0 finden“</translation>
@@ -2547,14 +2560,14 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Antasten fehlgeschlagen oder doppeltes Ergebnis empfangen</translation>
     </message>
     <message>
-        <location line="-222"/>
-        <location line="+231"/>
+        <location line="-234"/>
+        <location line="+243"/>
         <source>Malformed probe coordinates</source>
         <translation>Fehlerhafte Tastkoordinaten</translation>
     </message>
     <message>
-        <location line="-222"/>
-        <location line="+234"/>
+        <location line="-234"/>
+        <location line="+246"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation>Das Tastergebnis liegt außerhalb der erwarteten Position oder des Wegs</translation>
     </message>
@@ -2575,8 +2588,8 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Der Controller hat einen Tastbefehl abgelehnt</translation>
     </message>
     <message>
-        <location line="-193"/>
-        <location line="+228"/>
+        <location line="-205"/>
+        <location line="+240"/>
         <source>Probe acknowledged without a successful contact report</source>
         <translation>Tastbefehl ohne erfolgreiche Kontaktmeldung bestätigt</translation>
     </message>

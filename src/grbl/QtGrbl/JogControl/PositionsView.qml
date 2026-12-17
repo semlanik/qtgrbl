@@ -33,9 +33,10 @@ import BlueprintTheme
 
 // Saved machine positions (GrblEngine.positions, MPos in mm): Save adds the
 // current one (GrblEngine.savePosition(), idle only); each row has an
-// editable name, Go, Keep (persistent) and delete over its MPos and WPos in
-// the report units. Go raises Z to the top, then moves XY (GrblEngine.goToPosition()); when that ends without an error,
-// a prompt offers Find Z 0 there (GrblEngine.findZeroAtPosition()). The two
+// editable name, Go, Keep (persistent) and delete over a labelled MPos line
+// (small) and WPos line in the report units (MM/IN beside Save). Go raises Z to the top, then
+// moves XY (GrblEngine.goToPosition()); when that ends without an error, a
+// prompt offers Find Z 0 there (GrblEngine.findZeroAtPosition()). The two
 // are separate operations: nothing runs while the prompt is open.
 // The section is the left panel's last and adds nothing to the window's
 // minimum height: it lives in the rest of the panel (room), its list in whole
@@ -60,9 +61,9 @@ Item {
     // mm per reported unit ($13), for showing the entries (mm).
     readonly property real scale: engine.jog.reportInches ? 25.4 : 1
     readonly property int decimals: engine.jog.reportInches ? 4 : 3
-    // A row: the name line (two cells) over MPos and WPos (one cell); one
-    // empty cell between rows.
-    readonly property int rowHeight: 3 * Theme.grid
+    // A row: the name line (two cells) over the MPos line and the WPos line
+    // (one cell each); one empty cell between rows.
+    readonly property int rowHeight: 4 * Theme.grid
     readonly property int rowPitch: rowHeight + Theme.grid
     // Where the list starts, below the heading and the Save row.
     readonly property int listY: section.bodyY + Theme.controlHeight + Theme.grid
@@ -152,28 +153,12 @@ Item {
                     }
                 }
             }
-            // The legend of the rows' second line, as in the Position panel.
-            Row {
+            // The report units ($13) of the rows' coordinates.
+            Text {
                 anchors { right: parent.right; verticalCenter: saveButton.verticalCenter }
-                spacing: Theme.padding
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("MPOS")
-                    color: Theme.ink
-                    font { family: Theme.monoFamily; pointSize: Theme.smallFontSize; letterSpacing: 1.5 }
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("/ WPOS")
-                    color: Theme.dimInk
-                    font { family: Theme.monoFamily; pointSize: Theme.captionFontSize; letterSpacing: 1.5 }
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.engine.jog.reportInches ? qsTr("IN") : qsTr("MM")
-                    color: Theme.dimInk
-                    font { family: Theme.monoFamily; pointSize: Theme.captionFontSize; letterSpacing: 1.5 }
-                }
+                text: root.engine.jog.reportInches ? qsTr("IN") : qsTr("MM")
+                color: Theme.dimInk
+                font { family: Theme.monoFamily; pointSize: Theme.captionFontSize; letterSpacing: 1.5 }
             }
             Text {
                 y: root.listY - section.bodyY
@@ -302,22 +287,59 @@ Item {
                             root.engine.positions.remove(entry.index)
                         }
                     }
-                    // X, Y, Z of MPos (ink), then of WPos (dimmed), four cells each.
-                    Row {
-                        y: Theme.controlHeight
-                        height: Theme.grid
-                        Repeater {
-                            model: entry.machine.concat(entry.work)
+                    // MPos (small, dimmed) over WPos: a caption cell, then
+                    // X, Y and Z, each a letter and its value. A constant
+                    // model: the status polls only rebind the texts.
+                    Repeater {
+                        model: 2
+                        Row {
+                            id: line
+                            required property int index
+                            readonly property bool machine: index === 0
+                            readonly property var values: machine ? entry.machine : entry.work
+                            readonly property real pointSize: machine ? Theme.captionFontSize
+                                                                      : Theme.smallFontSize
+                            readonly property color color: machine ? Theme.dimInk : Theme.ink
+                            y: Theme.controlHeight + index * Theme.grid
+                            height: Theme.grid
                             Text {
-                                required property int index
-                                required property real modelData
-                                width: 4 * Theme.grid
+                                width: 3 * Theme.grid
                                 height: Theme.grid
                                 verticalAlignment: Text.AlignVCenter
-                                horizontalAlignment: Text.AlignRight
-                                text: root.format(modelData)
-                                color: index < 3 ? Theme.ink : Theme.dimInk
-                                font { family: Theme.monoFamily; pointSize: Theme.smallFontSize }
+                                text: line.machine ? qsTr("MPOS") : qsTr("WPOS")
+                                color: line.color
+                                font { family: Theme.monoFamily; pointSize: Theme.captionFontSize; letterSpacing: 1.5 }
+                            }
+                            Repeater {
+                                model: ["X", "Y", "Z"]
+                                Item {
+                                    id: axis
+                                    required property int index
+                                    required property string modelData
+                                    width: 7 * Theme.grid
+                                    height: Theme.grid
+                                    // The letter, then the value column (five
+                                    // cells: up to -12345.6789).
+                                    Text {
+                                        x: Theme.grid
+                                        width: Theme.grid
+                                        height: Theme.grid
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: axis.modelData
+                                        color: line.color
+                                        font { family: Theme.monoFamily; pointSize: line.pointSize }
+                                    }
+                                    Text {
+                                        x: 2 * Theme.grid
+                                        width: 5 * Theme.grid
+                                        height: Theme.grid
+                                        verticalAlignment: Text.AlignVCenter
+                                        horizontalAlignment: Text.AlignRight
+                                        text: root.format(line.values[axis.index])
+                                        color: line.color
+                                        font { family: Theme.monoFamily; pointSize: line.pointSize }
+                                    }
+                                }
                             }
                         }
                     }

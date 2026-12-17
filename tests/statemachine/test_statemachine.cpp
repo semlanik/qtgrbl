@@ -260,6 +260,7 @@ public:
         inputs.homed = homed;
         inputs.jogFeed = 250;
         inputs.zeroDistance = 10;
+        inputs.safeZ = 5;
         return QtGrbl::planPositionTravel(inputs).error;
     }
     void bump()
@@ -1221,6 +1222,7 @@ void TestStateMachine::findZeroControls()
     auto *engine = QtGrbl::GrblEngine::instance();
     auto *probe = engine->probe();
     const auto restore = qScopeGuard([probe] {
+        probe->setSafeZ(5);
         probe->setPlateThickness(0);
         probe->setZeroDistance(10);
         probe->setFeedRate(100);
@@ -1272,9 +1274,10 @@ void TestStateMachine::findZeroControls()
     auto *closeButton = find(content, "probeCloseButton");
     QVERIFY(closeButton && closeButton->isEnabled());
     auto *dialogButton = find(content, "probeFindZeroButton");
+    auto *clearance = find(content, "probeClearance");
     auto *plate = find(content, "zeroPlateThickness");
     auto *distance = find(content, "zeroDistance");
-    QVERIFY(dialogButton && plate && distance);
+    QVERIFY(dialogButton && clearance && plate && distance);
     // Probe grid waits for Find Z 0, and the dialog says so.
     auto *zeroState = find(content, "probeZeroState");
     auto *gridButton = find(content, "probeGridButton");
@@ -1297,6 +1300,9 @@ void TestStateMachine::findZeroControls()
     plate->setProperty("text", "1,5"); // Not a C number.
     QVERIFY(!dialog->property("zeroFieldsValid").toBool());
     plate->setProperty("text", "1.5");
+    clearance->setProperty("text", "1.5"); // Not above plate thickness.
+    QVERIFY(!dialog->property("zeroFieldsValid").toBool());
+    clearance->setProperty("text", "6.5");
     distance->setProperty("text", "0");
     QVERIFY(!dialog->property("zeroFieldsValid").toBool());
     distance->setProperty("text", "");
@@ -1305,6 +1311,7 @@ void TestStateMachine::findZeroControls()
     QVERIFY(dialog->property("zeroFieldsValid").toBool());
     // A click hands the values to the controller, then asks the engine.
     QVERIFY(QMetaObject::invokeMethod(dialogButton, "clicked"));
+    QCOMPARE(probe->safeZ(), 6.5);
     QCOMPARE(probe->plateThickness(), 1.5);
     QCOMPARE(probe->zeroDistance(), 4.0);
     QVERIFY2(engine->error().contains("Connect"), qPrintable(engine->error()));
@@ -1322,12 +1329,14 @@ void TestStateMachine::findZeroControls()
         for (const char c : text)
             QTest::keyClick(window, c);
     };
+    type(clearance, "25");
     type(plate, "19.5");
     type(distance, "7");
     type(feed, "20");
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QTRY_VERIFY(!dialog->findChild<QQuickItem *>("probeView"));
+    QCOMPARE(probe->safeZ(), 25.0);
     QCOMPARE(probe->plateThickness(), 19.5);
     QCOMPARE(probe->zeroDistance(), 7.0);
     QCOMPARE(probe->feedRate(), 20.0);

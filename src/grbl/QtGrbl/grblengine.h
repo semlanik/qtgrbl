@@ -185,6 +185,8 @@ private:
     QString automaticMapPath() const;
     // mm per reported unit ($13).
     double reportScale() const;
+    // ProbeSettings::ceilingZ for Find Z 0's retract: NaN unless homed.
+    double retractCeiling() const;
     // The last reported MPos in mm, whatever $13 says.
     Numeric::Position machinePosition() const;
     // planPositionTravel() from the GUI models.

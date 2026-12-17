@@ -180,8 +180,9 @@ Window {
                             enabled: !GrblEngine.busy
                             ToolTip.visible: hovered
                             ToolTip.delay: 600
-                            ToolTip.text: qsTr("Probe down at most %1 mm here and set work Z = %2 at the contact (set in the probe dialog)")
+                            ToolTip.text: qsTr("Probe down at most %1 mm here, set work Z = %2 at the contact and retract to Z %3 (set in the probe dialog)")
                                           .arg(GrblEngine.probe.zeroDistance).arg(GrblEngine.probe.plateThickness)
+                                          .arg(GrblEngine.probe.safeZ)
                             onClicked: {
                                 GrblEngine.findZero();
                             }

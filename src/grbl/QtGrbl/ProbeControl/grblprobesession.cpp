@@ -271,11 +271,23 @@ bool GrblProbeSession::beginFindZero(const ProbeSettings &settings, const Machin
     }
     // As GrblProbeController's setters bound them; NaN fails every check.
     if (Numeric::format(travel).isEmpty() || Numeric::format(m_zeroStart[2]).isEmpty()
-        || Numeric::format(top).isEmpty()
+        || Numeric::format(top).isEmpty() || Numeric::format(settings.safeZ).isEmpty()
+        || !(std::isfinite(settings.safeZ) && std::abs(settings.safeZ) <= 1e9)
+        // The contact is never above the start (beyond the tolerance) and
+        // the plate is not negative: this bounds the retract.
+        || Numeric::format(m_zeroStart[2] + context.positionTolerance(2) + settings.safeZ).isEmpty()
+        || (!std::isnan(settings.ceilingZ) && !std::isfinite(settings.ceilingZ))
         || !(settings.feedRate >= 0.000001 && settings.feedRate <= 1e9)
         || !(settings.plateThickness >= 0 && settings.plateThickness <= 1000)
         || !(travel / settings.feedRate * 60 + 15 <= 86400)) {
         setError(tr("Invalid Find Z 0 configuration"));
+        return false;
+    }
+    // Retracting to clearance must lift off the contact rather than drive
+    // into the plate or workpiece.
+    const QString clearanceError = Numeric::clearanceError(settings.safeZ, settings.plateThickness);
+    if (!clearanceError.isEmpty()) {
+        setError(clearanceError);
         return false;
     }
     if (!std::isnan(settings.approachZ)
@@ -372,14 +384,26 @@ void GrblProbeSession::zeroFinished()
             abort(tr("Probe acknowledged without a successful contact report"));
             return;
         }
-        // Back to the start (or approach) height, a position known to be
-        // reachable.
-        const auto start = Numeric::format(m_zeroStart[2]);
-        if (start.isEmpty()) {
-            abort(tr("Invalid Find Z 0 configuration"));
+        // Retract to the probe clearance (work Z = safeZ) above the new work
+        // Z 0, no higher than a height known to be clear: from a saved
+        // position, the envelope top the descent started at; when homed, the
+        // envelope top (off the Z-top switch, which sits at machine Z 0 after
+        // the $27 pull-off), unless the run started higher; under soft
+        // limits, machine Z 0, so GRBL never raises ALARM:2 before the zero
+        // is stored.
+        m_zeroRetractZ = m_zeroHit[2] - m_settings.plateThickness + m_settings.safeZ;
+        if (zeroApproach())
+            m_zeroRetractZ = std::min(m_zeroRetractZ, m_zeroTop);
+        if (std::isfinite(m_settings.ceilingZ))
+            m_zeroRetractZ = std::min(m_zeroRetractZ, std::max(m_zeroTop, m_settings.ceilingZ));
+        if (m_context.softLimits && m_context.maxTravel[2] > 0)
+            m_zeroRetractZ = std::min(m_zeroRetractZ, 0.0);
+        const auto retract = Numeric::format(m_zeroRetractZ);
+        if (retract.isEmpty()) {
+            abort(tr("Invalid Find Z 0 result"));
             return;
         }
-        request("G90 G53 G0 Z" + start, Phase::ZeroRetract);
+        request("G90 G53 G0 Z" + retract, Phase::ZeroRetract);
         break;
     }
     case Phase::ZeroRetract:
@@ -404,10 +428,10 @@ void GrblProbeSession::zeroFinished()
     }
     case Phase::ZeroWcs:
         // A soft reset (any stop or cancel) clears G92 and would move this
-        // zero by its Z: move it into the WCS too. At the start height,
+        // zero by its Z: move it into the WCS too. At the retract height,
         // G92 Z<work Z without G92> leaves G92 Z at 0.
         if (m_context.g92Offset()[2] != 0) {
-            const auto workZ = Numeric::format(m_zeroStart[2] - m_zeroHit[2]
+            const auto workZ = Numeric::format(m_zeroRetractZ - m_zeroHit[2]
                                                + m_settings.plateThickness);
             if (workZ.isEmpty()) {
                 abort(tr("Invalid Find Z 0 result"));

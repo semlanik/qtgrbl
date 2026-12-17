@@ -54,8 +54,8 @@ GrblEngine::GrblEngine(QObject *parent)
     m_positions->setSettingsPath(GrblLanguage::settingsPath());
     // planTravel()'s inputs, for travelError(): homing, the settings ($23,
     // $110-$112, $130-$132; the jog limits follow them first, connected in
-    // the jog controller's constructor), the jog feed, the probe distance and
-    // plate, and the language of the message.
+    // the jog controller's constructor), the jog feed, the probe distance,
+    // plate and clearance, and the language of the message.
     const auto newTravelRevision = [this] {
         ++m_travelRevision;
         emit travelInputsChanged();
@@ -265,9 +265,15 @@ void GrblEngine::startProbing()
 }
 void GrblEngine::findZero()
 {
-    toController([controller = m_controller.get(), settings = m_probe->settings()] {
-        controller->findZero(settings);
-    });
+    auto settings = m_probe->settings();
+    settings.ceilingZ = retractCeiling();
+    toController([controller = m_controller.get(), settings] { controller->findZero(settings); });
+}
+double GrblEngine::retractCeiling() const
+{
+    // Homed with $130-$132 known: the jog envelope's top, off the Z-top
+    // switch (zLowerLimit: GrblJogController names limits by magnitude).
+    return m_homed && m_jog->limitsKnown() ? double(m_jog->zLowerLimit()) : qQNaN();
 }
 double GrblEngine::reportScale() const
 {
@@ -303,6 +309,7 @@ TravelPlan GrblEngine::planTravel(const SavedPosition &position) const
     inputs.jogFeed = m_jog->feedRate();
     inputs.zeroDistance = m_probe->zeroDistance();
     inputs.plateThickness = m_probe->plateThickness();
+    inputs.safeZ = m_probe->safeZ();
     return planPositionTravel(inputs);
 }
 QString GrblEngine::travelError(int row) const
@@ -397,6 +404,7 @@ bool GrblEngine::findZeroAtPosition(int row)
     settings.approachZ = plan->approachZ;
     settings.bottomZ = plan->bottomZ;
     settings.approachFeed = plan->approachFeed;
+    // No ceilingZ: the session retracts no higher than this top anyway.
     toController([controller = m_controller.get(), settings] { controller->findZero(settings); });
     return true;
 }

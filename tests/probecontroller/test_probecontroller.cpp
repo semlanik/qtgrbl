@@ -69,12 +69,14 @@ private slots:
     void findZeroSetsWorkZ();
     void findZeroKeepsMap();
     void findZeroSoftLimits();
+    void findZeroRequiresClearanceAbovePlate();
     void findZeroRejectsBadContact_data();
     void findZeroRejectsBadContact();
     void findZeroIsExclusive();
     void zeroApproachLines_data();
     void zeroApproachLines();
-    void zeroApproachRetractsToApproach();
+    void zeroApproachRetractsToClearance();
+    void zeroRetractStaysBelowCeiling();
     void zeroApproachContactAborts();
     void zeroApproachNeedsReport();
     void zeroApproachAtStartSkipsDescent();
@@ -545,10 +547,12 @@ void TestProbeController::findZeroSetsWorkZ_data()
     QTest::addColumn<double>("tlo");
     QTest::addColumn<bool>("inches");
     QTest::addColumn<double>("plate");
-    QTest::newRow("plain") << 0.0 << 0.0 << false << 0.0;
-    QTest::newRow("plate") << 0.0 << 0.0 << false << 1.5;
-    QTest::newRow("g92-tlo") << 7.25 << -2.0 << false << 0.8;
-    QTest::newRow("inch-reports") << -3.0 << 1.27 << true << 0.5;
+    QTest::addColumn<double>("clearance");
+    QTest::newRow("plain") << 0.0 << 0.0 << false << 0.0 << 5.0;
+    QTest::newRow("plate") << 0.0 << 0.0 << false << 1.5 << 5.0;
+    QTest::newRow("custom-clearance") << 0.0 << 0.0 << false << 1.5 << 9.0;
+    QTest::newRow("g92-tlo") << 7.25 << -2.0 << false << 0.8 << 5.0;
+    QTest::newRow("inch-reports") << -3.0 << 1.27 << true << 0.5 << 4.2;
 }
 void TestProbeController::findZeroSetsWorkZ()
 {
@@ -556,7 +560,9 @@ void TestProbeController::findZeroSetsWorkZ()
     QFETCH(double, tlo);
     QFETCH(bool, inches);
     QFETCH(double, plate);
+    QFETCH(double, clearance);
     TestSupport::ProbeHarness probe;
+    probe.setSafeZ(clearance);
     probe.setPlateThickness(plate);
     probe.setZeroDistance(12);
     probe.setFeedRate(80);
@@ -570,10 +576,12 @@ void TestProbeController::findZeroSetsWorkZ()
     QVERIFY(!probe.findingZero());
     QVERIFY(probe.error().isEmpty());
     const auto &t = run.transcript;
+    const double hitMm = std::round(hitZ / state.reportScale * 1e15) / 1e15 * state.reportScale;
+    const double retractZ = hitMm - plate + clearance;
     QCOMPARE(t.value(0), QByteArray("G21 G90 G94 M5"));
     QCOMPARE(t.value(1), QByteArray("G91 G38.2 Z-12.000000 F80.000000"));
     QVERIFY2(t.value(2).startsWith("G90 G53 G0 Z"), t.value(2).constData());
-    QVERIFY(TestSupport::near(TestSupport::word(t.value(2), 'Z'), startZ, 0.002));
+    QVERIFY(TestSupport::near(TestSupport::word(t.value(2), 'Z'), retractZ, 1e-5));
     QCOMPARE(t.value(3), QByteArray("G4 P0"));
     QVERIFY2(t.value(4).startsWith("G10 L2 P0 Z"), t.value(4).constData());
     int next = 5;
@@ -589,9 +597,13 @@ void TestProbeController::findZeroSetsWorkZ()
     }
     QCOMPARE(t.value(next), state.restoreModes());
     QCOMPARE(t.size(), next + 1);
-    const double hitMm = std::round(hitZ / state.reportScale * 1e15) / 1e15 * state.reportScale;
     QVERIFY2(TestSupport::near(hitMm - wcs - g92 - tloMm, plate, 1e-5),
              qPrintable(QString::number(hitMm - wcs - g92 - tloMm, 'g', 12)));
+    // The retract leaves the tool at work Z = clearance.
+    QVERIFY2(TestSupport::near(TestSupport::word(t.value(2), 'Z') - wcs - g92 - tloMm, clearance,
+                               1e-5),
+             qPrintable(QString::number(TestSupport::word(t.value(2), 'Z') - wcs - g92 - tloMm, 'g',
+                                        12)));
     // A soft reset clears G92: the zero must not move.
     QVERIFY(TestSupport::near(g92, 0, 1e-5));
     QVERIFY(TestSupport::near(hitMm - wcs - tloMm, plate, 1e-5));
@@ -663,19 +675,24 @@ void TestProbeController::findZeroSoftLimits()
     QVERIFY(!probe.busy());
     QVERIFY(!probe.error().isEmpty());
     QCOMPARE(commands.size(), 0);
-    // The return to the start is checked against the soft limits too: a
-    // start rebuilt from rounded reports just above machine Z 0 returns to 0
-    // (G53 Z0.0004 would be ALARM:2 and a reset before the zero is set).
+    // The retract to clearance is checked against the soft limits too: contact
+    // at machine Z -3 with 5 mm clearance would retract to +2 (ALARM:2 and a
+    // reset before the zero is set), so it stops at machine Z 0.
     run = runFindZero(probe, zeroSnapshot(0.0004, 2, 0, false, true, 40), -3);
     QVERIFY2(run.zeroSet, qPrintable(probe.error()));
     QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z0.000000"));
-    // G92 is set at the height actually returned to: work Z = 0 + 3 + plate.
+    // G92 is set at the height actually returned to: work Z = 0 - (-3) + plate.
     QCOMPARE(run.transcript.value(5), QByteArray("G92 Z3.000000"));
     for (const auto &line : run.transcript)
-        QVERIFY2(!line.contains("Z0.0004"), line.constData());
-    // Without soft limits, the start itself.
+        QVERIFY2(!line.contains("Z0.0004") && !line.contains("Z2.000000"), line.constData());
+    // When clearance fits inside the soft limits, retract to clearance itself.
+    run = runFindZero(probe, zeroSnapshot(-8, 2, 0, false, true, 40), -11);
+    QVERIFY2(run.zeroSet, qPrintable(probe.error()));
+    QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z-6.000000"));
+    QCOMPARE(run.transcript.value(5), QByteArray("G92 Z5.000000"));
+    // Without soft limits, clearance above machine Z 0 is not clamped.
     run = runFindZero(probe, zeroSnapshot(0.0004, 0, 0, false, false, 40), -3);
-    QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z0.000400"));
+    QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z2.000000"));
     // Clearly above the envelope: refused before any motion.
     commands.clear();
     QVERIFY(!probe.beginFindZero(zeroSnapshot(1, 0, 0, false, true, 40)));
@@ -694,6 +711,56 @@ void TestProbeController::findZeroSoftLimits()
     QVERIFY(running.consume("<Run|MPos:10.123,-20.765,-4>"));
     QVERIFY(!probe.beginFindZero(running));
     QCOMPARE(commands.size(), 0);
+}
+// Retracting to clearance must always lift off the contact, never move into
+// the plate or workpiece.
+void TestProbeController::findZeroRequiresClearanceAbovePlate()
+{
+    TestSupport::ProbeHarness probe;
+    QSignalSpy commands(probe.session(), &QtGrbl::GrblProbeSession::commandRequested);
+    const auto state = zeroSnapshot(-4);
+
+    // Without a plate: clearance must be above Z 0.
+    probe.setPlateThickness(0);
+    for (double bad : { 0.0, -1.0 }) {
+        probe.setSafeZ(bad);
+        QVERIFY(!probe.beginFindZero(state));
+        QVERIFY(!probe.busy());
+        QVERIFY2(probe.error().contains("Z 0"), qPrintable(probe.error()));
+        QCOMPARE(commands.size(), 0);
+    }
+
+    // With a plate: clearance must be above the plate thickness.
+    probe.setPlateThickness(5.0);
+    // 5.0000001 would format to the contact's own height: no lift at all.
+    for (double bad : { 5.0000001, 5.0, 4.9, 0.0, -1.0 }) {
+        probe.setSafeZ(bad);
+        QVERIFY(!probe.beginFindZero(state));
+        QVERIFY(!probe.busy());
+        QVERIFY2(probe.error().contains("plate thickness"), qPrintable(probe.error()));
+        QCOMPARE(commands.size(), 0);
+    }
+
+    // A thousandth above, as typed, is a lift.
+    probe.setSafeZ(5.001);
+    QVERIFY2(probe.beginFindZero(state), qPrintable(probe.error()));
+    probe.abort("done");
+    commands.clear();
+
+    // Non-finite clearance is rejected as an invalid configuration.
+    auto settings = probe.settings();
+    settings.safeZ = std::numeric_limits<double>::quiet_NaN();
+    QVERIFY(!probe.session()->beginFindZero(settings, state));
+    QVERIFY(!probe.busy());
+    QVERIFY(!probe.error().isEmpty());
+    QCOMPARE(commands.size(), 0);
+
+    // Above the plate: succeeds and retracts to work Z = safeZ.
+    probe.setSafeZ(8.0);
+    const auto run = runFindZero(probe, state, -9.0);
+    QVERIFY2(run.zeroSet, qPrintable(probe.error()));
+    // Contact -9, plate 5 -> work Z 0 at -14 -> clearance Z 8 at -6.
+    QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z-6.000000"));
 }
 void TestProbeController::findZeroRejectsBadContact_data()
 {
@@ -808,13 +875,14 @@ void TestProbeController::zeroApproachLines()
         QVERIFY2(travel > 1.99 && travel < 2, t.value(2).constData());
     }
 }
-// The retract goes back to the approach height, where the probe started,
-// and a G92 Z is set there; the zero is the contact's.
-void TestProbeController::zeroApproachRetractsToApproach()
+// The retract goes to the probe clearance (work Z = safeZ) above the new
+// zero, not back to the approach height, and a G92 Z is set there.
+void TestProbeController::zeroApproachRetractsToClearance()
 {
     TestSupport::ProbeHarness probe;
     probe.setZeroDistance(12);
     probe.setPlateThickness(0.5);
+    probe.setSafeZ(5);
     const auto state = zeroSnapshot(-4.2, 7.25);
     const auto settings = approachSettings(probe, -8, -16);
     const auto run = runFindZero(probe, state, -11.3, { }, true, &settings);
@@ -823,11 +891,12 @@ void TestProbeController::zeroApproachRetractsToApproach()
     // The work Z counts the G92 Z too: -8 - (-30.5 + 7.25).
     QCOMPARE(t.value(1), QByteArray("G90 G38.3 Z15.250000 F300.000000"));
     QCOMPARE(t.value(2), QByteArray("G91 G38.2 Z-8.000000 F100.000000"));
-    QCOMPARE(t.value(3), QByteArray("G90 G53 G0 Z-8.000000"));
+    // Contact -11.3, plate 0.5 -> zero -11.8 -> clearance 5 at machine Z -6.8.
+    QCOMPARE(t.value(3), QByteArray("G90 G53 G0 Z-6.800000"));
     QCOMPARE(t.value(4), QByteArray("G4 P0"));
     QCOMPARE(t.value(5), QByteArray("G10 L2 P0 Z-11.800000"));
-    // At the approach height: work Z = -8 - (-11.3) + 0.5.
-    QCOMPARE(t.value(6), QByteArray("G92 Z3.800000"));
+    // At the clearance height: work Z = -6.8 - (-11.3) + 0.5 = 5.
+    QCOMPARE(t.value(6), QByteArray("G92 Z5.000000"));
     QCOMPARE(t.value(7), state.restoreModes());
     QCOMPARE(t.size(), 8);
     QVERIFY(TestSupport::near(probe.zeroReference().machineZ, -11.8, 1e-9));
@@ -837,6 +906,43 @@ void TestProbeController::zeroApproachRetractsToApproach()
     QVERIFY(!probe.busy());
     for (const auto &line : past.transcript)
         QVERIFY2(!line.startsWith("G10") && !line.startsWith("G92"), line.constData());
+}
+// The clearance retract never rises above a height known to be clear: the
+// Z-top switch sits at machine Z 0 after homing pulled off by $27.
+void TestProbeController::zeroRetractStaysBelowCeiling()
+{
+    TestSupport::ProbeHarness probe;
+    probe.setSafeZ(10);
+    probe.setPlateThickness(0);
+    probe.setZeroDistance(12);
+    // Homed: no higher than the envelope top (contact -8 + 10 = 2 -> -1).
+    auto settings = probe.settings();
+    settings.ceilingZ = -1;
+    auto run = runFindZero(probe, zeroSnapshot(-5), -8, { }, true, &settings);
+    QVERIFY2(run.zeroSet, qPrintable(probe.error()));
+    QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z-1.000000"));
+    // Started inside the pull-off band: back to the start, never lower.
+    run = runFindZero(probe, zeroSnapshot(-0.5), -3, { }, true, &settings);
+    QVERIFY2(run.zeroSet, qPrintable(probe.error()));
+    QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z-0.500000"));
+    // Below the ceiling: the clearance itself.
+    run = runFindZero(probe, zeroSnapshot(-20), -25, { }, true, &settings);
+    QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z-15.000000"));
+    // Not homed ($20=0, no ceiling): machine Z means nothing, not clamped.
+    run = runFindZero(probe, zeroSnapshot(-5), -8);
+    QVERIFY2(run.zeroSet, qPrintable(probe.error()));
+    QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z2.000000"));
+    // From a saved position: no higher than where the descent started.
+    const auto approach = approachSettings(probe, -8, -16);
+    run = runFindZero(probe, zeroSnapshot(-4.2, 7.25), -11.3, { }, true, &approach);
+    QVERIFY2(run.zeroSet, qPrintable(probe.error() + " | " + run.transcript.join(" | ")));
+    QCOMPARE(run.transcript.value(3), QByteArray("G90 G53 G0 Z-4.200000"));
+    // At that height: work Z = -4.2 - (-11.3) + 0 = 7.1.
+    QCOMPARE(run.transcript.value(6), QByteArray("G92 Z7.100000"));
+    // A non-finite ceiling (other than NaN) is a broken configuration.
+    settings.ceilingZ = std::numeric_limits<double>::infinity();
+    QVERIFY(!probe.session()->beginFindZero(settings, zeroSnapshot(-5)));
+    QVERIFY(!probe.busy());
 }
 // Something in the way above the saved position (a longer tool, thicker
 // stock, a clamp): the descent's G38.3 stops on contact. Find Z 0 ends with
@@ -962,7 +1068,7 @@ void TestProbeController::zeroWithoutApproachUnchanged()
     const auto run = runFindZero(probe, state, -11.3);
     QVERIFY(run.zeroSet);
     QCOMPARE(run.transcript.value(1), QByteArray("G91 G38.2 Z-12.000000 F80.000000"));
-    QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z-4.200000"));
+    QCOMPARE(run.transcript.value(2), QByteArray("G90 G53 G0 Z-6.300000"));
     for (const auto &line : run.transcript)
         QVERIFY2(!line.contains("G38.3"), line.constData());
 }

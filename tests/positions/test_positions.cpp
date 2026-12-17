@@ -54,6 +54,7 @@ TravelInputs base()
     in.jogFeed = 300;
     in.zeroDistance = 10;
     in.plateThickness = 2;
+    in.safeZ = 5;
     return in;
 }
 } // namespace
@@ -128,6 +129,21 @@ private slots:
         QCOMPARE(plan.error.isEmpty(), accepted);
         if (!accepted)
             QVERIFY(plan.error.contains("probe distance"));
+    }
+
+    // Find Z 0 there would refuse a clearance not above the plate: Go stays
+    // off instead of failing after the travel.
+    void refusedClearanceNotAbovePlate()
+    {
+        auto in = base();
+        for (double safeZ : { 2.0, 2.0004, 1.0 }) {
+            in.safeZ = safeZ;
+            const auto plan = planPositionTravel(in);
+            QVERIFY2(plan.error.contains("Clearance must be above"), qPrintable(plan.error));
+            QVERIFY(plan.raise.isEmpty());
+        }
+        in.safeZ = 2.001;
+        QVERIFY2(planPositionTravel(in).error.isEmpty(), qPrintable(planPositionTravel(in).error));
     }
 
     void refusedNotHomed()
