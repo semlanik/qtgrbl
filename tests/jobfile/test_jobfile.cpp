@@ -25,6 +25,8 @@
 
 #include "grblgcodestatistics.h"
 #include "grbljobfile.h"
+#include "grblmachinesnapshot.h"
+#include "grblnumeric.h"
 #include "qtgrblcommon.h"
 
 #include <QBuffer>
@@ -34,6 +36,7 @@
 #include <QtTest>
 
 #ifdef Q_OS_UNIX
+#include <cmath>
 #include <cstdio>
 #include <sys/stat.h>
 #endif
@@ -83,6 +86,23 @@ private slots:
     void statisticsSkipsLinesGrblRefuses();
     void statisticsFollowsGrblWords();
     void statisticsFlagsUnsupportedGrblCommands();
+    void estimateLinear();
+    void estimateArc();
+    void estimateFullCircle();
+    void estimateHelix();
+    void estimateInverseTime();
+    void estimateDwell();
+    void estimateInches();
+    void estimateNoFeed();
+    void estimateTinyFeed();
+    void estimateRapids();
+    void estimatePerLine();
+    void estimateFromSnapshot();
+    void estimateArcDirection();
+    void estimateArcRadius();
+    void estimateArcPlaneZX();
+    void estimateProbeAndMachineMoves();
+    void estimateRapidsOutsideFeedTime();
     void modelReadsLinesOnDemand();
     void modelCutsLongLines();
     void chunkReadBoundedOnHugeSingleLine();
@@ -249,6 +269,158 @@ void JobFileTest::statisticsLimits()
     GCodeStatisticsBuilder large;
     large.setFileSize(GrblMaximumJobFileSize + 1);
     QVERIFY(large.statistics().exceedsJobLimits());
+}
+
+// Feed moves take their length over the modal F, in mm/min.
+void JobFileTest::estimateLinear()
+{
+    QCOMPARE(statisticsOf("G21 G1 X60 F600\n").feedSeconds, 6.0);
+}
+
+// An arc takes its arc length: half a circle of radius 5 here.
+void JobFileTest::estimateArc()
+{
+    const auto stats = statisticsOf("G17 G2 X10 Y0 I5 J0 F600\n");
+    QVERIFY(qAbs(stats.feedSeconds - Numeric::Pi * 5 / 600 * 60) < 1e-6);
+}
+
+// IJK with the end at the start is a full turn, as mc_arc() reads it.
+void JobFileTest::estimateFullCircle()
+{
+    const auto stats = statisticsOf("G17 G2 X0 Y0 I5 J0 F600\n");
+    QVERIFY(qAbs(stats.feedSeconds - 2 * Numeric::Pi * 5 / 10) < 1e-6);
+}
+
+// A helix adds the linear axis to the arc length.
+void JobFileTest::estimateHelix()
+{
+    const auto stats = statisticsOf("G17 G2 X10 Y0 Z3 I5 J0 F600\n");
+    QVERIFY(qAbs(stats.feedSeconds - std::hypot(Numeric::Pi * 5, 3.0) / 10) < 1e-6);
+}
+
+// Under G93 a line takes 1/F minutes, whatever its length.
+void JobFileTest::estimateInverseTime()
+{
+    QCOMPARE(statisticsOf("G93 G1 X10 F2\n").feedSeconds, 30.0);
+    // GRBL zeroes the feed in G93 and does not bring the G94 one back
+    // (gcode.c): a G94 move needs a new F (error:22), so it adds nothing.
+    QCOMPARE(statisticsOf("G1 F600\nG93 G1 X10 F2\nG94 G1 X20\n").feedSeconds, 30.0);
+}
+
+void JobFileTest::estimateDwell()
+{
+    QCOMPARE(statisticsOf("G4 P2.5\n").feedSeconds, 2.5);
+}
+
+// G20 scales both the length and F: the time does not depend on units.
+void JobFileTest::estimateInches()
+{
+    QCOMPARE(statisticsOf("G20 G1 X1 F10\n").feedSeconds, 6.0);
+}
+
+// A feed move before any F (GRBL error:22) adds no time.
+void JobFileTest::estimateNoFeed()
+{
+    const auto stats = statisticsOf("G1 X10\n");
+    QVERIFY(qIsFinite(stats.feedSeconds));
+    QCOMPARE(stats.feedSeconds, 0.0);
+}
+
+void JobFileTest::estimateTinyFeed()
+{
+    const auto stats = statisticsOf("G1 X10 F0.0001\n");
+    QVERIFY(qIsFinite(stats.feedSeconds));
+    QVERIFY(stats.feedSeconds > 0);
+}
+
+// Rapids keep their distance per axis; their time needs $110-$112 and is
+// set by the slowest axis.
+void JobFileTest::estimateRapids()
+{
+    const auto stats = statisticsOf("G0 X10 Y-20\n");
+    QCOMPARE(stats.rapidDistance, QList<double>({ 10, 20, 0 }));
+    QCOMPARE(stats.feedSeconds, 0.0);
+    QCOMPARE(stats.rapidSeconds({ 600, 600, 300 }), 2.0);
+    QCOMPARE(stats.rapidSeconds({ 0, 600, 300 }), 0.0);
+    QCOMPARE(stats.rapidSeconds({ 600, 600 }), 0.0);
+}
+
+// With the rates known, each line has its own time.
+void JobFileTest::estimatePerLine()
+{
+    GCodeStatisticsBuilder builder;
+    builder.setRapidRates(Numeric::Position{ 600, 600, 300 });
+    builder.addLine("G0 X10 Y-20");
+    QCOMPARE(builder.lastLineSeconds(), 2.0);
+    builder.addLine("(comment)");
+    QCOMPARE(builder.lastLineSeconds(), 0.0);
+    builder.addLine("G1 X20 F600");
+    QCOMPARE(builder.lastLineSeconds(), 1.0);
+}
+
+// Started from the machine's state, the first move is measured from where
+// the tool is, at the modal feed.
+void JobFileTest::estimateFromSnapshot()
+{
+    MachineSnapshot snapshot;
+    snapshot.position = { 10, 0, 0 };
+    snapshot.feed = 600;
+    snapshot.motion = 1;
+    GCodeStatisticsBuilder builder;
+    builder.setStart(snapshot);
+    builder.addLine("X20");
+    QCOMPARE(builder.lastLineSeconds(), 1.0);
+}
+
+// G3 goes the other way round: from (-5,0) to (0,5) about the centre, a
+// quarter turn clockwise and three quarters counter-clockwise.
+void JobFileTest::estimateArcDirection()
+{
+    const auto clockwise = statisticsOf("G17 G2 X5 Y5 I5 J0 F600\n");
+    QVERIFY(qAbs(clockwise.feedSeconds - 0.5 * Numeric::Pi * 5 / 10) < 1e-6);
+    const auto counter = statisticsOf("G17 G3 X5 Y5 I5 J0 F600\n");
+    QVERIFY(qAbs(counter.feedSeconds - 1.5 * Numeric::Pi * 5 / 10) < 1e-6);
+}
+
+// R as GRBL reads it: positive takes the short way, negative the long way;
+// one that cannot reach the target, or ends where it starts, takes no time.
+void JobFileTest::estimateArcRadius()
+{
+    const auto half = statisticsOf("G17 G2 X10 Y0 R5 F600\n");
+    QVERIFY(qAbs(half.feedSeconds - Numeric::Pi * 5 / 10) < 1e-6);
+    const auto shortWay = statisticsOf("G17 G2 X5 Y5 R5 F600\n");
+    QVERIFY(qAbs(shortWay.feedSeconds - 0.5 * Numeric::Pi * 5 / 10) < 1e-6);
+    const auto longWay = statisticsOf("G17 G2 X5 Y5 R-5 F600\n");
+    QVERIFY(qAbs(longWay.feedSeconds - 1.5 * Numeric::Pi * 5 / 10) < 1e-6);
+    QCOMPARE(statisticsOf("G17 G2 X20 Y0 R5 F600\n").feedSeconds, 0.0);
+    QCOMPARE(statisticsOf("G17 G2 X0 Y0 R5 F600\n").feedSeconds, 0.0);
+}
+
+// G18 measures in GRBL's (Z, X) order, so from (Z0,X0) to (Z5,X5) about
+// (Z0,X5), G2 is three quarters of a turn.
+void JobFileTest::estimateArcPlaneZX()
+{
+    const auto stats = statisticsOf("G18 G2 X5 Z5 I5 K0 F600\n");
+    QVERIFY(qAbs(stats.feedSeconds - 1.5 * Numeric::Pi * 5 / 10) < 1e-6);
+}
+
+// A probe is timed over the straight line to its target; a G53 move's
+// length from the work position is unknown, so it takes no time.
+void JobFileTest::estimateProbeAndMachineMoves()
+{
+    QCOMPARE(statisticsOf("G38.2 X3 Y4 F600\n").feedSeconds, 0.5);
+    QCOMPARE(statisticsOf("G53 G1 X100 F600\n").feedSeconds, 0.0);
+}
+
+// Rapid time is per line only: feedSeconds never holds it, so the panel can
+// add rapidSeconds() once the rates are known without counting them twice.
+void JobFileTest::estimateRapidsOutsideFeedTime()
+{
+    GCodeStatisticsBuilder builder;
+    builder.setRapidRates(Numeric::Position{ 600, 600, 600 });
+    builder.addLine("G0 X10");
+    QCOMPARE(builder.lastLineSeconds(), 1.0);
+    QCOMPARE(builder.statistics().feedSeconds, 0.0);
 }
 
 // Only every IndexStride-th line's offset is kept; lines are read in chunks

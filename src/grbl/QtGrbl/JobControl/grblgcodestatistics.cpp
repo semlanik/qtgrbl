@@ -25,6 +25,7 @@
 
 #include "grblgcodestatistics.h"
 
+#include "grblnumeric.h"
 #include "qtgrblcommon.h"
 
 #include <QByteArrayView>
@@ -186,6 +187,70 @@ bool valueAccepted(const Word &word)
 
 namespace QtGrbl {
 
+namespace {
+// Seconds of a feed move of `distance` mm at the modal feed (mm/min); 0
+// without a feed, and never NaN or infinity.
+double feedMoveSeconds(double distance, double feedMmPerMinute)
+{
+    if (!(distance > 0) || !(feedMmPerMinute > 0))
+        return 0;
+    const double seconds = distance / feedMmPerMinute * 60;
+    return std::isfinite(seconds) ? seconds : 0;
+}
+
+// Seconds of a G2/G3 move: the arc length in the active plane, combined
+// with the travel along the plane's normal (a helix), over the feed. The
+// centre comes from the I/J/K offsets (indexed by axis), or from R as GRBL
+// computes it (gcode.c, "Arc Radius Mode"). An R arc that cannot reach its
+// target, or ends where it starts, takes no time: GRBL refuses both.
+double arcMoveSeconds(const double position[3], const double target[3], const double offset[3],
+                      double radius, bool hasRadius, int plane, bool clockwise,
+                      double feedMmPerMinute)
+{
+    // GRBL's plane axes, in its order (gcode.c): G17 X Y, G18 Z X, G19 Y Z;
+    // the order sets which way is clockwise.
+    static constexpr int Axes[3][3] = { { 0, 1, 2 }, { 2, 0, 1 }, { 1, 2, 0 } };
+    const int axis0 = Axes[plane][0];
+    const int axis1 = Axes[plane][1];
+    const int normal = Axes[plane][2];
+    const double x = target[axis0] - position[axis0];
+    const double y = target[axis1] - position[axis1];
+    double i = offset[axis0];
+    double j = offset[axis1];
+    if (hasRadius) {
+        const double chord = std::hypot(x, y);
+        double h = 4 * radius * radius - x * x - y * y;
+        if (!(h >= 0) || !(chord > 0))
+            return 0;
+        h = -std::sqrt(h) / chord;
+        if (!clockwise)
+            h = -h;
+        if (radius < 0)
+            h = -h;
+        i = 0.5 * (x - y * h);
+        j = 0.5 * (y + x * h);
+    }
+    const double sweep = Numeric::sweepAngle(-i, -j, x - i, y - j, clockwise);
+    const double arcLength = std::hypot(i, j) * std::abs(sweep);
+    const double along = target[normal] - position[normal];
+    return feedMoveSeconds(std::hypot(arcLength, along), feedMmPerMinute);
+}
+
+// Seconds of rapids covering `distance` mm per axis at GRBL's max rates
+// ($110-$112, mm/min): the slowest axis sets the time. 0 unless all three
+// rates are known.
+double slowestAxisSeconds(const double distance[3], const double ratesMmPerMinute[3])
+{
+    double seconds = 0;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (!(ratesMmPerMinute[axis] > 0))
+            return 0;
+        seconds = std::max(seconds, distance[axis] / ratesMmPerMinute[axis] * 60);
+    }
+    return std::isfinite(seconds) ? seconds : 0;
+}
+} // namespace
+
 GCodeLineReader::GCodeLineReader(QIODevice *device, qsizetype limit,
                                  const std::atomic_bool *cancel)
     : m_device(device), m_limit(limit), m_cancel(cancel)
@@ -275,8 +340,58 @@ int GCodeStatistics::lineBufferChars()
     return GrblLineBufferChars;
 }
 
+double GCodeStatistics::rapidSeconds(const QList<double> &ratesMmPerMinute) const
+{
+    if (ratesMmPerMinute.size() != 3 || rapidDistance.size() != 3)
+        return 0;
+    const double distance[3] = { rapidDistance[0], rapidDistance[1], rapidDistance[2] };
+    const double rates[3] = { ratesMmPerMinute[0], ratesMmPerMinute[1], ratesMmPerMinute[2] };
+    return slowestAxisSeconds(distance, rates);
+}
+
+void GCodeStatisticsBuilder::setRapidRates(const Numeric::Position &mmPerMinute)
+{
+    m_rapidRates = mmPerMinute;
+}
+
+void GCodeStatisticsBuilder::setStart(const MachineSnapshot &snapshot)
+{
+    for (int axis = 0; axis < 3; ++axis)
+        m_position[axis] = snapshot.position[axis];
+    m_inches = snapshot.unitScale > 1;
+    m_feed = snapshot.inverseTime ? 0 : snapshot.feed;
+    m_relative = snapshot.incremental;
+    m_inverseTime = snapshot.inverseTime;
+    switch (snapshot.motion) {
+    case 0:
+        m_motion = Motion::Rapid;
+        break;
+    case 1:
+        m_motion = Motion::Linear;
+        break;
+    case 2:
+    case 3:
+        m_motion = Motion::Arc;
+        m_clockwise = snapshot.motion == 2;
+        break;
+    case 382:
+    case 383:
+    case 384:
+    case 385:
+        m_motion = Motion::Probe;
+        break;
+    default:
+        m_motion = Motion::None;
+        break;
+    }
+    m_plane = snapshot.plane == 18 ? 1 : snapshot.plane == 19 ? 2 : 0;
+}
+
 void GCodeStatisticsBuilder::addLine(const QByteArray &raw)
 {
+    // Every line starts with no time of its own; skipped, refused and
+    // non-motion lines keep it at 0.
+    m_lastLineSeconds = 0;
     ++m_statistics.lines;
     // As GrblController streams it.
     const auto line = grblLine(raw);
@@ -355,6 +470,15 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
     int plane = m_plane;
     bool otherAxisCommand = false;
     bool axisWords[3] = { false, false, false };
+    // Arc centre offsets (I, J, K) and radius (R) of this block, in mm;
+    // hasR marks an R word, which GRBL reads instead of IJK.
+    double arcIJK[3] = { 0, 0, 0 };
+    double arcR = 0;
+    bool hasR = false;
+    // G4 P, seconds; 0 when the block has no dwell or no P.
+    double dwellSeconds = 0;
+    // F of this block under G93: the line takes 1/F minutes.
+    double inverseFeed = 0;
     std::array<bool, 26> seenValueWord{ };
     auto recordUnsupported = [&](const QString &label) {
         blockRejected = true;
@@ -440,6 +564,7 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
     bool homeMove = false; // G28, G30
     bool machineCoordinates = false; // G53
     bool originSet = false; // G92
+    bool dwell = false; // G4
     for (const auto &word : words) {
         if (word.letter == 'G') {
             switch (code(word.value)) {
@@ -452,6 +577,7 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
             case 20:
             case 30:
                 m_motion = Motion::Arc;
+                m_clockwise = code(word.value) == 20;
                 break;
             case 382:
             case 383:
@@ -473,6 +599,7 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
                 break;
             case 40:
                 ++statistics.dwells;
+                dwell = true;
                 break;
             case 100:
             case 431: // Dynamic tool length offset: Z is the offset.
@@ -504,7 +631,10 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
                 m_relative = true;
                 break;
             case 930:
+                // GRBL zeroes the feed in G93; back in G94 a move needs a
+                // new F (gcode.c).
                 m_inverseTime = true;
+                m_feed = 0;
                 break;
             case 940:
                 m_inverseTime = false;
@@ -558,7 +688,25 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
                 statistics.minFeed = statistics.hasFeed ? std::min(statistics.minFeed, feed) : feed;
                 statistics.maxFeed = statistics.hasFeed ? std::max(statistics.maxFeed, feed) : feed;
                 statistics.hasFeed = true;
+                m_feed = feed;
+            } else {
+                inverseFeed = word.value;
             }
+            break;
+        case 'I':
+        case 'J':
+        case 'K':
+            // Arc centre offsets from the start, by axis (I = X).
+            arcIJK[word.letter - 'I'] = word.value * scale;
+            break;
+        case 'R':
+            arcR = word.value * scale;
+            hasR = true;
+            break;
+        case 'P':
+            // G4 P is seconds; G10's P is a coordinate system.
+            if (dwell)
+                dwellSeconds = word.value;
             break;
         case 'X':
         case 'Y':
@@ -588,9 +736,23 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
         }
         return;
     }
+    // The line's own time: feed moves, G93 lines and dwells count in
+    // feedSeconds; rapids only per line, their total needs $110-$112.
+    double feedTime = dwellSeconds;
+    double rapidTime = 0;
+    auto recordTime = [&] {
+        if (!std::isfinite(feedTime))
+            feedTime = 0;
+        if (!std::isfinite(rapidTime))
+            rapidTime = 0;
+        statistics.feedSeconds += feedTime;
+        m_lastLineSeconds = feedTime + rapidTime;
+    };
     // A motion word alone (G0 on a line of its own) only sets the mode.
-    if (!hasAxis || m_motion == Motion::None)
+    if (!hasAxis || m_motion == Motion::None) {
+        recordTime();
         return;
+    }
     switch (m_motion) {
     case Motion::Rapid:
         ++statistics.rapidMoves;
@@ -607,8 +769,36 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
     case Motion::None:
         break;
     }
-    // A probe stops at contact, somewhere before its target; G53 targets
-    // are machine coordinates. Neither is a work-coordinate end point.
+    // A G53 target is in machine coordinates, so its length from the work
+    // position is unknown: no time. A probe is timed to its target, though
+    // it stops at contact.
+    if (!machineCoordinates) {
+        double delta[3];
+        for (int axis = 0; axis < 3; ++axis)
+            delta[axis] = std::abs(target[axis] - m_position[axis]);
+        // G93 sets each feed move's time to 1/F minutes (F on the line).
+        const double feed = m_inverseTime ? 0 : m_feed;
+        switch (m_motion) {
+        case Motion::Rapid:
+            for (int axis = 0; axis < 3; ++axis)
+                statistics.rapidDistance[axis] += delta[axis];
+            rapidTime = slowestAxisSeconds(delta, m_rapidRates.data());
+            break;
+        case Motion::Linear:
+        case Motion::Probe:
+            feedTime += feedMoveSeconds(std::hypot(delta[0], delta[1], delta[2]), feed);
+            break;
+        case Motion::Arc:
+            feedTime += arcMoveSeconds(m_position, target, arcIJK, arcR, hasR, m_plane,
+                                       m_clockwise, feed);
+            break;
+        case Motion::None:
+            break;
+        }
+        if (m_inverseTime && m_motion != Motion::Rapid && inverseFeed > 0)
+            feedTime += 60 / inverseFeed;
+    }
+    recordTime();
     if (m_motion == Motion::Probe || machineCoordinates)
         return;
     for (int axis = 0; axis < 3; ++axis) {

@@ -35,6 +35,21 @@
 
 namespace QtGrbl::Numeric {
 using Position = std::array<double, 3>;
+constexpr double Pi = 3.141592653589793238462643383279502884;
+// The arc's angular travel as GRBL computes it (mc_arc() in motion_control.c):
+// from the start and end vectors (center to point), and any travel within
+// ARC_ANGULAR_TRAVEL_EPSILON (config.h) of zero is a full turn. An exact
+// start == end test would miss a full circle whose start carries rounding.
+inline double sweepAngle(double startU, double startV, double endU, double endV, bool clockwise)
+{
+    constexpr double Epsilon = 5e-7;
+    double sweep = std::atan2(startU * endV - startV * endU, startU * endU + startV * endV);
+    if (clockwise && sweep >= -Epsilon)
+        sweep -= 2 * Pi;
+    if (!clockwise && sweep <= Epsilon)
+        sweep += 2 * Pi;
+    return sweep;
+}
 inline bool finite(const Position &p)
 {
     return std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]);

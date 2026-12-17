@@ -25,6 +25,9 @@
 
 #pragma once
 
+#include "grblmachinesnapshot.h"
+#include "grblnumeric.h"
+
 #include <QByteArray>
 #include <QList>
 #include <QStringList>
@@ -111,6 +114,8 @@ struct GCodeStatistics
     Q_PROPERTY(bool hasFeed MEMBER hasFeed)
     Q_PROPERTY(double minFeed MEMBER minFeed)
     Q_PROPERTY(double maxFeed MEMBER maxFeed)
+    Q_PROPERTY(double feedSeconds MEMBER feedSeconds)
+    Q_PROPERTY(QList<double> rapidDistance MEMBER rapidDistance)
     Q_PROPERTY(bool usesMillimetres MEMBER usesMillimetres)
     Q_PROPERTY(bool usesInches MEMBER usesInches)
     Q_PROPERTY(bool programEnd MEMBER programEnd)
@@ -154,6 +159,10 @@ public:
     bool hasFeed = false;
     double minFeed = 0;
     double maxFeed = 0;
+    // Time of the feed moves (G1/G2/G3/G38.x, G93 lines, G4 dwells), seconds.
+    double feedSeconds = 0;
+    // Sum of |delta| per axis of the G0 moves, mm.
+    QList<double> rapidDistance{ 0, 0, 0 };
     bool usesMillimetres = false; // G21
     bool usesInches = false; // G20
     bool programEnd = false; // M2 or M30
@@ -164,6 +173,9 @@ public:
 
     // More than GrblController streams in one job (size or lines).
     bool exceedsJobLimits() const;
+    // Time of the rapids at the given rates (mm/min per axis); 0 unless the
+    // list holds three positive rates.
+    Q_INVOKABLE double rapidSeconds(const QList<double> &ratesMmPerMinute) const;
     static qint64 maximumFileSize();
     static qint64 maximumCommands();
     static int lineBufferChars();
@@ -176,6 +188,14 @@ public:
     void addLine(const QByteArray &raw);
     // Bytes in the file; the line reader does not count them.
     void setFileSize(qint64 size) { m_statistics.fileSize = size; }
+    // Rapid rates (mm/min per axis) for the G0 line times; 0 keeps them at 0.
+    void setRapidRates(const Numeric::Position &mmPerMinute);
+    // Start from the machine's modal state (work position, mm; feed mm/min or
+    // inverse minutes under G93) so the first move is measured from it.
+    void setStart(const MachineSnapshot &snapshot);
+    // Time of the line last passed to addLine(): 0 for skipped, refused, $ or
+    // non-motion lines. Reset at the start of every addLine().
+    double lastLineSeconds() const { return m_lastLineSeconds; }
     const GCodeStatistics &statistics() const { return m_statistics; }
 
 private:
@@ -190,7 +210,11 @@ private:
     bool m_relative = false;
     bool m_inches = false;
     bool m_inverseTime = false; // G93
+    bool m_clockwise = true; // G2, or G3 when false.
     double m_position[3] = { 0, 0, 0 };
+    double m_feed = 0; // Modal F, mm/min; 0 until the first F under G94.
+    Numeric::Position m_rapidRates{ }; // mm/min per axis; 0 keeps rapids at 0 s.
+    double m_lastLineSeconds = 0;
 };
 
 } // namespace QtGrbl
