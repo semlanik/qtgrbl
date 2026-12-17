@@ -7,6 +7,7 @@ qt_add_qml_module(QtGrbl
         GrblStateMachine/GrblStateMachine.qml
         JogControl/ButtonJog.qml
         JogControl/JogTextInput.qml
+        JogControl/PositionsView.qml
         JobControl/JobView.qml
         JobControl/JobFileDialog.qml
         GCodeStateView.qml
@@ -36,6 +37,8 @@ qt_add_qml_module(QtGrbl
         JogControl/grbljogcontroller.cpp JogControl/grbljogcontroller.h
         JogControl/grblmachinereference.h
         JogControl/grbljogsequencer.cpp JogControl/grbljogsequencer.h
+        JogControl/grblpositiontravel.cpp JogControl/grblpositiontravel.h
+        JogControl/grblpositionlist.cpp JogControl/grblpositionlist.h
         JobControl/grblgcodestatistics.cpp JobControl/grblgcodestatistics.h
         JobControl/grbljobfile.cpp JobControl/grbljobfile.h
         grblserial.cpp grblserial.h

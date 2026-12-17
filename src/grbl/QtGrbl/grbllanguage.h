@@ -55,13 +55,15 @@ public:
 
     void setEngine(QQmlEngine *engine) { m_engine = engine; }
 
+    // appearance.ini: the theme, the language and the saved positions.
+    static QString settingsPath();
+
 signals:
     void languageChanged();
 
 private:
     GrblLanguage() = default;
     bool install(const QString &language);
-    static QString settingsPath();
 
     QString m_language;
     QTranslator m_appTranslator;

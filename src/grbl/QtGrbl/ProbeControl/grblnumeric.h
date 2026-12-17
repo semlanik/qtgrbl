@@ -27,6 +27,7 @@
 
 #include <QByteArray>
 #include <QByteArrayList>
+#include <QCoreApplication>
 #include <QString>
 #include <array>
 #include <cmath>
@@ -72,5 +73,19 @@ inline bool close(const Position &a, const Position &b, double tolerance)
         if (std::abs(a[i] - b[i]) > tolerance)
             return false;
     return true;
+}
+// Find Z 0 retracts to the clearance (work Z) above a contact at work Z =
+// plate thickness: it must lift off by a thousandth, with room for the
+// binary rounding of a typed difference. Empty when it does; NaN fails. The
+// session refuses to start without it, and the travel planner and the probe
+// dialog check it first.
+inline QString clearanceError(double clearance, double plateThickness)
+{
+    if (clearance - plateThickness > 0.0005)
+        return { };
+    return plateThickness > 0
+            ? QCoreApplication::translate("GrblFindZero",
+                                          "Clearance must be above the plate thickness")
+            : QCoreApplication::translate("GrblFindZero", "Clearance must be above Z 0");
 }
 } // namespace QtGrbl::Numeric

@@ -65,6 +65,10 @@ public:
     // A $J= line; grblState is the last reported GRBL state name.
     void jog(const QByteArray &command, QByteArrayView grblState);
     void cancel(QByteArrayView grblState);
+    // A $J= line an operation sent itself through the owned transport: it is
+    // followed as one jog() sent, so cancel() sends at most one 0x85, and
+    // only once GRBL has the line.
+    void track(const QByteArray &command);
     // Feed hold ('!') sent: in GRBL, '!' during Jog runs the same jog-cancel
     // path as 0x85; keep cancelling without sending 0x85, and keep a pre-ok
     // jog armed to cancel if Resume later parses it.

@@ -64,20 +64,50 @@ the old zero may be anything. With soft limits (`$20=1`, `$132` known) the
 distance stops short of machine Z -`$132`, because GRBL checks a probe's target
 too and answers ALARM:2 with a reset; no room at all is refused before motion.
 The return below is checked as well: a start above machine Z 0 by more than the
-report tolerance is refused, and a start within it (rebuilt from rounded
-reports) returns to Z 0.
+report tolerance is refused, and clearance must lie a thousandth of a mm above the
+plate thickness (above work Z 0 without a plate).
 The `[PRB:…:1]` contact must keep XY and lie within the travel. Then
-`G90 G53 G0 Z<start machine Z>` (a height known to be reachable), `G4 P0`, and
+`G90 G53 G0 Z<contact MZ − plate thickness + clearance>` (work Z = clearance
+above the new zero), capped at a height known to be clear: from a saved
+position, where the run started; when homed with the limits known
+(`ProbeSettings::ceilingZ` = `GrblJogController::zLowerLimit()`), the envelope
+top off the Z-top switch, unless the run started higher; under soft limits,
+machine Z 0. Unhomed without soft limits it is not capped. Then `G4 P0`, and
 `G10 L2 P0 Z<contact MZ − TLO − plate thickness>`: the zero goes into the
 active G54–G59 (EEPROM), computed from the report, not from where the machine
 stopped past the contact. A non-zero G92 Z would move that zero when a soft
-reset (any stop or cancel) clears G92, so `G92 Z<start − contact + plate>` at
-the start height sets it to 0; G92 X/Y stay. The modal restore ends it.
+reset (any stop or cancel) clears G92, so `G92 Z<retract MZ − contact + plate>` at
+the retract height sets it to 0; G92 X/Y stay. The modal restore ends it.
 ALARM:4 (already touching) and ALARM:5 (no contact) lock GRBL; nothing follows.
 GRBL sends ALARM:5 before its `[PRB:…:0]`, so the session ends on the alarm
-and sends no hold. The dialog keeps the plate thickness, distance and feed on
-every edit, so the toolbar button never probes with older values; the
+and sends no hold. The dialog keeps the clearance, plate thickness, distance and
+feed on every edit, so the toolbar button never probes with older values; the
 operation progress bar stays at 0 during Find Z 0.
+
+`GrblEngine::findZeroAtPosition(row)` runs it from a saved position's approach
+height (`planPositionTravel()`), after `goToPosition(row)`: refused unless the
+tool is still at the top above the entry (`MachineSnapshot::positionTolerance`
+from the GUI's `$13`/`$100`–`$102`) and the jog feed is positive. The session
+(`ProbeSettings::approachXY/approachZ/bottomZ/approachFeed`, NaN = start here)
+refuses, against its fresh snapshot, an XY away from the entry (the GUI's report
+may be one behind) and an approach above the current Z. After the setup line
+the descent is `G90 G38.3 Z<approach in work Z> F<jog feed>` (G53 takes only
+G0/G1; work Z = machine Z − the snapshot's WCS + G92 + TLO offset), skipped
+when already at the approach height (GRBL refuses a probe to where it is,
+error:37). GRBL syncs probing, so its ok comes after the motion and no `G4 P0`
+follows, and it always reports `[PRB:…:0|1]` first (`motion_control.c`).
+`:0` reached the approach height: the session probes
+`min(distance, approach − bottom)` (then the soft-limit clamp), so never below
+saved Z − 1 mm, and retracts to the probe clearance (capped as above). `:1` touched something
+that rose since the save (a longer tool, thicker stock, a clamp): that report
+is never taken as the zero; the session retracts to where the descent started
+(`G90 G53 G0`, `G4 P0`), restores the modes and ends with the reason through
+`endedWithError` (no hold, no reset: GRBL is idle after a probe). A probe
+already triggered raises ALARM:4 (the alarm path). A cancel during the descent
+is the same hold-then-reset stop. The approach height is planned when
+"Probe now" is pressed (the prompt after a travel, see
+[UI and state](ui-state.md)), from the probe distance and plate thickness at
+that moment, not when the travel started.
 
 A successful run stores a `ZeroReference`: the active G54–G59, the zero's
 machine Z (contact − plate, which is the total Z offset now that G92 Z is 0)
@@ -106,7 +136,7 @@ the zero check: the surface there is work Z 0. Further than
 (another bit, lost steps) or the plate is still in place. GRBL has stopped
 after that probe, so the scan ends without a hold or reset (which would clear
 G92 X/Y and the tool length offset): it retracts to clearance, restores the
-modes and ends with the error (`zeroCheckFailed`). Nothing is stored, and the
+modes and ends with the error (`endedWithError`). Nothing is stored, and the
 zero is kept, since every scan checks it again.
 The check is not a map sample. The grid keeps its own origin: Find Z 0 need
 not run at work X0 Y0, and a warped board differs between the two spots.

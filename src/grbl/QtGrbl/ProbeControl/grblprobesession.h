@@ -31,9 +31,12 @@
 #include "grblresponse.h"
 
 #include <QObject>
+#include <QtNumeric>
 #include <QTimer>
 #include <QPointF>
 #include <QRectF>
+
+#include <cmath>
 
 namespace QtGrbl {
 
@@ -58,6 +61,22 @@ struct ProbeSettings
     double feedRate = 100;
     double plateThickness = 0;
     double zeroDistance = 10;
+    // Find Z 0 from a saved position (GrblEngine::findZeroAtPosition()), in
+    // machine mm: descend to approachZ at approachFeed (mm/min) first, as a
+    // probe that stops on contact (G38.3), then probe no lower than bottomZ.
+    // NaN: Find Z 0 starts at the current height, as it always did. approachXY
+    // is the machine XY the descent was planned above; the snapshot must match
+    // it.
+    QPointF approachXY{ qQNaN(), qQNaN() };
+    double approachZ = qQNaN();
+    double bottomZ = qQNaN();
+    double approachFeed = 0;
+    // Machine Z (mm) Find Z 0 retracts no higher than, unless it started
+    // higher: the top of the jog envelope (GrblJogController::zLowerLimit(),
+    // off the Z-top switch) when homed with the limits known; NaN otherwise.
+    // GrblEngine::findZero() sets it; from a saved position the start (that
+    // top) already caps the retract.
+    double ceilingZ = qQNaN();
     // A grid scan can run with these: finite bounds, 2+ points per axis, a
     // positive feed and clearance above depth.
     bool valid() const;
@@ -110,9 +129,11 @@ public:
     // tolerance; probes the Find Z 0 spot before the grid. Turns
     // compensation off: the map it makes replaces the old one.
     bool begin(const ProbeSettings &settings, const MachineSnapshot &context);
-    // Starts Find Z 0 at the current XY. Leaves the height map and
-    // compensation alone; the new offset makes compensationMatches() fail
-    // for a map probed against the old one.
+    // Starts Find Z 0 at the current XY; from settings.approachZ when it is
+    // not NaN (only downward; a contact on the way ends it, back where it
+    // started, through endedWithError()). Leaves the height map and compensation alone;
+    // the new offset makes compensationMatches() fail for a map probed
+    // against the old one.
     bool beginFindZero(const ProbeSettings &settings, const MachineSnapshot &context);
     void receiveResponse(const GrblResponse &reply);
     void receiveResponse(const QByteArray &response) { receiveResponse(GrblResponse(response)); }
@@ -128,9 +149,11 @@ signals:
     // The scan finished: scanCompleted() came first, and compensation is on.
     void completed();
     void zeroSet(); // Find Z 0 completed: the active WCS holds the new Z zero.
-    // The scan's zero check failed; the machine is back at clearance with its
-    // modes restored, no reset needed. error() says why; no map was made.
-    void zeroCheckFailed();
+    // The session failed without stopping GRBL: the scan's zero check, or
+    // Find Z 0's descent stopped on contact. The machine is back at clearance
+    // (the scan) or where the descent started, with its modes restored; no
+    // reset needed. error() says why; no map or zero was made.
+    void endedWithError();
 
     // State for GrblProbeController.
     void busyChanged(bool busy, bool findingZero);
@@ -155,6 +178,7 @@ private:
         Probe,
         Restore,
         ZeroSetup,
+        ZeroApproach, // The G38.3 descent to ProbeSettings::approachZ.
         ZeroProbe,
         ZeroRetract,
         ZeroRetractReady,
@@ -167,7 +191,11 @@ private:
     void setSamples(int samples);
     void setSession(Session session);
     void zeroFinished(); // Advances Find Z 0 after an ok.
+    void requestZeroProbe(); // Find Z 0's G38.2, from where it starts.
     bool zeroContact(const QByteArray &line);
+    bool zeroApproach() const { return !std::isnan(m_settings.approachZ); }
+    // The approach descent from context's machine Z to m_zeroStart, mm.
+    double zeroDescent(const MachineSnapshot &context) const;
     void request(const QByteArray &command, Phase phase);
     void retract();
     QPointF scanPosition() const; // The Find Z 0 spot while checking, else the grid point.
@@ -179,11 +207,18 @@ private:
     MachineSnapshot m_context;
     Session m_session = Session::None;
     bool m_zeroFound = false;
-    QString m_checkFailure; // Set when the zero check fails: retract, restore, then stop.
+    // Set when the zero check fails, or Find Z 0's descent touches something:
+    // retract, restore, then stop.
+    QString m_checkFailure;
     ProbeZeroReference m_zeroReference;
     QPointF m_zeroCheckPosition; // Work XY of the Find Z 0 spot for this scan.
     double m_zeroTravel = 0; // This run's probe distance, after the soft-limit clamp.
-    // Machine coordinates, mm.
+    // Machine coordinates, mm. m_zeroTop: Z where the descent starts, and
+    // where a contact during it retracts to. m_zeroRetractZ: Z Find Z 0
+    // retracts to after contact (the probe clearance above the new work Z 0,
+    // capped as zeroFinished() says).
+    double m_zeroTop = 0;
+    double m_zeroRetractZ = 0;
     Numeric::Position m_zeroStart{ };
     Numeric::Position m_zeroHit{ };
     double m_probeZ = 0;

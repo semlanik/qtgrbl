@@ -36,6 +36,9 @@
 #include <QThread>
 #include <QUrl>
 
+#include <algorithm>
+#include <cmath>
+
 using namespace QtGrbl;
 
 GrblEngine::GrblEngine(QObject *parent)
@@ -45,8 +48,23 @@ GrblEngine::GrblEngine(QObject *parent)
       m_gcodeState(std::make_unique<GrblGCodeState>()),
       m_grblStatus(std::make_unique<GrblStatus>()),
       m_settings(std::make_unique<GrblSettingsModel>()),
-      m_jog(std::make_unique<GrblJogController>(m_settings.get(), this))
+      m_jog(std::make_unique<GrblJogController>(m_settings.get(), this)),
+      m_positions(std::make_unique<GrblPositionList>())
 {
+    m_positions->setSettingsPath(GrblLanguage::settingsPath());
+    // planTravel()'s inputs, for travelError(): homing, the settings ($23,
+    // $110-$112, $130-$132; the jog limits follow them first, connected in
+    // the jog controller's constructor), the jog feed, the probe distance,
+    // plate and clearance, and the language of the message.
+    const auto newTravelRevision = [this] {
+        ++m_travelRevision;
+        emit travelInputsChanged();
+    };
+    connect(this, &GrblEngine::homedChanged, this, newTravelRevision);
+    connect(m_settings.get(), &GrblSettingsModel::settingUpdated, this, newTravelRevision);
+    connect(m_jog.get(), &GrblJogController::feedRateChanged, this, newTravelRevision);
+    connect(m_probe.get(), &GrblProbeController::configurationChanged, this, newTravelRevision);
+    connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this, newTravelRevision);
     // Model text is translated when read: re-announce it in the new language.
     connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this, [this] {
         m_gcodeState->retranslate();
@@ -75,8 +93,11 @@ GrblEngine::GrblEngine(QObject *parent)
             &GrblEngine::operationCompleted);
     connect(controller, &GrblController::referenceChanged, this,
             [this](bool homed, bool homingEnabled) {
-                m_homed = homed;
                 m_homingEnabled = homingEnabled;
+                if (m_homed != homed) {
+                    m_homed = homed;
+                    emit homedChanged();
+                }
             });
     connect(controller, &GrblController::reportReceived, this, &GrblEngine::receiveReport);
 
@@ -244,9 +265,148 @@ void GrblEngine::startProbing()
 }
 void GrblEngine::findZero()
 {
-    toController([controller = m_controller.get(), settings = m_probe->settings()] {
-        controller->findZero(settings);
+    auto settings = m_probe->settings();
+    settings.ceilingZ = retractCeiling();
+    toController([controller = m_controller.get(), settings] { controller->findZero(settings); });
+}
+double GrblEngine::retractCeiling() const
+{
+    // Homed with $130-$132 known: the jog envelope's top, off the Z-top
+    // switch (zLowerLimit: GrblJogController names limits by magnitude).
+    return m_homed && m_jog->limitsKnown() ? double(m_jog->zLowerLimit()) : qQNaN();
+}
+double GrblEngine::reportScale() const
+{
+    // Reported in inches with $13=1; saved positions and settings are mm.
+    return m_jog->reportInches() ? 25.4 : 1;
+}
+Numeric::Position GrblEngine::machinePosition() const
+{
+    const double scale = reportScale();
+    const auto mPos = m_grblStatus->mPos();
+    return { mPos.x() * scale, mPos.y() * scale, mPos.z() * scale };
+}
+TravelPlan GrblEngine::planTravel(const SavedPosition &position) const
+{
+    const auto setting = [this](int code) { return m_settings->value(code).value_or(0); };
+    TravelInputs inputs;
+    inputs.target = position.machine;
+    inputs.current = machinePosition();
+    // The top of the Z envelope, -envelopeMargin(): GrblJogController's
+    // limits are named by magnitude, so this is zLowerLimit (zUpperLimit is
+    // -$132, the bottom).
+    inputs.topZ = m_jog->zLowerLimit();
+    inputs.maxTravel = { setting(130), setting(131), setting(132) };
+    inputs.limitsKnown = m_jog->limitsKnown();
+    inputs.homed = m_homed;
+    // $23 bit 2: Z homes toward its negative end. A mask is 0-255.
+    const double homingMask = setting(23);
+    inputs.zHomesDown = homingMask >= 0 && homingMask < 256 && (int(homingMask) & 4) != 0;
+    const double xRate = setting(110);
+    const double yRate = setting(111);
+    inputs.xyRate = xRate > 0 && yRate > 0 ? std::min(xRate, yRate) : 0;
+    inputs.zRate = setting(112);
+    inputs.jogFeed = m_jog->feedRate();
+    inputs.zeroDistance = m_probe->zeroDistance();
+    inputs.plateThickness = m_probe->plateThickness();
+    inputs.safeZ = m_probe->safeZ();
+    return planPositionTravel(inputs);
+}
+QString GrblEngine::travelError(int row) const
+{
+    const auto position = m_positions->at(row);
+    if (!position)
+        return tr("No saved position to travel to");
+    return planTravel(*position).error;
+}
+int GrblEngine::savePosition()
+{
+    if (!m_homed) {
+        setError(tr("Home the machine before saving a position"));
+        return -1;
+    }
+    if (busy() || m_grblStatus->grblState() != GrblStatus::GrblState::Idle) {
+        setError(tr("Save a position while the machine is idle"));
+        return -1;
+    }
+    if (!m_grblStatus->mPosKnown()) {
+        setError(tr("The machine position is not known yet"));
+        return -1;
+    }
+    const auto machine = machinePosition();
+    const int row = m_positions->add(machine[0], machine[1], machine[2]);
+    if (row < 0)
+        setError(tr("Invalid machine position"));
+    return row;
+}
+std::optional<TravelPlan> GrblEngine::positionPlan(int row, const QString &missing)
+{
+    if (busy()) {
+        setError(tr("Wait for the current operation to finish"));
+        return std::nullopt;
+    }
+    const auto position = m_positions->at(row);
+    if (!position) {
+        setError(missing);
+        return std::nullopt;
+    }
+    // The travel keeps the current XY, and Find Z 0 checks the tool is above
+    // the entry: the position must be known.
+    if (!m_grblStatus->mPosKnown()) {
+        setError(tr("The machine position is not known yet"));
+        return std::nullopt;
+    }
+    auto plan = planTravel(*position);
+    if (!plan.error.isEmpty()) {
+        setError(plan.error);
+        return std::nullopt;
+    }
+    return plan;
+}
+bool GrblEngine::goToPosition(int row)
+{
+    const auto plan = positionPlan(row, tr("No saved position to travel to"));
+    if (!plan)
+        return false;
+    const QByteArrayList lines{ plan->raise, plan->move };
+    const QList<Numeric::Position> targets{ plan->raiseTarget, plan->moveTarget };
+    toController([controller = m_controller.get(), lines, targets] {
+        controller->travel(lines, targets);
     });
+    return true;
+}
+bool GrblEngine::findZeroAtPosition(int row)
+{
+    const auto plan = positionPlan(row, tr("No saved position to probe at"));
+    if (!plan)
+        return false;
+    // The descent runs at the jog feed: never F0 or a broken F.
+    if (!std::isfinite(plan->approachFeed) || plan->approachFeed <= 0) {
+        setError(tr("Set a positive jog feed for the descent"));
+        return false;
+    }
+    // goToPosition() left the tool at the top above the entry. Anywhere else
+    // (jogged since), descending would probe somewhere else. The tolerance
+    // is the probe session's: report rounding plus half a step ($100-$102).
+    const double scale = reportScale();
+    const auto current = machinePosition();
+    for (int axis = 0; axis < 3; ++axis) {
+        const double steps = m_settings->value(100 + axis).value_or(0);
+        if (!(std::abs(current[axis] - plan->moveTarget[axis])
+              <= MachineSnapshot::positionTolerance(scale, steps))) {
+            setError(tr("Go to the saved position first: the tool is not at the top above it"));
+            return false;
+        }
+    }
+    auto settings = m_probe->settings();
+    // The session checks its fresh snapshot against this XY too.
+    settings.approachXY = QPointF(plan->moveTarget[0], plan->moveTarget[1]);
+    settings.approachZ = plan->approachZ;
+    settings.bottomZ = plan->bottomZ;
+    settings.approachFeed = plan->approachFeed;
+    // No ceilingZ: the session retracts no higher than this top anyway.
+    toController([controller = m_controller.get(), settings] { controller->findZero(settings); });
+    return true;
 }
 void GrblEngine::cancelOperation()
 {

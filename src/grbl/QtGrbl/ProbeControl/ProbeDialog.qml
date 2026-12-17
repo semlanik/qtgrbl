@@ -42,11 +42,14 @@ Popup {
     property var probe: GrblEngine.probe
     // Number("") is 0: an emptied clearance or origin must not become 0, and
     // Number() of anything it cannot read is NaN.
-    readonly property bool zeroFieldsValid: [plateThickness, zeroDistance, feed].every(
+    readonly property bool zeroFieldsValid: [clearance, plateThickness, zeroDistance, feed].every(
                                                  f => f.acceptableInput && f.text.trim().length > 0
                                                       && Number.isFinite(Number(f.text)))
+                                             && Math.abs(Number(clearance.text)) <= 1e9
                                              && Number(plateThickness.text) >= 0
                                              && Number(plateThickness.text) <= 1000
+                                             && root.probe.clearanceError(Number(clearance.text),
+                                                                         Number(plateThickness.text)) === ""
                                              && Number(zeroDistance.text) >= 0.001
                                              && Number(zeroDistance.text) <= 1000
                                              && Number(feed.text) >= 0.000001
@@ -119,7 +122,19 @@ Popup {
                     CountField { id: columns; text: String(root.probe.gridSize.columns) }
                     CountField { id: rows; text: String(root.probe.gridSize.rows) }
                     Label { text: qsTr("Clearance Z / depth Z") }
-                    NumberField { id: clearance; objectName: "probeClearance"; text: String(root.probe.safeZ) }
+                    NumberField {
+                        id: clearance
+                        objectName: "probeClearance"
+                        text: String(root.probe.safeZ)
+                        // Kept at once, like the Find Z 0 fields below: Find Z 0
+                        // retracts to clearance without this dialog.
+                        onEditingFinished: {
+                            if (acceptableInput && text.trim().length > 0)
+                                root.probe.safeZ = Number(text)
+                            text = Qt.binding(() => String(root.probe.safeZ))
+                        }
+                        onActiveFocusChanged: if (!activeFocus) text = Qt.binding(() => String(root.probe.safeZ))
+                    }
                     NumberField { id: depth; objectName: "probeDepth"; text: String(root.probe.probeDepth) }
                     Label { text: qsTr("Probe feed (mm/min)") }
                     NumberField {
@@ -150,7 +165,7 @@ Popup {
                     Label {
                         Layout.columnSpan: 3
                         Layout.topMargin: 6
-                        text: qsTr("Find Z 0 at the current XY (uses the probe feed)")
+                        text: qsTr("Find Z 0 at the current XY (uses the probe feed, then retracts to clearance Z)")
                     }
                     Label { text: qsTr("Plate thickness / probe distance") }
                     // Kept as soon as edited: the toolbar's Find Z 0 uses them
@@ -259,17 +274,21 @@ Popup {
                     onClicked: {
                         if (!root.zeroFieldsValid)
                             return
+                        const safe = Number(clearance.text)
                         const thickness = Number(plateThickness.text)
                         const distance = Number(zeroDistance.text)
                         const speed = Number(feed.text)
+                        root.probe.safeZ = safe
                         root.probe.plateThickness = thickness
                         root.probe.zeroDistance = distance
                         root.probe.feedRate = speed
                         // The controller ignores a value out of range: probe
                         // only with what was entered, and show what it kept.
-                        const accepted = root.probe.plateThickness === thickness
+                        const accepted = root.probe.safeZ === safe
+                                && root.probe.plateThickness === thickness
                                 && root.probe.zeroDistance === distance
                                 && root.probe.feedRate === speed
+                        clearance.text = Qt.binding(() => String(root.probe.safeZ))
                         plateThickness.text = Qt.binding(() => String(root.probe.plateThickness))
                         zeroDistance.text = Qt.binding(() => String(root.probe.zeroDistance))
                         feed.text = Qt.binding(() => String(root.probe.feedRate))

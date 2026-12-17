@@ -66,8 +66,10 @@ Window {
         }
         // An open dialog keeps the keyboard: Escape closes it, and Enter
         // must not send a console line behind it (or behind an alarm).
-        if (messagePopup.opened || settings.opened || probeControl.opened || jobFileDialog.opened)
+        if (messagePopup.opened || settings.opened || probeControl.opened || jobFileDialog.opened
+                || positionsView.probeNowPopup.opened) {
             return
+        }
         consoleInput.forceActiveFocus()
     }
     Connections {
@@ -90,9 +92,10 @@ Window {
     // centred, so the window needs that room (controls + gap) on both sides.
     minimumWidth: toolBar.width + 2 * (windowControls.width + 2 * Theme.grid)
     // Neither side panel scrolls: the window is at least as tall as the left
-    // panel's sections and as the right panel's with the work log at its
-    // fewest rows (the log takes any height beyond, and scrolls its records).
-    minimumHeight: Math.max(leftToolbar.naturalHeight,
+    // panel's sections down to Jog and as the right panel's with the work log
+    // at its fewest rows. The saved positions below Jog and the log take any
+    // height beyond, and scroll their rows.
+    minimumHeight: Math.max(leftToolbar.heightFor(jogSection.y + jogSection.height),
                             rightToolbar.heightFor(consoleSection.y + consoleSection.bodyY
                                                    + consoleOutput.minimumHeight))
     // Controls the Blueprint style does not define fall back to Basic, which
@@ -177,8 +180,9 @@ Window {
                             enabled: !GrblEngine.busy
                             ToolTip.visible: hovered
                             ToolTip.delay: 600
-                            ToolTip.text: qsTr("Probe down at most %1 mm here and set work Z = %2 at the contact (set in the probe dialog)")
+                            ToolTip.text: qsTr("Probe down at most %1 mm here, set work Z = %2 at the contact and retract to Z %3 (set in the probe dialog)")
                                           .arg(GrblEngine.probe.zeroDistance).arg(GrblEngine.probe.plateThickness)
+                                          .arg(GrblEngine.probe.safeZ)
                             onClicked: {
                                 GrblEngine.findZero();
                             }
@@ -187,12 +191,20 @@ Window {
                 }
             }
             BlueprintSection {
+                id: jogSection
                 objectName: "jogSection"
                 width: parent ? parent.width : 0
                 title: qsTr("Jog")
                 ButtonJog {
                     width: parent.width
                 }
+            }
+            // The last section, outside the minimum height: it takes the rest
+            // of the panel.
+            PositionsView {
+                id: positionsView
+                width: parent ? parent.width : 0
+                room: leftToolbar.availableHeight - y
             }
         }
     }
@@ -257,6 +269,7 @@ Window {
         }
         footer: OperationView {
             connectionError: stateMachine.connectionError
+            travelName: positionsView.travelName
         }
     }
 
@@ -546,6 +559,12 @@ Window {
     GrblMessagePopup {
         id: messagePopup
         onClosed: Qt.callLater(root.reclaimConsoleFocus)
+    }
+    Connections {
+        target: positionsView.probeNowPopup
+        function onClosed() {
+            Qt.callLater(root.reclaimConsoleFocus)
+        }
     }
 
     GrblStateMachine {

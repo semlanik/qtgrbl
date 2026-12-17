@@ -24,6 +24,7 @@
  */
 import QtQuick
 import QtQuick.Controls
+import PolicyStateMachine
 import BlueprintTheme
 
 Popup {
@@ -31,11 +32,18 @@ Popup {
     property alias headerText: header.text
     property alias detailsText: details.text
     property alias buttonText: confirmButton.text
+    // A second button, left of the first, shown while it has a text.
+    property alias secondaryButtonText: secondaryButton.text
+    // StatePolicy.allowed for the first button (on its wrapper, so that the
+    // button's own enabled stays free for confirmEnabled); empty allows it.
+    property string confirmAllowed: ""
+    property alias confirmEnabled: confirmButton.enabled
 
     // Line colour of the frame and header; alarm and error popups use red pencil.
     property color accent: Theme.ink
 
     signal clicked()
+    signal secondaryClicked()
 
     // Whole cells (Popup padding is one cell), centred on a grid line.
     x: parent ? Theme.snap((parent.width - width) / 2) : 0
@@ -77,11 +85,27 @@ Popup {
             font { family: Theme.monoFamily; pointSize: Theme.fontSize }
         }
 
-        Button {
-            id: confirmButton
+        // The buttons side by side, one cell apart, centred on a grid line.
+        Row {
             x: Theme.snap((parent.width - width) / 2)
             anchors.bottom: parent.bottom
-            onClicked: root.clicked()
+            spacing: Theme.grid
+            Button {
+                id: secondaryButton
+                objectName: "secondaryButton"
+                visible: text.length > 0
+                onClicked: root.secondaryClicked()
+            }
+            Item {
+                width: confirmButton.width
+                height: confirmButton.height
+                StatePolicy.allowed: root.confirmAllowed
+                Button {
+                    id: confirmButton
+                    objectName: "confirmButton"
+                    onClicked: root.clicked()
+                }
+            }
         }
     }
 

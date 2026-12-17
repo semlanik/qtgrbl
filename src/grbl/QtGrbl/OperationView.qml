@@ -31,9 +31,9 @@ import BlueprintTheme
 // The running operation and the last connection or operation error, framed
 // like the other panels. The error stays until the next operation replaces or
 // clears it. While an operation runs without an error, the text names it: the
-// job's file name, the grid scan or Find Z 0. Without an error or an
-// operation, dashes fill the note and the text, the bar is empty and Cancel
-// disabled.
+// job's file name, the grid scan, Find Z 0 or the saved position travelled
+// to. Without an error or an operation, dashes fill the note and the text,
+// the bar is empty and Cancel disabled.
 BlueprintPanel {
     id: root
     property string connectionError
@@ -44,6 +44,8 @@ BlueprintPanel {
     // selection while busy).
     property int activity: GrblEngine.activity
     property string jobPath: GrblEngine.filePath
+    // The saved position a travel goes to (PositionsView.travelName).
+    property string travelName
     readonly property string activityText: {
         switch (root.activity) {
         case GrblActivity.Job:
@@ -52,6 +54,8 @@ BlueprintPanel {
             return qsTr("Probing the height map grid")
         case GrblActivity.FindZero:
             return qsTr("Finding Z 0")
+        case GrblActivity.GoToPosition:
+            return qsTr("Moving to %1").arg(root.travelName)
         default:
             return ""
         }

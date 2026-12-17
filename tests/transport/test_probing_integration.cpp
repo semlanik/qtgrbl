@@ -43,6 +43,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 #include <fcntl.h>
+#include <limits>
 #include <memory>
 #include <pty.h>
 #include <unistd.h>
@@ -110,8 +111,25 @@ public:
     double surfaceMz = 33.5;
     bool probeTouching = false;
     int zeroProbes = 0;
+    int descents = 0; // G38.3 lines.
     // The spindle and coolant words of the $G report.
     QByteArray accessories = "M5 M9";
+    // $J= lines: each reports Jog, then moves to its target and reports Idle.
+    // Jogs past the first completeJogs stay in Jog; a zero-length jog never
+    // reports Jog (GRBL plans no motion). The first staleReports polls after
+    // each jog still say Idle at the old position, as a report in flight
+    // before its ok would (holdJogOk: GRBL sets Jog before the ok).
+    QByteArrayList jogLines;
+    int completeJogs = std::numeric_limits<int>::max();
+    int staleReports = 0;
+    bool holdJogOk = false; // The test sends the ok of the next $J=.
+    int staleServed = 0;
+    int jogReports = 0;
+    bool jogging = false;
+    Numeric::Position jogTarget{ };
+    // $13=1: $$ says so, and the status and $# reports are in inches (the
+    // positions only; jogs and probes still take mm).
+    bool inches = false;
 
 private:
     void readInput()
@@ -122,12 +140,8 @@ private:
             for (ssize_t i = 0; i < count; ++i) {
                 char c = bytes[i];
                 if (c == '?') {
-                    if (respond) {
-                        reply("<" + QByteArray(held ? "Hold:0" : "Idle") + "|MPos:" + TestSupport::number(position[0] + 10) + ","
-                              + TestSupport::number(position[1] - 20) + ","
-                              + TestSupport::number(position[2] + 30)
-                              + "|WCO:10,-20,30|FS:0,0>\r\n");
-                    }
+                    if (respond)
+                        reportStatus();
                 } else if (c == '\x18') {
                     ++resetCount;
                     held = false;
@@ -135,6 +149,7 @@ private:
                     reply("Grbl 1.1h ['$' for help]\r\n");
                 } else if (c == '\x85') {
                     ++jogCancels;
+                    jogging = false; // Stops where it is.
                 } else if (c == '!' || c == '~') {
                     held = c == '!'; // A feed hold reports Hold:0 until resumed or reset.
                     feedHolds += held;
@@ -147,17 +162,44 @@ private:
                 }
             }
     }
+    void reportStatus()
+    {
+        QByteArray state = held ? "Hold:0" : "Idle";
+        if (jogging && staleLeft > 0) {
+            --staleLeft;
+            ++staleServed;
+        } else if (jogging) {
+            state = "Jog";
+            ++jogReports;
+            if (jogLines.size() <= completeJogs) {
+                jogging = false;
+                // Reports Jog from where it was, then arrives.
+                reply(statusLine(state));
+                position = jogTarget;
+                return;
+            }
+        }
+        reply(statusLine(state));
+    }
+    QByteArray reported(double mm) const { return TestSupport::number(inches ? mm / 25.4 : mm); }
+    QByteArray statusLine(const QByteArray &state) const
+    {
+        return "<" + state + "|MPos:" + reported(position[0] + 10) + ","
+            + reported(position[1] - 20) + "," + reported(position[2] + 30) + "|WCO:"
+            + reported(10) + "," + reported(-20) + "," + reported(30) + "|FS:0,0>\r\n";
+    }
     void execute(const QByteArray &line)
     {
         commands.append(line);
         if (!respond)
             return;
         if (line == "$$") {
-            reply("$13=0\r\nok\r\n");
+            reply(inches ? "$13=1\r\nok\r\n" : "$13=0\r\nok\r\n");
         } else if (line == "$G") {
             reply("[GC:G0 G54 G17 G21 G90 G94 " + accessories + " T0 F120 S0]\r\nok\r\n");
         } else if (line == "$#") {
-            reply("[G54:10,-20,30]\r\n[G92:0,0,0]\r\n[TLO:0]\r\n[PRB:0,0,0:0]\r\nok\r\n");
+            reply("[G54:" + reported(10) + "," + reported(-20) + "," + reported(30)
+                  + "]\r\n[G92:0,0,0]\r\n[TLO:0]\r\n[PRB:0,0,0:0]\r\nok\r\n");
         } else if (line == "G4 P0") {
             ++barriers;
             if (!pauseBarrier)
@@ -183,6 +225,39 @@ private:
             reply("[PRB:" + machineXY + TestSupport::number(surfaceMz) + ":1]\r\n");
             if (!pauseProbe)
                 reply("ok\r\n");
+        } else if (line.startsWith("$J=")) {
+            // Machine targets (G53); the WCO is (10, -20, 30).
+            static constexpr Numeric::Position Offset{ 10, -20, 30 };
+            jogLines.append(line);
+            for (int axis = 0; axis < 3; ++axis) {
+                const double machine = position[axis] + Offset[axis];
+                jogTarget[axis] = TestSupport::word(line, "XYZ"[axis], machine) - Offset[axis];
+            }
+            jogging = jogTarget != position;
+            staleLeft = staleReports;
+            if (!holdJogOk)
+                reply("ok\r\n");
+        } else if (line.startsWith("G90 G38.3")) {
+            // Find Z 0's descent to an approach height, in work Z (G54 Z 30):
+            // it stops on the surface if that is in the way. GRBL always
+            // reports the probe, then acknowledges (motion_control.c).
+            ++descents;
+            const double target = TestSupport::word(line, 'Z') + 30;
+            const auto machineXY = TestSupport::number(position[0] + 10) + ","
+                + TestSupport::number(position[1] - 20) + ",";
+            if (probeTouching) {
+                reply("ALARM:4\r\n");
+                return;
+            }
+            if (pauseProbe)
+                return;
+            if (surfaceMz >= target && surfaceMz <= position[2] + 30) {
+                position[2] = surfaceMz - 30;
+                reply("[PRB:" + machineXY + TestSupport::number(surfaceMz) + ":1]\r\nok\r\n");
+                return;
+            }
+            position[2] = target - 30;
+            reply("[PRB:" + machineXY + TestSupport::number(target) + ":0]\r\nok\r\n");
         } else if (line.startsWith("G90 G53 G0 Z")) {
             position[2] = TestSupport::word(line, 'Z') - 30;
             reply("ok\r\n");
@@ -209,6 +284,7 @@ private:
     int master = -1;
     std::unique_ptr<QSocketNotifier> notifier;
     QByteArray pending;
+    int staleLeft = 0;
 };
 
 class TestProbingIntegration : public QObject
@@ -267,6 +343,27 @@ private slots:
     void noExtraJogAfterHoldStopReset();
     void refusedStartKeepsActiveJob();
     void cancelledConnectNotAnnounced();
+    void travelRaisesThenMoves();
+    void findZeroRetractCeiling_data();
+    void findZeroRetractCeiling();
+    void travelRaisesWhenAlreadyAtTop();
+    void savePositionChecks();
+    void savePositionConvertsInches();
+    void travelIgnoresStaleIdle();
+    void travelStoppedBeforeFirstPoll();
+    void travelInInchReports();
+    void travelStoppedShortFails();
+    void travelCancelDuringMove_data();
+    void travelCancelDuringMove();
+    void travelCancelBeforeOk_data();
+    void travelCancelBeforeOk();
+    void travelAlarmEnds();
+    void travelRefusedNotHomed();
+    void travelErrorFollowsPlanner();
+    void approachProbesFromApproachHeight();
+    void approachContactRetracts();
+    void approachRefusedAwayFromEntry();
+    void approachCancelDuringDescent();
 
 private:
     // The simulator's G54 is (10, -20, 30): a zero found at work
@@ -279,6 +376,10 @@ private:
     void jogLeft();
     QByteArray jogOnce(GrblJogController::JogDirection direction);
     void configureJog(bool softLimits);
+    // Settings for a travel, a homed machine at machine (x, y, z) and one
+    // saved position, row 0, at machine (-10, -20, -30).
+    void prepareTravel(double x = -50, double y = -60, double z = -20, bool home = true,
+                       bool inches = false);
     std::unique_ptr<SimulatedGrbl> m_fake;
     std::unique_ptr<GrblEngine> m_engine;
     GrblSerial *m_serial = nullptr;
@@ -1009,9 +1110,9 @@ void TestProbingIntegration::activityNamesTheOperation()
 }
 
 // Find Z 0 reads the machine state like a scan, probes down relative to the
-// current Z, returns to it in machine coordinates and stores the contact as
-// the active WCS's Z zero (G10 L2 P0, from the PRB report, not from where the
-// machine stopped past it).
+// current Z, returns to the probe clearance above the new zero in machine
+// coordinates and stores the contact as the active WCS's Z zero (G10 L2 P0,
+// from the PRB report, not from where the machine stopped past it).
 void TestProbingIntegration::findZeroSetsWorkZero()
 {
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
@@ -1022,13 +1123,14 @@ void TestProbingIntegration::findZeroSetsWorkZero()
     QVERIFY(!m_engine->busy());
     QVERIFY(!m_engine->probe()->findingZero());
     const QByteArrayList expected{ "$$", "$G", "$#", "G21 G90 G94 M5",
-                                   "G91 G38.2 Z-10.000000 F100.000000", "G90 G53 G0 Z35.000000",
+                                   "G91 G38.2 Z-10.000000 F100.000000", "G90 G53 G0 Z38.000000",
                                    "G4 P0",
                                    // Contact at MZ 33.5, TLO 0, plate 0.5: the
-                                   // new G54 Z puts work Z 0.5 at the contact.
+                                   // new G54 Z puts work Z 0.5 at the contact
+                                   // and retracts to work Z 5 (MZ 38).
                                    "G10 L2 P0 Z33.000000", "G21 G90 G94 G17 G0 F120.000000" };
     QCOMPARE(m_fake->commands.mid(0, expected.size()), expected);
-    QVERIFY(TestSupport::near(m_fake->position[2], 5)); // Back at the start.
+    QVERIFY(TestSupport::near(m_fake->position[2] + 30, 38)); // At clearance (work Z 5).
     QCOMPARE(m_fake->resetCount, 0);
     QVERIFY(!m_engine->probe()->hasMap()); // No scan, no map, nothing saved.
     // The zero the scan will check: G54 Z 33 (G92 and TLO are 0), at the
@@ -1637,4 +1739,443 @@ void TestProbingIntegration::cancelledConnectNotAnnounced()
     QMetaObject::invokeMethod(serial, [serial] { serial->disconnectPort(); });
     QTRY_COMPARE_WITH_TIMEOUT(changed.size(), 2, 2000);
     QVERIFY(!port->isConnected());
+}
+
+void TestProbingIntegration::prepareTravel(double x, double y, double z, bool home,
+                                           bool inches)
+{
+    configureJog(false); // $130-$132: 200, 200, 50; the top is Z -1.
+    m_fake->inches = inches;
+    for (const QByteArray line : { QByteArray("$110=3000.000"), QByteArray("$111=2000.000"),
+                                   QByteArray("$112=500.000"), QByteArray("$23=0"),
+                                   QByteArray(inches ? "$13=1" : "$13=0") }) {
+        emit GrblSerial::instance()->replyReceived(GrblResponse(line + "\r\n"));
+    }
+    if (home) {
+        m_serial->sendCommand(QByteArray("$H"));
+        QTRY_VERIFY_WITH_TIMEOUT(m_engine->homed(), 2000);
+    }
+    m_fake->position = { x - 10, y + 20, z - 30 }; // The WCO is (10, -20, 30).
+    m_serial->sendCommand(QByteArray("?"), CommandPriority::Realtime);
+    QTRY_VERIFY_WITH_TIMEOUT(m_engine->grblStatus()->mPosKnown()
+                                     && TestSupport::near(m_engine->grblStatus()->mPos().z(),
+                                                          inches ? z / 25.4 : z, 1e-6),
+                             2000);
+    QTest::qWait(100); // The $G refresh after $H is acknowledged.
+    QCOMPARE(m_engine->positions()->add(-10, -20, -30), 0);
+    m_fake->commands.clear();
+}
+// Up to the top (Z -1: 1 mm below the Z home switch) at $112, then XY at
+// min($110, $111), both as G53 jogs; the operation ends Idle at the top.
+void TestProbingIntegration::travelRaisesThenMoves()
+{
+    prepareTravel();
+    QList<GrblActivity::Activity> seen;
+    connect(m_engine.get(), &GrblEngine::busyChanged, this,
+            [&] { seen.append(m_engine->activity()); });
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    QVERIFY2(m_engine->goToPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QCOMPARE(m_engine->activity(), GrblActivity::None);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QCOMPARE(m_fake->jogLines, (QByteArrayList{ "$J=G21G53Z-1.000000F500.000000",
+                                                "$J=G21G53X-10.000000Y-20.000000F2000.000000" }));
+    QCOMPARE(seen, (QList<GrblActivity::Activity>{ GrblActivity::GoToPosition,
+                                                    GrblActivity::None }));
+    QVERIFY(TestSupport::near(m_fake->position[0] + 10, -10, 1e-9));
+    QVERIFY(TestSupport::near(m_fake->position[1] - 20, -20, 1e-9));
+    QVERIFY(TestSupport::near(m_fake->position[2] + 30, -1, 1e-9));
+    QCOMPARE(m_fake->jogCancels, 0);
+    QCOMPARE(m_fake->resetCount, 0);
+    QCOMPARE(m_fake->feedHolds, 0);
+    const bool released = m_serial->acquire(this);
+    QVERIFY(released);
+    m_serial->release(this);
+}
+void TestProbingIntegration::findZeroRetractCeiling_data()
+{
+    QTest::addColumn<bool>("home");
+    QTest::addColumn<QByteArray>("retract");
+    // Contact at MZ -8, no plate, clearance 10: MZ 2, past the Z-top switch
+    // (MZ 0 after the pull-off). Homed: the envelope top (Z -1) instead.
+    QTest::newRow("homed") << true << QByteArray("G90 G53 G0 Z-1.000000");
+    // Not homed: machine Z says nothing about the switch; not capped.
+    QTest::newRow("not-homed") << false << QByteArray("G90 G53 G0 Z2.000000");
+}
+// GrblEngine::findZero() hands the session the jog envelope's top as the
+// retract ceiling only when homed with the limits known.
+void TestProbingIntegration::findZeroRetractCeiling()
+{
+    QFETCH(bool, home);
+    QFETCH(QByteArray, retract);
+    prepareTravel(-10, -20, -5, home);
+    m_fake->surfaceMz = -8;
+    m_engine->probe()->setPlateThickness(0);
+    m_engine->probe()->setSafeZ(10);
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QVERIFY2(m_fake->commands.contains(retract), m_fake->commands.join(" | ").constData());
+    QCOMPARE(m_fake->resetCount, 0);
+}
+// No "already high enough" shortcut: at the top the raise is still sent; it
+// plans no motion, and the first Idle report at the top completes it.
+void TestProbingIntegration::travelRaisesWhenAlreadyAtTop()
+{
+    prepareTravel(-50, -60, -1);
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    QVERIFY2(m_engine->goToPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QCOMPARE(m_fake->jogLines.size(), 2);
+    QVERIFY(m_fake->jogLines[0].startsWith("$J=G21G53Z-1.000000"));
+}
+// Save reads the reported MPos: refused unless homed, idle and not busy.
+void TestProbingIntegration::savePositionChecks()
+{
+    prepareTravel(-50, -60, -20, false);
+    QCOMPARE(m_engine->positions()->rowCount(), 1);
+    QCOMPARE(m_engine->savePosition(), -1);
+    QVERIFY2(m_engine->error().contains("Home"), qPrintable(m_engine->error()));
+    QCOMPARE(m_engine->positions()->rowCount(), 1);
+    m_serial->sendCommand(QByteArray("$H"));
+    QTRY_VERIFY_WITH_TIMEOUT(m_engine->homed(), 2000);
+    QCOMPARE(m_engine->savePosition(), 1);
+    const auto entry = m_engine->positions()->at(1);
+    QVERIFY(entry);
+    QVERIFY(TestSupport::near(entry->machine[0], -50, 1e-9));
+    QVERIFY(TestSupport::near(entry->machine[1], -60, 1e-9));
+    QVERIFY(TestSupport::near(entry->machine[2], -20, 1e-9));
+    // Moving: the reported MPos is already behind.
+    report("<Jog|MPos:-40.000,-60.000,-20.000|FS:500,0>\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->grblStatus()->grblState(),
+                              GrblStatus::GrblState::Jog, 2000);
+    QCOMPARE(m_engine->savePosition(), -1);
+    QVERIFY2(m_engine->error().contains("idle"), qPrintable(m_engine->error()));
+    QCOMPARE(m_engine->positions()->rowCount(), 2);
+}
+// Entries are mm; a report in inches ($13=1) is converted when saved.
+void TestProbingIntegration::savePositionConvertsInches()
+{
+    prepareTravel(-50.8, -63.5, -25.4, true, true); // -2, -2.5, -1 in.
+    QCOMPARE(m_engine->savePosition(), 1);
+    const auto entry = m_engine->positions()->at(1);
+    QVERIFY(entry);
+    QVERIFY(TestSupport::near(entry->machine[0], -50.8, 1e-9));
+    QVERIFY(TestSupport::near(entry->machine[1], -63.5, 1e-9));
+    QVERIFY(TestSupport::near(entry->machine[2], -25.4, 1e-9));
+}
+// An Idle report from before GRBL acknowledged the jog shows the old
+// position: the step is not over, and no error either. GRBL sets Jog before
+// it writes the ok (jog.c), so only reports before the ok can be stale.
+void TestProbingIntegration::travelIgnoresStaleIdle()
+{
+    prepareTravel();
+    m_fake->staleReports = 2;
+    m_fake->holdJogOk = true;
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    QVERIFY2(m_engine->goToPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogLines.size(), 1, 5000);
+    for (int i = 0; i < 2; ++i)
+        m_serial->sendCommand(QByteArray("?"), CommandPriority::Realtime);
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->staleServed, 2, 5000);
+    QTest::qWait(100);
+    QCOMPARE(m_engine->activity(), GrblActivity::GoToPosition);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    m_fake->staleReports = 0;
+    m_fake->holdJogOk = false;
+    m_fake->reply("ok\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QCOMPARE(m_fake->jogLines.size(), 2);
+    QCOMPARE(m_fake->staleServed, 2);
+}
+// A hold (or a jog cancel from elsewhere) ends the jog before the first poll
+// after its ok: the first report already says Idle short of the target. GRBL
+// is idle; the travel ends at once with the error, nothing to cancel.
+void TestProbingIntegration::travelStoppedBeforeFirstPoll()
+{
+    prepareTravel();
+    m_fake->holdJogOk = true;
+    QVERIFY2(m_engine->goToPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogLines.size(), 1, 5000);
+    m_fake->jogging = false;
+    m_fake->position[2] += 5; // Part of the way up, then stopped.
+    m_fake->holdJogOk = false;
+    m_fake->reply("ok\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->activity(), GrblActivity::None, 2000);
+    QVERIFY2(m_engine->error().contains("stopped before reaching"), qPrintable(m_engine->error()));
+    QTest::qWait(300);
+    QCOMPARE(m_fake->jogLines.size(), 1);
+    QCOMPARE(m_fake->jogCancels, 0);
+    QCOMPARE(m_fake->resetCount, 0);
+    QCOMPARE(m_fake->feedHolds, 0);
+}
+// $13=1: GRBL reports in inches; the plan and the step targets stay mm, and
+// the reports are converted before they are compared.
+void TestProbingIntegration::travelInInchReports()
+{
+    prepareTravel(-50, -60, -20, true, true);
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    QVERIFY2(m_engine->goToPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QCOMPARE(m_fake->jogLines, (QByteArrayList{ "$J=G21G53Z-1.000000F500.000000",
+                                                "$J=G21G53X-10.000000Y-20.000000F2000.000000" }));
+    QVERIFY(TestSupport::near(m_fake->position[0] + 10, -10, 1e-9));
+    QVERIFY(TestSupport::near(m_fake->position[1] - 20, -20, 1e-9));
+    QVERIFY(TestSupport::near(m_fake->position[2] + 30, -1, 1e-9));
+}
+// Idle away from the target after the jog was seen running: something
+// stopped it (a hold, a jog cancel from elsewhere). Fail, and send no more.
+void TestProbingIntegration::travelStoppedShortFails()
+{
+    prepareTravel();
+    m_fake->completeJogs = 0;
+    QVERIFY2(m_engine->goToPosition(0), qPrintable(m_engine->error()));
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->jogReports > 0, 5000);
+    m_fake->position[2] -= 5; // Half way up, then stopped.
+    m_fake->jogging = false;
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->activity(), GrblActivity::None, 5000);
+    QVERIFY(m_engine->error().contains("stopped before reaching"));
+    QTest::qWait(300);
+    QCOMPARE(m_fake->jogLines.size(), 1);
+    QCOMPARE(m_fake->jogCancels, 0);
+    QCOMPARE(m_fake->resetCount, 0);
+}
+void TestProbingIntegration::travelCancelDuringMove_data()
+{
+    QTest::addColumn<bool>("stop");
+    QTest::newRow("cancel") << false;
+    QTest::newRow("stop") << true;
+}
+// A jog cancel (0x85, once, after GRBL reported Jog) flushes the jog and
+// leaves GRBL Idle where it stopped: no hold, no reset, no further step.
+void TestProbingIntegration::travelCancelDuringMove()
+{
+    QFETCH(bool, stop);
+    prepareTravel();
+    m_fake->completeJogs = 1;
+    QVERIFY2(m_engine->goToPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogLines.size(), 2, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->jogReports >= 2, 5000);
+    const auto sent = m_fake->commands.size();
+    if (stop)
+        m_engine->stop();
+    else
+        m_engine->cancelOperation();
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->activity(), GrblActivity::None, 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogCancels, 1, 2000);
+    QTest::qWait(500);
+    QCOMPARE(m_fake->jogCancels, 1);
+    QCOMPARE(m_fake->resetCount, 0);
+    QCOMPARE(m_fake->feedHolds, 0);
+    QCOMPARE(m_fake->jogLines.size(), 2);
+    // Only the $G refresh may follow.
+    for (const auto &line : m_fake->commands.mid(sent))
+        QCOMPARE(line, QByteArray("$G"));
+    QVERIFY(!m_engine->error().isEmpty());
+    const bool released = m_serial->acquire(this);
+    QVERIFY(released);
+    m_serial->release(this);
+}
+void TestProbingIntegration::travelCancelBeforeOk_data()
+{
+    travelCancelDuringMove_data();
+}
+// Cancelled while GRBL has the raise but has not acknowledged it: the jog will
+// run once parsed, so the single 0x85 goes out on its ok (the sequencer's
+// CancelBeforeAck), not before; still no hold and no reset.
+void TestProbingIntegration::travelCancelBeforeOk()
+{
+    QFETCH(bool, stop);
+    prepareTravel();
+    m_fake->completeJogs = 0;
+    m_fake->holdJogOk = true;
+    QVERIFY2(m_engine->goToPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogLines.size(), 1, 5000);
+    if (stop)
+        m_engine->stop();
+    else
+        m_engine->cancelOperation();
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->activity(), GrblActivity::None, 2000);
+    QTest::qWait(100);
+    QCOMPARE(m_fake->jogCancels, 0);
+    m_fake->reply("ok\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogCancels, 1, 2000);
+    QTest::qWait(500);
+    QCOMPARE(m_fake->jogCancels, 1);
+    QCOMPARE(m_fake->resetCount, 0);
+    QCOMPARE(m_fake->feedHolds, 0);
+    QCOMPARE(m_fake->jogLines.size(), 1);
+}
+// An alarm ends the travel through the alarm path: no cancel, no reset, and
+// a hard limit loses the homed reference.
+void TestProbingIntegration::travelAlarmEnds()
+{
+    prepareTravel();
+    m_fake->completeJogs = 1;
+    QVERIFY2(m_engine->goToPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->jogLines.size(), 2, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->jogReports >= 2, 5000);
+    m_fake->jogging = false;
+    m_fake->reply("ALARM:1\r\n[MSG:Reset to continue]\r\n");
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->activity(), GrblActivity::None, 2000);
+    QVERIFY(!m_engine->error().isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(!m_engine->homed(), 2000);
+    QTest::qWait(300);
+    QCOMPARE(m_fake->jogLines.size(), 2);
+    QCOMPARE(m_fake->jogCancels, 0);
+    QCOMPARE(m_fake->resetCount, 0);
+    QCOMPARE(m_fake->feedHolds, 0);
+    m_serial->clearAlarm();
+}
+// Not homed: refused with the planner's message, before anything is sent.
+void TestProbingIntegration::travelRefusedNotHomed()
+{
+    prepareTravel(-50, -60, -20, false);
+    QVERIFY(!m_engine->homed());
+    QVERIFY(!m_engine->goToPosition(0));
+    QVERIFY2(m_engine->error().contains("Home"), qPrintable(m_engine->error()));
+    QVERIFY(!m_engine->busy());
+    QTest::qWait(300);
+    QCOMPARE(m_fake->commands, QByteArrayList{ });
+    QVERIFY(m_fake->jogLines.isEmpty());
+}
+// The panel's Go asks the planner itself: the top is Z -1 (the margin), so
+// an entry between it and Z 0 is refused, as goToPosition() would; the
+// revision changes with the planner's inputs.
+void TestProbingIntegration::travelErrorFollowsPlanner()
+{
+    prepareTravel();
+    QVERIFY2(m_engine->travelError(0).isEmpty(), qPrintable(m_engine->travelError(0)));
+    QCOMPARE(m_engine->positions()->add(-10, -20, -0.5), 1);
+    QVERIFY2(m_engine->travelError(1).contains("above the safe Z"),
+             qPrintable(m_engine->travelError(1)));
+    QVERIFY(!m_engine->goToPosition(1));
+    QCOMPARE(m_engine->error(), m_engine->travelError(1));
+    QVERIFY(!m_engine->travelError(7).isEmpty());
+    QSignalSpy changed(m_engine.get(), &GrblEngine::travelInputsChanged);
+    const int revision = m_engine->travelRevision();
+    const double plate = m_engine->probe()->plateThickness();
+    m_engine->probe()->setPlateThickness(plate + 1);
+    QVERIFY(changed.size() > 0);
+    QVERIFY(m_engine->travelRevision() != revision);
+    m_engine->probe()->setPlateThickness(plate);
+    // Find Z 0 there would refuse a clearance not above the plate.
+    const double clearance = m_engine->probe()->safeZ();
+    m_engine->probe()->setSafeZ(plate);
+    QVERIFY2(m_engine->travelError(0).contains("Clearance must be above"),
+             qPrintable(m_engine->travelError(0)));
+    m_engine->probe()->setSafeZ(clearance);
+    QVERIFY2(m_engine->travelError(0).isEmpty(), qPrintable(m_engine->travelError(0)));
+    changed.clear();
+    emit GrblSerial::instance()->replyReceived(GrblResponse(QByteArray("$23=4\r\n")));
+    QTRY_VERIFY(changed.size() > 0);
+    QVERIFY2(m_engine->travelError(0).contains("home upward"), qPrintable(m_engine->travelError(0)));
+}
+// Operation 2 at the saved position (-10, -20, -30), the machine at the top
+// above it: down to the approach height (-30 + 10 - 1) at the jog feed,
+// then the probe no further than 1 mm below the saved Z.
+void TestProbingIntegration::approachProbesFromApproachHeight()
+{
+    prepareTravel(-10, -20, -1);
+    m_fake->surfaceMz = -30.2;
+    QList<GrblActivity::Activity> seen;
+    connect(m_engine.get(), &GrblEngine::busyChanged, this,
+            [&] { seen.append(m_engine->activity()); });
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    QVERIFY2(m_engine->findZeroAtPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    // The descent is a G38.3 toward machine Z -21: work Z -21 - 30.
+    const QByteArrayList expected{ "$$", "$G", "$#", "G21 G90 G94 M5",
+                                   "G90 G38.3 Z-51.000000 F"
+                                           + Numeric::format(m_engine->jog()->feedRate()),
+                                   "G91 G38.2 Z-10.000000 F100.000000",
+                                   // Contact at MZ -30.2, no plate, clearance 5 -> MZ -25.2.
+                                   "G90 G53 G0 Z-25.200000", "G4 P0",
+                                   // Contact at MZ -30.2, TLO 0, no plate.
+                                   "G10 L2 P0 Z-30.200000", "G21 G90 G94 G17 G0 F120.000000" };
+    QCOMPARE(m_fake->commands.mid(0, expected.size()), expected);
+    QVERIFY(TestSupport::near(m_fake->position[2] + 30, -25.2)); // At clearance (work Z 5).
+    QCOMPARE(seen, (QList<GrblActivity::Activity>{ GrblActivity::FindZero, GrblActivity::None }));
+    QVERIFY(m_engine->probe()->zeroFound());
+    QVERIFY(TestSupport::near(m_engine->probe()->zeroReference().machineZ, -30.2));
+    QCOMPARE(m_fake->resetCount, 0);
+}
+// Something rose above the saved position since it was saved: the descent
+// stops on contact, and Find Z 0 ends with the reason back at the top, with
+// no probe, no zero, no hold and no reset (GRBL is idle after a probe).
+void TestProbingIntegration::approachContactRetracts()
+{
+    prepareTravel(-10, -20, -1);
+    m_fake->surfaceMz = -15; // Above the approach height (-21).
+    QList<GrblActivity::Activity> seen;
+    connect(m_engine.get(), &GrblEngine::busyChanged, this,
+            [&] { seen.append(m_engine->activity()); });
+    QVERIFY2(m_engine->findZeroAtPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->activity(), GrblActivity::None, 5000);
+    QVERIFY2(m_engine->error().contains("in the way"), qPrintable(m_engine->error()));
+    const QByteArrayList expected{ "$$", "$G", "$#", "G21 G90 G94 M5",
+                                   "G90 G38.3 Z-51.000000 F"
+                                           + Numeric::format(m_engine->jog()->feedRate()),
+                                   "G90 G53 G0 Z-1.000000", "G4 P0",
+                                   "G21 G90 G94 G17 G0 F120.000000" };
+    QCOMPARE(m_fake->commands.mid(0, expected.size()), expected);
+    QVERIFY(TestSupport::near(m_fake->position[2] + 30, -1)); // Back at the top.
+    QCOMPARE(seen, (QList<GrblActivity::Activity>{ GrblActivity::FindZero, GrblActivity::None }));
+    QVERIFY(!m_engine->probe()->zeroFound());
+    QCOMPARE(m_fake->zeroProbes, 0);
+    QTest::qWait(300);
+    QCOMPARE(m_fake->resetCount, 0);
+    QCOMPARE(m_fake->feedHolds, 0);
+    for (const auto &line : m_fake->commands)
+        QVERIFY2(!line.startsWith("G10"), line.constData());
+}
+// Moved away from the entry (or not at the top) between the two operations:
+// refused with nothing sent, rather than probing somewhere else.
+void TestProbingIntegration::approachRefusedAwayFromEntry()
+{
+    prepareTravel(-10, -20, -1);
+    const auto moveTo = [this](double x, double y, double z) {
+        m_fake->position = { x - 10, y + 20, z - 30 };
+        m_serial->sendCommand(QByteArray("?"), CommandPriority::Realtime);
+        QTRY_VERIFY_WITH_TIMEOUT(TestSupport::near(m_engine->grblStatus()->mPos().x(), x, 1e-6)
+                                         && TestSupport::near(m_engine->grblStatus()->mPos().z(),
+                                                              z, 1e-6),
+                                 2000);
+    };
+    moveTo(-15, -20, -1); // Jogged away in X.
+    QVERIFY(!m_engine->findZeroAtPosition(0));
+    QVERIFY2(m_engine->error().contains("saved position"), qPrintable(m_engine->error()));
+    moveTo(-10, -20, -5); // Lowered.
+    QVERIFY(!m_engine->findZeroAtPosition(0));
+    QVERIFY(!m_engine->error().isEmpty());
+    moveTo(-10, -20, -1);
+    QVERIFY(!m_engine->findZeroAtPosition(1)); // No such row.
+    QVERIFY(!m_engine->error().isEmpty());
+    QVERIFY(!m_engine->busy());
+    QTest::qWait(300);
+    QCOMPARE(m_fake->commands, QByteArrayList{ });
+}
+// Cancel while descending: the descent is G-code in the Find Z 0 session, so
+// the session's stop applies (hold, then reset once stopped); no probe.
+void TestProbingIntegration::approachCancelDuringDescent()
+{
+    prepareTravel(-10, -20, -1);
+    m_fake->pauseProbe = true;
+    QVERIFY2(m_engine->findZeroAtPosition(0), qPrintable(m_engine->error()));
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->descents, 1, 5000);
+    QVERIFY(m_fake->commands.last().startsWith("G90 G38.3 Z-51"));
+    QCOMPARE(m_engine->activity(), GrblActivity::FindZero);
+    m_engine->cancelOperation();
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->activity(), GrblActivity::None, 2000);
+    QVERIFY(!m_engine->probe()->findingZero());
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount, 1, 2000);
+    QCOMPARE(m_fake->feedHolds, 1);
+    QVERIFY(!m_engine->error().isEmpty());
+    for (const auto &line : m_fake->commands)
+        QVERIFY2(!line.contains("G38.2") && !line.startsWith("G10"), line.constData());
 }

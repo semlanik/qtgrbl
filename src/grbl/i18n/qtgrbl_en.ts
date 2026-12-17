@@ -790,6 +790,19 @@
     </message>
 </context>
 <context>
+    <name>GrblFindZero</name>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblnumeric.h" line="+87"/>
+        <source>Clearance must be above the plate thickness</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Clearance must be above Z 0</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>GrblMessagePopup</name>
     <message>
         <location filename="../QtGrbl/GrblMessagePopup.qml" line="+50"/>
@@ -1526,7 +1539,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+93"/>
         <source>Work zero</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1547,16 +1560,16 @@
     </message>
     <message>
         <location line="+4"/>
-        <source>Probe down at most %1 mm here and set work Z = %2 at the contact (set in the probe dialog)</source>
+        <source>Probe down at most %1 mm here, set work Z = %2 at the contact and retract to Z %3 (set in the probe dialog)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+14"/>
         <source>Jog</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+32"/>
         <source>Theme</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1576,7 +1589,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+77"/>
         <source>Command line</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1649,7 +1662,7 @@
 <context>
     <name>OperationView</name>
     <message>
-        <location filename="../QtGrbl/OperationView.qml" line="+50"/>
+        <location filename="../QtGrbl/OperationView.qml" line="+52"/>
         <source>Running %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1661,6 +1674,11 @@
     <message>
         <location line="+2"/>
         <source>Finding Z 0</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Moving to %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1690,9 +1708,127 @@
     </message>
 </context>
 <context>
+    <name>PositionsView</name>
+    <message>
+        <location filename="../QtGrbl/JogControl/PositionsView.qml" line="+80"/>
+        <source>Wait for the current operation to finish</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Plate in place, clip on?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Probe now lowers the tool above %1 and finds Z 0 there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <source>Positions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>SHOW</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>HIDE</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Save position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Save the current machine position (MPos)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+162"/>
+        <source>MPOS</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-140"/>
+        <source>No saved positions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-10"/>
+        <source>IN</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>MM</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+74"/>
+        <source>Go</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>The machine must be idle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Raise Z to the top, then move X and Y here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Keep</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Keep this position after a restart; turn off to delete it</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Delete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>WPOS</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+47"/>
+        <source>Show positions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Hide positions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Probe now</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Not now</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+74"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+77"/>
         <source>Save probe grid</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1738,7 +1874,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+15"/>
         <source>Probe feed (mm/min)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1749,7 +1885,7 @@
     </message>
     <message>
         <location line="+15"/>
-        <source>Find Z 0 at the current XY (uses the probe feed)</source>
+        <source>Find Z 0 at the current XY (uses the probe feed, then retracts to clearance Z)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1793,7 +1929,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+29"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1863,9 +1999,52 @@ Drag to rotate · Scroll to zoom</source>
     </message>
 </context>
 <context>
+    <name>QtGrbl</name>
+    <message>
+        <location filename="../QtGrbl/JogControl/grblpositiontravel.cpp" line="+58"/>
+        <source>Home the machine before travelling to a saved position.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The machine limits are not known yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Travelling to a saved position needs Z to home upward.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The saved position or machine limits are not valid numbers.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The saved position is outside the machine travel.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The saved position is above the safe Z height.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Not enough room above the plate: increase the probe distance.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>The travel could not be planned from the current settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>QtGrbl::GrblController</name>
     <message>
-        <location filename="../QtGrbl/grblcontroller.cpp" line="+103"/>
+        <location filename="../QtGrbl/grblcontroller.cpp" line="+104"/>
         <location line="+12"/>
         <source>Controller response timed out</source>
         <translation type="unfinished"></translation>
@@ -1886,7 +2065,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+71"/>
         <source>Operation cancelled</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1896,13 +2075,18 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+533"/>
+        <location line="-14"/>
+        <source>The travel could not be planned</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <location line="+621"/>
         <source>Wait until the machine has stopped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-486"/>
+        <location line="-571"/>
         <source>Select a G-code file first</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1927,7 +2111,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+41"/>
         <source>Controller rejected a command: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1937,12 +2121,27 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
+        <source>Unexpected acknowledgement while travelling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Unexpected acknowledgement while streaming</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+34"/>
+        <source>The machine moved since the travel was planned</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+40"/>
+        <source>The machine stopped before reaching the position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>G-code file is too large or cannot be rewound</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1963,7 +2162,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-343"/>
+        <location line="-435"/>
         <source>Serial port disconnected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1973,7 +2172,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+657"/>
+        <location line="+764"/>
         <source>Operation stopped</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1986,7 +2185,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+90"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+111"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1998,6 +2197,53 @@ Drag to rotate · Scroll to zoom</source>
     <message>
         <location line="+16"/>
         <source>File not found: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+158"/>
+        <source>Wait for the current operation to finish</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-26"/>
+        <location line="+49"/>
+        <source>No saved position to travel to</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-43"/>
+        <source>Home the machine before saving a position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Save a position while the machine is idle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+23"/>
+        <source>The machine position is not known yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-17"/>
+        <source>Invalid machine position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+41"/>
+        <source>No saved position to probe at</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Set a positive jog feed for the descent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Go to the saved position first: the tool is not at the top above it</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2143,6 +2389,14 @@ Drag to rotate · Scroll to zoom</source>
     </message>
 </context>
 <context>
+    <name>QtGrbl::GrblPositionList</name>
+    <message>
+        <location filename="../QtGrbl/JogControl/grblpositionlist.cpp" line="+86"/>
+        <source>Position %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>QtGrbl::GrblProbeController</name>
     <message>
         <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+156"/>
@@ -2243,30 +2497,53 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
+        <location line="+64"/>
+        <location line="+60"/>
+        <location line="+21"/>
+        <source>Invalid Find Z 0 approach</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-136"/>
+        <source>The machine moved away from the saved position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>The approach height is above the current Z</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>The current Z is above the soft limits</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+12"/>
         <source>No Z travel left below the current position within the soft limits</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
-        <location line="+44"/>
         <location line="+14"/>
+        <location line="+193"/>
         <source>Invalid Find Z 0 configuration</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="-111"/>
+        <source>Probe acknowledged without a probe report</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <location line="+20"/>
         <location line="+14"/>
         <source>Invalid Find Z 0 result</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+58"/>
         <source>Probe travel time exceeds 24 hours</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2276,36 +2553,42 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+15"/>
+        <location line="+11"/>
         <source>Probe failed or duplicate result received</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-143"/>
-        <location line="+152"/>
+        <location line="-234"/>
+        <location line="+243"/>
         <source>Malformed probe coordinates</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-143"/>
-        <location line="+155"/>
+        <location line="-234"/>
+        <location line="+246"/>
         <source>Probe result is outside the expected position/travel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-75"/>
-        <location line="+87"/>
+        <location line="-107"/>
+        <location line="+119"/>
         <source>Unexpected command acknowledgement during probing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-39"/>
+        <source>Something is in the way above the saved position; the descent stopped on contact</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+45"/>
         <source>Controller rejected a probe command</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-149"/>
-        <location line="+184"/>
+        <location line="-205"/>
+        <location line="+240"/>
         <source>Probe acknowledged without a successful contact report</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2434,7 +2717,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>WorkEnvelopeView</name>
     <message>
-        <location filename="../QtGrbl/WorkEnvelopeView.qml" line="+62"/>
+        <location filename="../QtGrbl/WorkEnvelopeView.qml" line="+67"/>
         <source>work envelope — plan view</source>
         <translation type="unfinished"></translation>
     </message>

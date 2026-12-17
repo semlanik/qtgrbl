@@ -26,10 +26,13 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 
 
 #include "JobControl/grbljobfile.h"
 #include "JogControl/grbljogcontroller.h"
+#include "JogControl/grblpositionlist.h"
+#include "JogControl/grblpositiontravel.h"
 #include "ProbeControl/grblprobecontroller.h"
 #include "grblcontroller.h"
 #include "grblgcodestate.h"
@@ -60,6 +63,10 @@ class GrblEngine : public QObject
     Q_PROPERTY(QtGrbl::GrblStatus *grblStatus READ grblStatus CONSTANT)
     Q_PROPERTY(QtGrbl::GrblSettingsModel *settings READ settings CONSTANT)
     Q_PROPERTY(QtGrbl::GrblJogController *jog READ jog CONSTANT)
+    Q_PROPERTY(QtGrbl::GrblPositionList *positions READ positions CONSTANT)
+    Q_PROPERTY(bool homed READ homed NOTIFY homedChanged)
+    // Changes whenever travelError() may answer differently: bind to it.
+    Q_PROPERTY(int travelRevision READ travelRevision NOTIFY travelInputsChanged)
 public:
     explicit GrblEngine(QObject *parent = nullptr);
     virtual ~GrblEngine();
@@ -80,6 +87,26 @@ public:
     // Probes down at the current XY and sets the active WCS's Z zero there
     // (GrblProbeSession::beginFindZero()).
     Q_INVOKABLE void findZero();
+    // Saves the reported machine position (mm, whatever $13 says) as a new
+    // entry of positions. Homed, idle and not busy only: a moving machine's
+    // report is already behind. Returns the new row, or -1 with the reason
+    // in error.
+    Q_INVOKABLE int savePosition();
+    // Travels to the saved position at row: Z up to the top, then XY
+    // (planPositionTravel()). False, with the reason in error, when refused.
+    Q_INVOKABLE bool goToPosition(int row);
+    // After goToPosition(row), with the tool at the top above the entry:
+    // descends at the jog feed to the approach height (a G38.3 probe: a
+    // contact on the way ends it back at the top, with the reason in error),
+    // then Find Z 0 from there, never below the saved Z - 1 mm
+    // (planPositionTravel()). False, with the reason in error, when refused.
+    Q_INVOKABLE bool findZeroAtPosition(int row);
+    // Why goToPosition(row) would be refused by planPositionTravel() now
+    // (not homed, limits unknown, outside the envelope or above the top, Z
+    // homing down, no room above the plate...), or empty. Busy and machine
+    // state are the caller's to check. Re-read on travelInputsChanged.
+    Q_INVOKABLE QString travelError(int row) const;
+    int travelRevision() const { return m_travelRevision; }
     Q_INVOKABLE void cancelOperation();
     GrblProbeController *probe() const { return m_probe.get(); }
     bool busy() const { return m_activity != GrblActivity::None; }
@@ -115,6 +142,8 @@ public:
 
     QtGrbl::GrblJogController *jog() const { return m_jog.get(); }
 
+    QtGrbl::GrblPositionList *positions() const { return m_positions.get(); }
+
     // As GrblPositionTracker last reported: a $H was acknowledged and nothing
     // since lost the position; $22 enables homing.
     bool homed() const { return m_homed; }
@@ -138,6 +167,8 @@ signals:
     void jobProgressChanged();
     void operationCompleted();
     void filePathChanged();
+    void homedChanged();
+    void travelInputsChanged();
 
     void sendCommand(const QByteArray &command, QtGrbl::CommandPriority prio);
     void sendCommand(const QByteArrayList &command, QtGrbl::CommandPriority prio);
@@ -152,6 +183,19 @@ private:
     void receiveReport(const GrblResponse &reply);
     void setError(const QString &error);
     QString automaticMapPath() const;
+    // mm per reported unit ($13).
+    double reportScale() const;
+    // ProbeSettings::ceilingZ for Find Z 0's retract: NaN unless homed.
+    double retractCeiling() const;
+    // The last reported MPos in mm, whatever $13 says.
+    Numeric::Position machinePosition() const;
+    // planPositionTravel() from the GUI models.
+    TravelPlan planTravel(const SavedPosition &position) const;
+    // The plan for the saved position at row, checked for goToPosition() and
+    // findZeroAtPosition(): not busy, the row exists (missing is the error
+    // otherwise), the machine position is known and the planner accepts it.
+    // Empty, with the reason in error, when refused.
+    std::optional<TravelPlan> positionPlan(int row, const QString &missing);
 
     std::unique_ptr<GrblController> m_controller;
     bool m_attached = false;
@@ -160,6 +204,7 @@ private:
     double m_jobProgress = 0;
     bool m_homed = false;
     bool m_homingEnabled = false;
+    int m_travelRevision = 0;
     std::unique_ptr<GrblProbeController> m_probe;
 
     // The selected job, absolute; empty when none.
@@ -169,6 +214,7 @@ private:
     std::unique_ptr<GrblStatus> m_grblStatus;
     std::unique_ptr<GrblSettingsModel> m_settings;
     std::unique_ptr<QtGrbl::GrblJogController> m_jog;
+    std::unique_ptr<GrblPositionList> m_positions;
 };
 
 class QmlGrblEngine : public QmlSingletoneBase<GrblEngine>

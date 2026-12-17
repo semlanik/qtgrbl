@@ -86,11 +86,45 @@ of `idle` entered while the last `$G` reads `M5` and `M9`; `accessoriesOn` cover
 a running spindle or coolant and an unread modal state. In Idle the modal state is
 GRBL's output: QtGrbl sends no override bytes. The poll transition's guard tests
 `active`, since `currentState` then names the substate. Find Z 0 is also off
-while `GrblEngine.busy` (Start or a scan reads the snapshot in Idle). It uses the plate thickness, probe distance
-and feed from the probe dialog, which keeps each as soon as it is edited (see
-[Probing](probing.md)). Each `SideToolbar` collapses with its
-`BookmarkTab` (on the panel's inner edge; `collapsed` gives the panel zero width,
-so the preview takes the space and the tab stays on the window edge).
+while `GrblEngine.busy` (Start or a scan reads the snapshot in Idle). It uses the plate thickness, probe distance,
+feed and the clearance it retracts to from the probe dialog, which keeps each as
+soon as it is edited (see
+[Probing](probing.md)).
+
+The left panel's last section is Positions (`JogControl/PositionsView.qml`)
+over `GrblEngine.positions` (entries in machine mm). Save position calls
+`GrblEngine::savePosition()`, which stores the reported MPos in mm
+(`machinePosition()`) and refuses, with the error set, unless homed, Idle, not
+busy and `mPosKnown`. The button follows `StatePolicy` "idle" on a wrapper and
+needs `GrblEngine.homed`, `grblStatus.mPosKnown` and `!busy`. A row has the
+name (a `TextField`, renamed on `editingFinished`; an empty name restores the
+old one), Go, Keep (persistent) and delete (off for a kept row, unkeep first,
+and while busy so rows keep their numbers), over two labelled lines: MPOS
+(small, dimmed) over WPOS (MPos minus the current offset,
+`grblStatus.mPos − wPos`), each X/Y/Z a letter and its value, in the report
+units shown as MM/IN beside Save. The lines are a constant `Repeater` model, so
+status polls only rebind their texts. Go follows `StatePolicy` "idle" on a wrapper; the button itself needs
+no activity and an empty `GrblEngine.travelError(row)`: the planner
+`goToPosition()` uses (`planPositionTravel()`: homed, limits known, the entry
+within the envelope and not above the top, Z homing up, 1 mm above the plate,
+clearance above the plate),
+re-read whenever `travelRevision` changes (homing, a setting, the jog feed,
+the probe configuration, the language). Its tooltip, hovered through a
+`HoverHandler` beside it, says what is missing. When a `GoToPosition` activity
+returns to None with `GrblEngine.error` empty (a cancel or failure leaves its
+reason there first), `probeNowPopup` (a `GrblPopup` with a second button) asks
+"Plate in place, clip on?": "Probe now" (the `accessoriesOff` policy and
+`!busy`, as Find Z 0) calls `findZeroAtPosition()` for the entry travelled to,
+"Not now" only closes. The two are separate operations: nothing is active
+while the prompt is open, and the engine refuses Probe now if the tool has
+moved since. Any refused action during the travel (e.g. another operation
+started) sets the error too, so it suppresses the prompt: fail-safe, the user
+can still press Find Z 0. The heading collapses the section (kept in
+`appearance.ini`). The section is not part of the window's minimum height:
+Save and the list live in the rest of the panel, the list in whole rows that
+scroll, none at the minimum height. Each `SideToolbar` collapses with its
+`BookmarkTab` (on the panel's inner edge; `collapsed` gives the panel zero
+width, so the preview takes the space and the tab stays on the window edge).
 A `SideToolbar` `footer` is fixed to the panel's bottom, one cell above the
 window edge, and the content ends two cells above it while it is
 visible. The right panel's Job section (`JobControl/JobView.qml`) holds file
@@ -138,14 +172,16 @@ time, its settings disabled while busy. Select file follows
 Z 0.
 Side panels do not scroll. The window's `minimumHeight` is the larger of
 the two panels' minimums (`SideToolbar.heightFor()`): the left panel's is all
-its sections (`naturalHeight`); the right panel's is its sections with the
-work log at `ConsoleOutput.minimumHeight` (heading, buttons and five rows).
+its sections down to Jog (Positions below it takes only leftover room); the
+right panel's is its sections with the work log at
+`ConsoleOutput.minimumHeight` (heading, buttons and five rows).
 The work log is the right panel's last section and takes the rest of its
 height (`SideToolbar.availableHeight`) in whole rows; its records scroll.
 The right panel's footer is `OperationView`, a boxed "Operation" panel:
 `connectionError`, else `GrblEngine.error`, else what runs, by
-`GrblEngine.activity` (`GrblActivity`: the job's file name, the grid scan or
-Find Z 0, one line elided in the middle), then the progress bar (scan or job)
+`GrblEngine.activity` (`GrblActivity`: the job's file name, the grid scan,
+Find Z 0 or "Moving to" the saved position's name, one line elided in the
+middle), then the progress bar (scan or job)
 and Cancel. Its note says RUNNING, CONNECTION or ERROR. It is always shown at
 one height: dashes stand in for the note and text, the bar is empty and Cancel
 is disabled while nothing runs. With `keepFooter` (the right panel sets it
