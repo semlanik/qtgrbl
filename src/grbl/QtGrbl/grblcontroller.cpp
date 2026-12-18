@@ -352,7 +352,7 @@ double GrblController::jobDoneSeconds() const
 double GrblController::jobProgress() const
 {
     const double total = jobTotalSeconds();
-    if (total > 0)
+    if (std::isfinite(total) && total > 0)
         return jobDoneSeconds() / total;
     return m_job.isEmpty() ? 0 : double(m_jobIndex) / m_job.size();
 }
@@ -654,8 +654,8 @@ void GrblController::prepareJob()
     double seconds = 0;
     for (const auto &line : std::as_const(m_job)) {
         estimate.addLine(line);
-        seconds += estimate.lastLineSeconds();
-        m_jobSeconds.append(float(seconds));
+        seconds = Numeric::saturatingSum(seconds, estimate.lastLineSeconds());
+        m_jobSeconds.append(seconds);
     }
     m_operation = Operation::Stream; // Still busy.
     startWatch();

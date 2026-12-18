@@ -347,6 +347,9 @@ private slots:
     void jobProgressWeightedByTime();
     void shortJobProgressReachesOne();
     void jobEstimateTimesRapids();
+    void hugeEstimateKeepsProgressFinite();
+    void gridRemainingFromProbeProgress();
+    void gridRemainingWaitsForSession();
     void elapsedRunsWithActivity();
     void remainingFromMeasuredSpeed();
     void remainingWaitsForMeasuredTime();
@@ -1046,6 +1049,64 @@ void TestProbingIntegration::jobEstimateTimesRapids()
     QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
     QVERIFY(!estimate.isEmpty());
     QVERIFY(qAbs(estimate.last().at(1).toDouble() - 2.0) < 1e-6);
+}
+
+// Dwells past float's range (10^39 s, short enough for GRBL's line buffer):
+// the estimate and the progress stay finite, and the progress ends at 1.
+void TestProbingIntegration::hugeEstimateKeepsProgressFinite()
+{
+    const QByteArray dwell = "G4 P1" + QByteArray(39, '0') + "\n";
+    const auto path = m_directory.filePath("huge.nc");
+    QFile file(path);
+    QVERIFY(file.open(QFile::WriteOnly));
+    file.write("G21\n" + dwell.repeated(40));
+    file.close();
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
+    m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
+    m_engine->start();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    for (const auto &arguments : std::as_const(estimate)) {
+        QVERIFY(qIsFinite(arguments.at(0).toDouble()));
+        QVERIFY(qIsFinite(arguments.at(1).toDouble()));
+    }
+    QCOMPARE(m_engine->jobProgress(), 1.0);
+}
+
+// A grid scan's remaining time follows its probed points.
+void TestProbingIntegration::gridRemainingFromProbeProgress()
+{
+    m_fake->pauseProbe = true;
+    startScan();
+    // Each probe waits; let them through one by one until some are done.
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->probes, 1, 5000);
+    while (m_engine->probe()->progress() < 0.3) {
+        const int probes = m_fake->probes;
+        m_fake->acknowledgeProbe();
+        m_fake->pauseProbe = true;
+        QTRY_COMPARE_WITH_TIMEOUT(m_fake->probes, probes + 1, 5000);
+    }
+    const double progress = m_engine->probe()->progress();
+    QVERIFY(progress < 1);
+    m_now += 60000;
+    QVERIFY(qAbs(m_engine->remainingSeconds() - 60 * (1 - progress) / progress) < 1e-6);
+}
+
+// A stored map's progress (1) means nothing before the new scan's session
+// starts: no remaining while the snapshot is read.
+void TestProbingIntegration::gridRemainingWaitsForSession()
+{
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    startScan();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QCOMPARE(m_engine->probe()->progress(), 1.0);
+    m_fake->respond = false;
+    startScan();
+    QCOMPARE(m_engine->activity(), GrblActivity::ProbeGrid);
+    QVERIFY(!m_engine->probe()->busy());
+    m_now += 60000;
+    QCOMPARE(m_engine->remainingSeconds(), -1.0);
 }
 
 void TestProbingIntegration::startHeldJob()

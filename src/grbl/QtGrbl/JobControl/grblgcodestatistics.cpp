@@ -195,7 +195,7 @@ double feedMoveSeconds(double distance, double feedMmPerMinute)
     if (!(distance > 0) || !(feedMmPerMinute > 0))
         return 0;
     const double seconds = distance / feedMmPerMinute * 60;
-    return std::isfinite(seconds) ? seconds : 0;
+    return std::isfinite(seconds) ? seconds : std::numeric_limits<double>::max();
 }
 
 // Seconds of a G2/G3 move: the arc length in the active plane, combined
@@ -220,7 +220,7 @@ double arcMoveSeconds(const double position[3], const double target[3], const do
     if (hasRadius) {
         const double chord = std::hypot(x, y);
         double h = 4 * radius * radius - x * x - y * y;
-        if (!(h >= 0) || !(chord > 0))
+        if (!(h >= 0) || !std::isfinite(h) || !(chord > 0))
             return 0;
         h = -std::sqrt(h) / chord;
         if (!clockwise)
@@ -247,7 +247,7 @@ double slowestAxisSeconds(const double distance[3], const double ratesMmPerMinut
             return 0;
         seconds = std::max(seconds, distance[axis] / ratesMmPerMinute[axis] * 60);
     }
-    return std::isfinite(seconds) ? seconds : 0;
+    return std::isfinite(seconds) ? seconds : std::numeric_limits<double>::max();
 }
 } // namespace
 
@@ -342,11 +342,13 @@ int GCodeStatistics::lineBufferChars()
 
 double GCodeStatistics::rapidSeconds(const QList<double> &ratesMmPerMinute) const
 {
-    if (ratesMmPerMinute.size() != 3 || rapidDistance.size() != 3)
+    if (ratesMmPerMinute.size() != 3)
         return 0;
-    const double distance[3] = { rapidDistance[0], rapidDistance[1], rapidDistance[2] };
     const double rates[3] = { ratesMmPerMinute[0], ratesMmPerMinute[1], ratesMmPerMinute[2] };
-    return slowestAxisSeconds(distance, rates);
+    double seconds = 0;
+    for (const auto &group : rapidGroups)
+        seconds = Numeric::saturatingSum(seconds, slowestAxisSeconds(group.data(), rates));
+    return seconds;
 }
 
 void GCodeStatisticsBuilder::setRapidRates(const Numeric::Position &mmPerMinute)
@@ -745,8 +747,8 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
             feedTime = 0;
         if (!std::isfinite(rapidTime))
             rapidTime = 0;
-        statistics.feedSeconds += feedTime;
-        m_lastLineSeconds = feedTime + rapidTime;
+        statistics.feedSeconds = Numeric::saturatingSum(statistics.feedSeconds, feedTime);
+        m_lastLineSeconds = Numeric::saturatingSum(feedTime, rapidTime);
     };
     // A motion word alone (G0 on a line of its own) only sets the mode.
     if (!hasAxis || m_motion == Motion::None) {
@@ -779,11 +781,25 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
         // G93 sets each feed move's time to 1/F minutes (F on the line).
         const double feed = m_inverseTime ? 0 : m_feed;
         switch (m_motion) {
-        case Motion::Rapid:
-            for (int axis = 0; axis < 3; ++axis)
-                statistics.rapidDistance[axis] += delta[axis];
+        case Motion::Rapid: {
+            int mask = 0;
+            int furthest = 0;
+            for (int axis = 0; axis < 3; ++axis) {
+                statistics.rapidDistance[axis] =
+                        Numeric::saturatingSum(statistics.rapidDistance[axis], delta[axis]);
+                if (delta[axis] > 0)
+                    mask |= 1 << axis;
+                if (delta[axis] > delta[furthest])
+                    furthest = axis;
+            }
+            if (mask != 0) {
+                auto &group = statistics.rapidGroups[(mask - 1) * 3 + furthest];
+                for (int axis = 0; axis < 3; ++axis)
+                    group[axis] = Numeric::saturatingSum(group[axis], delta[axis]);
+            }
             rapidTime = slowestAxisSeconds(delta, m_rapidRates.data());
             break;
+        }
         case Motion::Linear:
         case Motion::Probe:
             feedTime += feedMoveSeconds(std::hypot(delta[0], delta[1], delta[2]), feed);

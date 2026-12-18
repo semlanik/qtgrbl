@@ -73,8 +73,8 @@ class GrblEngine : public QObject
     Q_PROPERTY(QtGrbl::GrblJogController *jog READ jog CONSTANT)
     Q_PROPERTY(QtGrbl::GrblPositionList *positions READ positions CONSTANT)
     Q_PROPERTY(bool homed READ homed NOTIFY homedChanged)
-    // $110-$112, mm/min; 0 while unknown. Notified with the settings.
-    Q_PROPERTY(QList<double> maxRates READ maxRates NOTIFY travelInputsChanged)
+    // $110-$112, mm/min; 0 while unknown.
+    Q_PROPERTY(QList<double> maxRates READ maxRates NOTIFY maxRatesChanged)
     // Changes whenever travelError() may answer differently: bind to it.
     Q_PROPERTY(int travelRevision READ travelRevision NOTIFY travelInputsChanged)
 public:
@@ -185,6 +185,7 @@ signals:
     void filePathChanged();
     void homedChanged();
     void travelInputsChanged();
+    void maxRatesChanged();
 
     void sendCommand(const QByteArray &command, QtGrbl::CommandPriority prio);
     void sendCommand(const QByteArrayList &command, QtGrbl::CommandPriority prio);

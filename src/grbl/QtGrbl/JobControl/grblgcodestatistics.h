@@ -163,6 +163,12 @@ public:
     double feedSeconds = 0;
     // Sum of |delta| per axis of the G0 moves, mm.
     QList<double> rapidDistance{ 0, 0, 0 };
+    // The same per group of G0 moves: by the axes that move and the one that
+    // moves furthest (index (mask - 1) * 3 + axis, mask bit 0 = X). A group's
+    // time is its slowest axis's, which is exact for single-axis moves and
+    // whenever the moving axes share a rate; otherwise a lower bound.
+    static constexpr int RapidGroups = 21;
+    std::array<Numeric::Position, RapidGroups> rapidGroups{ };
     bool usesMillimetres = false; // G21
     bool usesInches = false; // G20
     bool programEnd = false; // M2 or M30
@@ -173,8 +179,8 @@ public:
 
     // More than GrblController streams in one job (size or lines).
     bool exceedsJobLimits() const;
-    // Time of the rapids at the given rates (mm/min per axis); 0 unless the
-    // list holds three positive rates.
+    // Time of the rapids at the given rates (mm/min per axis), summed over
+    // rapidGroups; 0 unless the list holds three positive rates.
     Q_INVOKABLE double rapidSeconds(const QList<double> &ratesMmPerMinute) const;
     static qint64 maximumFileSize();
     static qint64 maximumCommands();

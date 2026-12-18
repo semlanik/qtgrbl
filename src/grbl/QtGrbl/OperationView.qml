@@ -47,11 +47,14 @@ BlueprintPanel {
     property string jobPath: GrblEngine.filePath
     property int elapsedSeconds: GrblEngine.elapsedSeconds
     property real remainingSeconds: GrblEngine.remainingSeconds
-    readonly property string timeText: remainingSeconds < 0
+    readonly property string timeText: !(remainingSeconds >= 0)
             ? Duration.clock(elapsedSeconds)
-            : qsTr("%1 · %2 (%3)").arg(Duration.clock(elapsedSeconds))
-                  .arg(Duration.approximate(remainingSeconds))
-                  .arg(Duration.finishTime(remainingSeconds))
+            : remainingSeconds >= Duration.Cap
+              ? qsTr("%1 · %2").arg(Duration.clock(elapsedSeconds))
+                    .arg(Duration.approximate(remainingSeconds))
+              : qsTr("%1 · %2 (%3)").arg(Duration.clock(elapsedSeconds))
+                    .arg(Duration.approximate(remainingSeconds))
+                    .arg(Duration.finishTime(remainingSeconds))
     // The saved position a travel goes to (PositionsView.travelName).
     property string travelName
     readonly property string activityText: {

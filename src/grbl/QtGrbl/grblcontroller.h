@@ -199,7 +199,7 @@ private:
     ProbeSettings m_probeSettings; // Copied when an operation starts.
     QByteArrayList m_job;
     // Estimated seconds from the job's start to the end of each m_job line.
-    QList<float> m_jobSeconds;
+    QList<double> m_jobSeconds;
     qsizetype m_jobIndex = 0;
     // A travel's lines and machine targets, one per TravelStep.
     QByteArrayList m_travelLines;

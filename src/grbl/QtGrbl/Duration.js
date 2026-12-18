@@ -1,3 +1,5 @@
+.pragma library
+.import QtQml as QtQml
 /*
  * MIT License
  *
@@ -22,8 +24,6 @@
  * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
  * DEALINGS IN THE SOFTWARE.
  */
-.pragma library
-.import QtQml as QtQml
 
 // Durations for the Operation panel's note and File statistics. The module
 // exports it as Duration (import QtGrbl).
@@ -40,10 +40,13 @@ function clock(seconds) {
             + twoDigits(total % 60)
 }
 
+// Durations from here on are only "> 99 h", without a finish time.
+var Cap = 99 * 3600 // var: a const is not exported to the importing QML.
+
 // A rough duration, in whole minutes: "≈ 25 min", "≈ 1 h 20 min", "≈ < 1 min";
-// "> 99 h" from 99 hours on.
+// "> 99 h" from 99 hours on (see Cap).
 function approximate(seconds) {
-    if (seconds >= 99 * 3600)
+    if (!Number.isFinite(seconds) || seconds >= Cap)
         return qsTr("> 99 h")
     if (seconds < 60)
         return qsTr("≈ < 1 min")

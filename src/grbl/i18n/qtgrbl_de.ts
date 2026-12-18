@@ -55,7 +55,7 @@
 <context>
     <name>Duration</name>
     <message>
-        <location filename="../QtGrbl/Duration.js" line="+47"/>
+        <location filename="../QtGrbl/Duration.js" line="+50"/>
         <source>&gt; 99 h</source>
         <translation>&gt; 99 h</translation>
     </message>
@@ -820,7 +820,7 @@
 <context>
     <name>GrblFindZero</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblnumeric.h" line="+102"/>
+        <location filename="../QtGrbl/ProbeControl/grblnumeric.h" line="+109"/>
         <source>Clearance must be above the plate thickness</source>
         <translation>Die Sicherheitshöhe muss über der Plattendicke liegen</translation>
     </message>
@@ -1269,7 +1269,7 @@
         <translation>%1, bis S%2</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>%1 + rapids</source>
         <translation>%1 + Eilgänge</translation>
     </message>
@@ -1705,7 +1705,12 @@
 <context>
     <name>OperationView</name>
     <message>
-        <location filename="../QtGrbl/OperationView.qml" line="+52"/>
+        <location filename="../QtGrbl/OperationView.qml" line="+53"/>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>%1 · %2 (%3)</source>
         <translation>%1 · %2 (%3)</translation>
     </message>
@@ -2229,12 +2234,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+133"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+138"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Die Karte ist im Speicher, aber das automatische Speichern ist fehlgeschlagen: %1</translation>
     </message>
     <message>
-        <location line="+147"/>
+        <location line="+149"/>
         <source>Wait for the current operation before selecting a file</source>
         <translation>Vor der Dateiauswahl den laufenden Vorgang abwarten</translation>
     </message>

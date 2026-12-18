@@ -143,7 +143,9 @@ text), counted as `GrblController` would stream
 the file: commands, `$` lines, tools and M6, spindle, coolant, feed range,
 G0/G1/G2-3/G38/G4 counts, a rough run time (feed moves at their F, G4,
 G93; rapids at `GrblEngine.maxRates`, `$110`–`$112`, once read, otherwise
-"+ rapids"; no acceleration), units and programmed X/Y/Z extents (end points,
+"+ rapids"; no acceleration; G0 summed per group of moves by axes moved
+and the furthest one, so sequential retracts and transits add up; "—" without
+timed moves), units and programmed X/Y/Z extents (end points,
 work coordinates, mm). A line GRBL 1.1h rejects (unsupported G/M codes such as
 M6, G81–G89, G41/G42, G43, G64; modal-group conflicts; repeated words; an
 explicit G2/G3/G38.x without axis words; arcs without an in-plane axis;
@@ -192,7 +194,10 @@ says CONNECTION or ERROR. The engine's clock starts when the activity leaves
 `None` and keeps its final value; time in Hold or Door counts in elapsed but
 not in the speed factor (run time ÷ estimated time done) that scales the
 job's remaining estimate. A grid scan uses its probe progress; Find Z 0 and
-travel show elapsed only. Remaining shows after 2 % and 30 s of run time. It is always shown at
+travel show elapsed only (a scan's progress counts once its session is busy,
+not a stored map's). Remaining shows after 2 % and 30 s of run time; from
+99 h on it reads "> 99 h" without a finish time. `BlueprintPanel` elides a
+note too long for the room after its title. It is always shown at
 one height: dashes stand in for the note and text, the bar is empty and Cancel
 is disabled while nothing runs. With `keepFooter` (the right panel sets it
 while an operation runs or an error is shown) a collapsed panel keeps its

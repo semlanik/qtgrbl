@@ -96,6 +96,8 @@ private slots:
     void estimateNoFeed();
     void estimateTinyFeed();
     void estimateRapids();
+    void estimateSequentialRapids();
+    void estimateHugeValuesStayFinite();
     void estimatePerLine();
     void estimateFromSnapshot();
     void estimateArcDirection();
@@ -343,6 +345,42 @@ void JobFileTest::estimateRapids()
     QCOMPARE(stats.rapidSeconds({ 600, 600, 300 }), 2.0);
     QCOMPARE(stats.rapidSeconds({ 0, 600, 300 }), 0.0);
     QCOMPARE(stats.rapidSeconds({ 600, 600 }), 0.0);
+}
+
+// Rapids one after another add up: a Z retract is not hidden behind an XY
+// transit, nor an X-leading move behind a Y-leading one.
+void JobFileTest::estimateSequentialRapids()
+{
+    const auto axes = statisticsOf("G21 G90\nG0 X100\nG0 Y100\nG0 Z100\n");
+    QCOMPARE(axes.rapidSeconds({ 600, 600, 600 }), 30.0);
+    QCOMPARE(axes.rapidSeconds({ 600, 300, 600 }), 40.0);
+    const auto diagonal = statisticsOf("G21 G90\nG0 X60 Y6\nG0 X66 Y66\n");
+    QCOMPARE(diagonal.rapidSeconds({ 600, 600, 600 }), 12.0);
+    // Per move, as the controller times each line.
+    GCodeStatisticsBuilder builder;
+    builder.setRapidRates(Numeric::Position{ 600, 300, 600 });
+    double perLine = 0;
+    for (const QByteArray line : { "G21 G90", "G0 X100", "G0 Y100", "G0 Z100" }) {
+        builder.addLine(line);
+        perLine += builder.lastLineSeconds();
+    }
+    QCOMPARE(perLine, axes.rapidSeconds({ 600, 300, 600 }));
+}
+
+// Sums of huge accepted values saturate rather than reach infinity.
+void JobFileTest::estimateHugeValuesStayFinite()
+{
+    // G-code numbers have no exponent: 7 x 10^306, written out.
+    const QByteArray huge = "7" + QByteArray(306, '0');
+    QByteArray program;
+    for (int i = 0; i < 100; ++i)
+        program += "G4 P" + huge + "\nG0 X" + huge + "\nG0 X-" + huge + "\n";
+    program += "G17 G2 X1 Y0 R1" + QByteArray(200, '0') + " F600\n";
+    const auto stats = statisticsOf(program);
+    QVERIFY(qIsFinite(stats.feedSeconds));
+    QVERIFY(stats.feedSeconds > 0);
+    QVERIFY(qIsFinite(stats.rapidDistance[0]));
+    QVERIFY(qIsFinite(stats.rapidSeconds({ 1e-300, 1e-300, 1e-300 })));
 }
 
 // With the rates known, each line has its own time.

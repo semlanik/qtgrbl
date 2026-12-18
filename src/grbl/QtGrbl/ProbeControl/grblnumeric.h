@@ -50,6 +50,13 @@ inline double sweepAngle(double startU, double startV, double endU, double endV,
         sweep += 2 * Pi;
     return sweep;
 }
+// a + b, or the largest double where that overflows: sums of huge but
+// accepted G-code values stay finite.
+inline double saturatingSum(double a, double b)
+{
+    const double sum = a + b;
+    return std::isfinite(sum) ? sum : std::numeric_limits<double>::max();
+}
 inline bool finite(const Position &p)
 {
     return std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]);

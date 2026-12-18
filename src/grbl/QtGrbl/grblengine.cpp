@@ -63,6 +63,11 @@ GrblEngine::GrblEngine(QObject *parent)
     connect(m_grblStatus.get(), &GrblStatus::grblStateChanged, this, &GrblEngine::updatePause);
     connect(m_probe.get(), &GrblProbeController::progressChanged, this,
             &GrblEngine::elapsedChanged);
+    connect(m_probe.get(), &GrblProbeController::busyChanged, this, &GrblEngine::elapsedChanged);
+    connect(m_settings.get(), &GrblSettingsModel::settingUpdated, this, [this](int code) {
+        if (code >= 110 && code <= 112)
+            emit maxRatesChanged();
+    });
     m_positions->setSettingsPath(GrblLanguage::settingsPath());
     // planTravel()'s inputs, for travelError(): homing, the settings ($23,
     // $110-$112, $130-$132; the jog limits follow them first, connected in
@@ -216,8 +221,10 @@ double GrblEngine::remainingSeconds() const
             done = m_jobDoneSeconds / m_jobTotalSeconds;
         break;
     case GrblActivity::ProbeGrid:
-        // Grid points take about the same time each.
-        done = m_probe->progress();
+        // Grid points take about the same time each. Until the session runs
+        // (the snapshot is read first), progress is a stored map's.
+        if (m_probe->busy())
+            done = m_probe->progress();
         break;
     default:
         return -1;

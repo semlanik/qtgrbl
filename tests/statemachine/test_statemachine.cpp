@@ -2521,10 +2521,23 @@ void TestStateMachine::operationNoteShowsTimes()
     panel->setProperty("activity", int(QtGrbl::GrblActivity::Job));
     panel->setProperty("remainingSeconds", 30.0);
     QVERIFY2(note().startsWith(QString::fromUtf8("00:12:34 · ≈ < 1 min (")), qPrintable(note()));
+    // Past 99 h no finish time: a time of day days ahead reads as today's.
     panel->setProperty("remainingSeconds", 400000.0);
-    QVERIFY2(note().contains("> 99 h"), qPrintable(note()));
+    QCOMPARE(note(), QString("00:12:34 · > 99 h"));
+    panel->setProperty("remainingSeconds", qQNaN());
+    QCOMPARE(note(), QString("00:12:34"));
     panel->setProperty("elapsedSeconds", 37 * 3600 + 5);
     QVERIFY2(note().startsWith("37:00:05"), qPrintable(note()));
+    // A note wider than the header room is elided after the title, never
+    // over it.
+    panel->setProperty("width", 200);
+    panel->setProperty("remainingSeconds", 45000.0);
+    auto *title = panel->findChild<QQuickItem *>("panelTitle");
+    auto *noteText = panel->findChild<QQuickItem *>("panelNote");
+    QVERIFY(title && noteText);
+    QVERIFY(noteText->property("truncated").toBool());
+    QVERIFY(noteText->x() >= title->x() + title->width());
+    QVERIFY(noteText->x() + noteText->width() <= panel->width());
     // Nothing runs: the last time is not shown.
     panel->setProperty("activity", int(QtGrbl::GrblActivity::None));
     QCOMPARE(note(), QString("-----"));
@@ -2576,8 +2589,9 @@ void TestStateMachine::jobRunTimeRow()
     settings->parseItemData("$111=10.000");
     settings->parseItemData("$112=10.000");
     QTRY_COMPARE(runTime(), QString::fromUtf8("≈ 1 h 21 min"));
+    // A read file without timed moves: a dash as Feed and the extents show.
     QVERIFY(load("G21\nM3 S1000\n"));
-    QCOMPARE(runTime(), QString("-"));
+    QCOMPARE(runTime(), QString::fromUtf8("—"));
 }
 
 // The saved positions live in the rest of the left panel: the window's

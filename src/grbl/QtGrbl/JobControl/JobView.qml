@@ -82,16 +82,17 @@ Column {
                 : on.join(", ")
     }
     // Feed moves at their F; rapids at $110-$112 once GRBL reported them.
+    // A dash, as for Feed, without timed moves.
     function runTime() {
         const rates = GrblEngine.maxRates
         const rapids = stats.rapidDistance.some(distance => distance > 0)
         const rapidSeconds = stats.rapidSeconds(rates)
         if (!rapids || rapidSeconds > 0) {
             const seconds = stats.feedSeconds + rapidSeconds
-            return seconds > 0 ? Duration.approximate(seconds) : "-"
+            return seconds > 0 ? Duration.approximate(seconds) : "—"
         }
         return stats.feedSeconds > 0
-                ? qsTr("%1 + rapids").arg(Duration.approximate(stats.feedSeconds)) : "-"
+                ? qsTr("%1 + rapids").arg(Duration.approximate(stats.feedSeconds)) : "—"
     }
     function coolant() {
         let on = []
