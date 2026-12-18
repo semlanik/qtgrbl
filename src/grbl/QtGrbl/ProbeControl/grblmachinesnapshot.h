@@ -72,6 +72,7 @@ struct MachineSnapshot
     // any target outside [-travel, 0] in machine coordinates, probes included.
     bool softLimits = false;
     Numeric::Position maxTravel{ }; // 0 when not reported.
+    Numeric::Position maxRate{ }; // $110-$112, mm/minute; 0 when not reported.
     const Numeric::Position &g92Offset() const { return m_g92Value; }
     bool incremental = false;
     bool inverseTime = false;

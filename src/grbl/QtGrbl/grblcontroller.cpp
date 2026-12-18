@@ -25,6 +25,7 @@
 
 #include "grblcontroller.h"
 
+#include "JobControl/grblgcodestatistics.h"
 #include "ProbeControl/grblgcodecompensator.h"
 #include "grblserial.h"
 
@@ -52,6 +53,9 @@ constexpr int ShutdownStopTimeout = 3000;
 constexpr int LineTimeout = 300000;
 // A snapshot query must be answered within this time.
 constexpr int QueryTimeout = 10000;
+// GRBL acknowledges a line once it is planned, not run: up to this many lines
+// before it wait in the planner (BLOCK_BUFFER_SIZE - 1 in GRBL 1.1h).
+constexpr qsizetype PlannedLines = 15;
 
 // Seconds of the G4 dwell in a cleaned G-code line, or 0. GRBL 1.1 reads P as
 // seconds.
@@ -330,6 +334,27 @@ void GrblController::setJobIndex(qsizetype index)
 {
     m_jobIndex = index;
     emit jobProgressChanged(jobProgress());
+    emit jobEstimateChanged(jobDoneSeconds(), jobTotalSeconds());
+}
+
+double GrblController::jobDoneSeconds() const
+{
+    if (m_jobSeconds.isEmpty())
+        return 0;
+    // The last ok ends the job: everything planned has run.
+    if (m_jobIndex >= m_jobSeconds.size())
+        return m_jobSeconds.last();
+    const auto run = std::max<qsizetype>(m_jobIndex - PlannedLines, 0);
+    return run > 0 ? m_jobSeconds[run - 1] : 0;
+}
+
+// Estimated time done of the total; lines done of all when nothing is timed.
+double GrblController::jobProgress() const
+{
+    const double total = jobTotalSeconds();
+    if (total > 0)
+        return jobDoneSeconds() / total;
+    return m_job.isEmpty() ? 0 : double(m_jobIndex) / m_job.size();
 }
 
 GrblActivity::Activity GrblController::startActivity(Operation operation)
@@ -375,6 +400,7 @@ void GrblController::beginOperation(Operation operation)
     m_snapshotStep = SnapshotStep::Settings;
     m_sessionCommands = false;
     m_job.clear();
+    m_jobSeconds.clear();
     // Progress first: the panel must not show the last job's progress for
     // the new operation.
     setJobIndex(0);
@@ -620,6 +646,17 @@ void GrblController::prepareJob()
     // replace its program-flow state in $G.
     if (m_job.isEmpty() || !endsProgram(m_job.last()))
         m_job.append("G4 P0");
+    // Timed as sent (compensated or not), from the machine's modal state.
+    GCodeStatisticsBuilder estimate;
+    estimate.setStart(m_snapshot);
+    estimate.setRapidRates(m_snapshot.maxRate);
+    m_jobSeconds.reserve(m_job.size());
+    double seconds = 0;
+    for (const auto &line : std::as_const(m_job)) {
+        estimate.addLine(line);
+        seconds += estimate.lastLineSeconds();
+        m_jobSeconds.append(float(seconds));
+    }
     m_operation = Operation::Stream; // Still busy.
     startWatch();
     sendNextLine();

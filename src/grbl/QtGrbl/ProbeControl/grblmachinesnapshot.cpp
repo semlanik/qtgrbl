@@ -59,6 +59,12 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
         if (!ok || !std::isfinite(travel) || travel < 0)
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid maximum travel"));
         maxTravel[line.at(3) - '0'] = travel;
+    } else if (line.startsWith("$110=") || line.startsWith("$111=") || line.startsWith("$112=")) {
+        bool ok = false;
+        const double rate = line.mid(5).toDouble(&ok);
+        if (!ok || !std::isfinite(rate) || rate < 0)
+            return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid maximum rate"));
+        maxRate[line.at(3) - '0'] = rate;
     } else if (line.startsWith("[GC:")) {
         if (!line.endsWith(']'))
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Malformed modal report"));

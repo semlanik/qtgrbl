@@ -130,6 +130,8 @@ public:
     // $13=1: $$ says so, and the status and $# reports are in inches (the
     // positions only; jogs and probes still take mm).
     bool inches = false;
+    // More $$ lines, e.g. the max rates $110-$112.
+    QByteArray settings;
 
 private:
     void readInput()
@@ -194,7 +196,7 @@ private:
         if (!respond)
             return;
         if (line == "$$") {
-            reply(inches ? "$13=1\r\nok\r\n" : "$13=0\r\nok\r\n");
+            reply(settings + (inches ? "$13=1\r\nok\r\n" : "$13=0\r\nok\r\n"));
         } else if (line == "$G") {
             reply("[GC:G0 G54 G17 G21 G90 G94 " + accessories + " T0 F120 S0]\r\nok\r\n");
         } else if (line == "$#") {
@@ -342,6 +344,9 @@ private slots:
     void noExtraJogAfterHoldStopReset_data();
     void noExtraJogAfterHoldStopReset();
     void refusedStartKeepsActiveJob();
+    void jobProgressWeightedByTime();
+    void shortJobProgressReachesOne();
+    void jobEstimateTimesRapids();
     void cancelledConnectNotAnnounced();
     void travelRaisesThenMoves();
     void findZeroRetractCeiling_data();
@@ -432,6 +437,7 @@ void TestProbingIntegration::probeStoreCompensate()
     file.close();
     m_engine->setFilePath(QUrl::fromLocalFile(filePath).toString());
     const auto previous = m_fake->commands.size();
+    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 2, 5000);
     QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
@@ -440,6 +446,9 @@ void TestProbingIntegration::probeStoreCompensate()
     QVERIFY(TestSupport::near(m_fake->position[2], 0.3 + TestSupport::plane(0, 0), 1e-6));
     QVERIFY(m_fake->commands.size() > previous + 5);
     QCOMPARE(m_engine->jobProgress(), 1.0);
+    // The compensated lines as sent are timed.
+    QVERIFY(!estimate.isEmpty());
+    QVERIFY(estimate.last().at(1).toDouble() > 0);
     // Starting the same file rewinds and preflights again.
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 3, 5000);
@@ -953,6 +962,82 @@ void TestProbingIntegration::refusedStartKeepsActiveJob()
     for (const auto &command : std::as_const(m_fake->commands))
         QVERIFY2(!command.contains("X5"), command.constData());
 }
+// Progress counts estimated seconds, not lines, and an ok counts as run only
+// once 15 more lines are planned behind it (GRBL's planner buffer): 80 short
+// moves (0.01 s each) then one 6 s move are about 12 % done when the last
+// short move is acknowledged, not 98 %.
+void TestProbingIntegration::jobProgressWeightedByTime()
+{
+    QByteArray program = "G21 G90 G94 F600\n";
+    for (int i = 0; i < 40; ++i)
+        program += "G1 X0.1\nG1 X0\n";
+    program += "G1 X60\n";
+    const auto path = m_directory.filePath("weighted.nc");
+    QFile file(path);
+    QVERIFY(file.open(QFile::WriteOnly));
+    file.write(program);
+    file.close();
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
+    m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
+    m_engine->start();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QVERIFY(estimate.size() > 1);
+    const double total = estimate.last().at(1).toDouble();
+    QVERIFY(qAbs(total - 6.8) < 1e-3);
+    QCOMPARE(estimate.last().at(0).toDouble(), total);
+    double previous = 0;
+    for (qsizetype i = 0; i + 1 < estimate.size(); ++i) {
+        const double done = estimate.at(i).at(0).toDouble();
+        QVERIFY(done >= previous);
+        QVERIFY(done <= 0.8 + 1e-6);
+        previous = done;
+    }
+    QCOMPARE(m_engine->jobProgress(), 1.0);
+}
+
+// A job shorter than the planner buffer counts nothing done until its end.
+void TestProbingIntegration::shortJobProgressReachesOne()
+{
+    const auto path = m_directory.filePath("short.nc");
+    QFile file(path);
+    QVERIFY(file.open(QFile::WriteOnly));
+    file.write("G21 G90 G94 F600\nG1 X1\nG1 X2\nG1 X3\nG1 X4\n");
+    file.close();
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
+    m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
+    m_engine->start();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY(!estimate.isEmpty());
+    const double total = estimate.last().at(1).toDouble();
+    QVERIFY(qAbs(total - 0.4) < 1e-6);
+    QCOMPARE(estimate.last().at(0).toDouble(), total);
+    for (qsizetype i = 0; i + 1 < estimate.size(); ++i)
+        QCOMPARE(estimate.at(i).at(0).toDouble(), 0.0);
+    QCOMPARE(m_engine->jobProgress(), 1.0);
+}
+// Rapids take the slowest axis's time at the machine's max rates, read
+// with $$ when the job starts: 10 mm out and back at 600 mm/min.
+void TestProbingIntegration::jobEstimateTimesRapids()
+{
+    m_fake->settings = "$110=600.000\r\n$111=600.000\r\n$112=300.000\r\n";
+    const auto path = m_directory.filePath("rapids.nc");
+    QFile file(path);
+    QVERIFY(file.open(QFile::WriteOnly));
+    file.write("G21 G90\nG0 X10\nG0 X0\n");
+    file.close();
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
+    m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
+    m_engine->start();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QVERIFY(!estimate.isEmpty());
+    QVERIFY(qAbs(estimate.last().at(1).toDouble() - 2.0) < 1e-6);
+}
+
 void TestProbingIntegration::noExtraJogAfterHoldStopReset_data()
 {
     QTest::addColumn<QString>("action");

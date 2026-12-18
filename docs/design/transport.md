@@ -94,6 +94,13 @@ ending in M2/M30 gets no dwell: program end waits for the motion itself, and a
 dwell after it would clear the program-end state `$G` reports. The controller
 then waits for a reported Idle before releasing.
 
+Before streaming, the lines as sent are timed with `GCodeStatisticsBuilder`,
+started from the snapshot (modal state, and G0 at the `$110`–`$112` max rates
+it reads from `$$`). Each acknowledgement emits `jobEstimateChanged(done,
+total)`: done stops 15 lines short of the acknowledged one (GRBL's planner
+buffer, `BLOCK_BUFFER_SIZE − 1`), and the final `ok` makes it the total.
+`jobProgress` is done ÷ total, or lines acknowledged when nothing is timed.
+
 Cancellation discards unsent commands. An active snapshot query retains its
 pending acknowledgement so it cannot acknowledge a later command accidentally.
 After motion/session commands, cancellation sends a feed hold (`!`); the operation ends at once, but the controller keeps

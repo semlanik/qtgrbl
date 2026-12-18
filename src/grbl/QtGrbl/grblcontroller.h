@@ -103,6 +103,9 @@ signals:
     // errors of its own between them.
     void errorChanged(const QString &error);
     void jobProgressChanged(double progress);
+    // Estimated seconds of the job lines run so far and of the whole job, at
+    // the programmed feeds and the max rates ($110-$112). With each ok.
+    void jobEstimateChanged(double doneSeconds, double totalSeconds);
     void operationCompleted();
     void referenceChanged(bool homed, bool homingEnabled);
     // Status reports, $G and $$ lines, for the models GrblEngine shows.
@@ -181,10 +184,9 @@ private:
     void endStop();
     void setError(const QString &error);
     void setJobIndex(qsizetype index);
-    double jobProgress() const
-    {
-        return m_job.isEmpty() ? 0 : double(m_jobIndex) / m_job.size();
-    }
+    double jobDoneSeconds() const;
+    double jobTotalSeconds() const { return m_jobSeconds.isEmpty() ? 0 : m_jobSeconds.last(); }
+    double jobProgress() const;
 
     Operation m_operation = Operation::None;
     QByteArray m_state; // The last reported GRBL state name; empty when unknown.
@@ -196,6 +198,8 @@ private:
     double m_maximumSegmentLength = 1;
     ProbeSettings m_probeSettings; // Copied when an operation starts.
     QByteArrayList m_job;
+    // Estimated seconds from the job's start to the end of each m_job line.
+    QList<float> m_jobSeconds;
     qsizetype m_jobIndex = 0;
     // A travel's lines and machine targets, one per TravelStep.
     QByteArrayList m_travelLines;
