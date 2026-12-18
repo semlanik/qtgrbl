@@ -25,6 +25,9 @@
 
 #pragma once
 
+#include <QTimer>
+
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -57,6 +60,11 @@ class GrblEngine : public QObject
     Q_PROPERTY(QtGrbl::GrblActivity::Activity activity READ activity NOTIFY busyChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(double jobProgress READ jobProgress NOTIFY jobProgressChanged)
+    // Since the running (or last) operation started; ticks each second.
+    Q_PROPERTY(int elapsedSeconds READ elapsedSeconds NOTIFY elapsedChanged)
+    // Estimated time left of the running job or grid scan, or -1 while there
+    // is none (no estimate yet, Find Z 0, travel, nothing running).
+    Q_PROPERTY(double remainingSeconds READ remainingSeconds NOTIFY elapsedChanged)
     Q_PROPERTY(QString filePath READ filePath WRITE setFilePath NOTIFY filePathChanged)
     Q_PROPERTY(QtGrbl::GrblJobFile *job READ job CONSTANT)
     Q_PROPERTY(QtGrbl::GrblGCodeState *gcodeState READ gcodeState CONSTANT)
@@ -65,6 +73,8 @@ class GrblEngine : public QObject
     Q_PROPERTY(QtGrbl::GrblJogController *jog READ jog CONSTANT)
     Q_PROPERTY(QtGrbl::GrblPositionList *positions READ positions CONSTANT)
     Q_PROPERTY(bool homed READ homed NOTIFY homedChanged)
+    // $110-$112, mm/min; 0 while unknown.
+    Q_PROPERTY(QList<double> maxRates READ maxRates NOTIFY maxRatesChanged)
     // Changes whenever travelError() may answer differently: bind to it.
     Q_PROPERTY(int travelRevision READ travelRevision NOTIFY travelInputsChanged)
 public:
@@ -107,12 +117,17 @@ public:
     // state are the caller's to check. Re-read on travelInputsChanged.
     Q_INVOKABLE QString travelError(int row) const;
     int travelRevision() const { return m_travelRevision; }
+    QList<double> maxRates() const;
     Q_INVOKABLE void cancelOperation();
     GrblProbeController *probe() const { return m_probe.get(); }
     bool busy() const { return m_activity != GrblActivity::None; }
     GrblActivity::Activity activity() const { return m_activity; }
     QString error() const { return m_error; }
     double jobProgress() const { return m_jobProgress; }
+    int elapsedSeconds() const { return int(elapsedMs() / 1000); }
+    double remainingSeconds() const;
+    // Replaces the monotonic clock (ms) the times are measured with.
+    void setClockForTest(std::function<qint64()> msecNow) { m_clock = std::move(msecNow); }
     Q_INVOKABLE void home();
     Q_INVOKABLE void returnToZero();
     Q_INVOKABLE void resetToZero();
@@ -165,10 +180,12 @@ signals:
     void busyChanged();
     void errorChanged();
     void jobProgressChanged();
+    void elapsedChanged();
     void operationCompleted();
     void filePathChanged();
     void homedChanged();
     void travelInputsChanged();
+    void maxRatesChanged();
 
     void sendCommand(const QByteArray &command, QtGrbl::CommandPriority prio);
     void sendCommand(const QByteArrayList &command, QtGrbl::CommandPriority prio);
@@ -196,12 +213,29 @@ private:
     // otherwise), the machine position is known and the planner accepts it.
     // Empty, with the reason in error, when refused.
     std::optional<TravelPlan> positionPlan(int row, const QString &missing);
+    // The operation clock follows the activity and GRBL's Hold/Door state.
+    void startClock();
+    void stopClock();
+    void updatePause();
+    qint64 clockEnd() const;
+    qint64 elapsedMs() const;
+    // Elapsed minus the time in Hold or Door.
+    qint64 runMs() const;
 
     std::unique_ptr<GrblController> m_controller;
     bool m_attached = false;
     GrblActivity::Activity m_activity = GrblActivity::None;
     QString m_error;
     double m_jobProgress = 0;
+    // GrblController::jobEstimateChanged().
+    double m_jobDoneSeconds = 0;
+    double m_jobTotalSeconds = 0;
+    std::function<qint64()> m_clock;
+    qint64 m_startedAt = 0;
+    std::optional<qint64> m_endedAt = 0; // Empty while an operation runs.
+    qint64 m_pausedMs = 0; // Closed Hold/Door periods.
+    std::optional<qint64> m_pausedAt; // The open one's start.
+    QTimer m_elapsedTick;
     bool m_homed = false;
     bool m_homingEnabled = false;
     int m_travelRevision = 0;

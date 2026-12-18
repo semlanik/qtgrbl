@@ -48,13 +48,22 @@ Item {
         visible: height > 0
         Text {
             id: headerText
+            objectName: "panelTitle"
             anchors { left: parent.left; leftMargin: root.contentPadding; verticalCenter: parent.verticalCenter }
             text: root.title.toUpperCase()
             color: Theme.ink
             font { family: Theme.monoFamily; pointSize: Theme.smallFontSize; letterSpacing: 1.5 }
         }
+        // Right-aligned in the room after the title; a longer note is elided.
         Text {
-            anchors { right: parent.right; rightMargin: root.contentPadding; verticalCenter: parent.verticalCenter }
+            objectName: "panelNote"
+            anchors {
+                left: headerText.right; leftMargin: root.contentPadding
+                right: parent.right; rightMargin: root.contentPadding
+                verticalCenter: parent.verticalCenter
+            }
+            horizontalAlignment: Text.AlignRight
+            elide: Text.ElideRight
             text: root.note
             color: Theme.dimInk
             font { family: Theme.monoFamily; pointSize: Theme.smallFontSize; letterSpacing: 1.5 }

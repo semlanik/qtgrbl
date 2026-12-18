@@ -64,6 +64,7 @@ private slots:
     void g20AndReportScaleIndependence();
     void g21WithInchReports();
     void invalidSnapshotsNeverReady();
+    void snapshotReadsMaxRates();
     void wPosAndG55Reporting();
     void findZeroSetsWorkZ_data();
     void findZeroSetsWorkZ();
@@ -461,6 +462,20 @@ void TestProbeController::g20AndReportScaleIndependence()
     // No feed: no F word (F0 is no feed), and never G1, which GRBL rejects then.
     QVERIFY(!zeroFeed.restoreModes().contains(" F"));
     QVERIFY(zeroFeed.restoreModes().endsWith(" G0"));
+}
+// $110-$112 (max rates, mm/min) time a job's rapids.
+void TestProbeController::snapshotReadsMaxRates()
+{
+    QtGrbl::MachineSnapshot snapshot;
+    QCOMPARE(snapshot.maxRate, (QtGrbl::Numeric::Position{ 0, 0, 0 }));
+    QVERIFY(snapshot.consume("$110=600.000"));
+    QVERIFY(snapshot.consume("$111=500"));
+    QVERIFY(snapshot.consume("$112=300"));
+    QCOMPARE(snapshot.maxRate, (QtGrbl::Numeric::Position{ 600, 500, 300 }));
+    QtGrbl::MachineSnapshot negative;
+    QVERIFY(!negative.consume("$110=-1"));
+    QtGrbl::MachineSnapshot garbage;
+    QVERIFY(!garbage.consume("$111=fast"));
 }
 void TestProbeController::g21WithInchReports()
 {

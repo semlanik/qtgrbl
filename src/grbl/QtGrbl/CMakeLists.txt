@@ -33,6 +33,7 @@ qt_add_qml_module(QtGrbl
         ProbeControl/ProbeView.qml
         ProbeControl/ProbeDialog.qml
         WorkEnvelopeView.qml
+        Duration.js
     SOURCES
         JogControl/grbljogcontroller.cpp JogControl/grbljogcontroller.h
         JogControl/grblmachinereference.h

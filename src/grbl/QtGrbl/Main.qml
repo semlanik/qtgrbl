@@ -94,10 +94,10 @@ Window {
     // Neither side panel scrolls: the window is at least as tall as the left
     // panel's sections down to Jog and as the right panel's with the work log
     // at its fewest rows. The saved positions below Jog and the log take any
-    // height beyond, and scroll their rows.
-    minimumHeight: Math.max(leftToolbar.heightFor(jogSection.y + jogSection.height),
-                            rightToolbar.heightFor(consoleSection.y + consoleSection.bodyY
-                                                   + consoleOutput.minimumHeight))
+    // height beyond, and scroll their rows. Whole grid cells.
+    minimumHeight: Theme.snapUp(Math.max(leftToolbar.heightFor(jogSection.y + jogSection.height),
+                                         rightToolbar.heightFor(consoleSection.y + consoleSection.bodyY
+                                                                + consoleOutput.minimumHeight)))
     // Controls the Blueprint style does not define fall back to Basic, which
     // draws from the palette: keep them in blueprint ink as well.
     palette {

@@ -38,7 +38,6 @@
 namespace QtGrbl {
 namespace {
 using Numeric::Position;
-constexpr double Pi = 3.141592653589793238462643383279502884;
 struct Word
 {
     char letter;
@@ -107,20 +106,6 @@ Position along(const Position &a, const Position &b, double t)
     if (t == 1)
         return b;
     return { a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t };
-}
-// The arc's angular travel as GRBL computes it (mc_arc() in motion_control.c):
-// from the start and end vectors (center to point), and any travel within
-// ARC_ANGULAR_TRAVEL_EPSILON (config.h) of zero is a full turn. An exact
-// start == end test would miss a full circle whose start carries rounding.
-double sweepAngle(double startU, double startV, double endU, double endV, bool clockwise)
-{
-    constexpr double Epsilon = 5e-7;
-    double sweep = std::atan2(startU * endV - startV * endU, startU * endU + startV * endV);
-    if (clockwise && sweep >= -Epsilon)
-        sweep -= 2 * Pi;
-    if (!clockwise && sweep <= Epsilon)
-        sweep += 2 * Pi;
-    return sweep;
 }
 } // namespace
 
@@ -475,8 +460,9 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     centerU = position[u] + du * 0.5 - sign * dv * h / chord;
                     centerV = position[v] + dv * 0.5 + sign * du * h / chord;
                     startAngle = std::atan2(position[v] - centerV, position[u] - centerU);
-                    sweep = sweepAngle(position[u] - centerU, position[v] - centerV,
-                                       target[u] - centerU, target[v] - centerV, clockwise);
+                    sweep = Numeric::sweepAngle(position[u] - centerU, position[v] - centerV,
+                                                target[u] - centerU, target[v] - centerV,
+                                                clockwise);
                 } else {
                     if (!has(cu) && !has(cv)) {
                         return lineFail(QCoreApplication::translate("GCodeCompensator",
@@ -492,17 +478,18 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                                                                     "Arc radii disagree"));
                     }
                     startAngle = std::atan2(position[v] - centerV, position[u] - centerU);
-                    sweep = sweepAngle(position[u] - centerU, position[v] - centerV,
-                                       target[u] - centerU, target[v] - centerV, clockwise);
+                    sweep = Numeric::sweepAngle(position[u] - centerU, position[v] - centerV,
+                                                target[u] - centerU, target[v] - centerV,
+                                                clockwise);
                 }
                 // Check analytic circle extrema, including short excursions between
                 // tessellation points, before accepting any chord approximation.
                 for (int quadrant = 0; quadrant < 4; ++quadrant) {
-                    const double angle = quadrant * Pi / 2;
+                    const double angle = quadrant * Numeric::Pi / 2;
                     double travelled = clockwise ? startAngle - angle : angle - startAngle;
-                    travelled = std::fmod(travelled, 2 * Pi);
+                    travelled = std::fmod(travelled, 2 * Numeric::Pi);
                     if (travelled < 0)
-                        travelled += 2 * Pi;
+                        travelled += 2 * Numeric::Pi;
                     if (travelled <= std::abs(sweep) + 1e-14) {
                         Position extreme = along(position, target,
                                                  std::clamp(travelled / std::abs(sweep), 0.0, 1.0));
@@ -522,7 +509,7 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                 const double outer = std::max(radius, endRadius);
                 const double dr = std::abs(endRadius - radius);
                 const double ratio = opt.chordTolerance * 0.5 / outer;
-                const double angleStep = std::min(Pi / 8,
+                const double angleStep = std::min(Numeric::Pi / 8,
                                                   ratio < 1e-8 ? std::sqrt(8 * ratio)
                                                                : 2
                                                           * std::acos(std::clamp(1 - ratio, -1.0,
@@ -551,9 +538,9 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     cuts.push_back(double(i) / segments);
                 auto angleCut = [&](double angle) {
                     double travelled = clockwise ? startAngle - angle : angle - startAngle;
-                    travelled = std::fmod(travelled, 2 * Pi);
+                    travelled = std::fmod(travelled, 2 * Numeric::Pi);
                     if (travelled < 0)
-                        travelled += 2 * Pi;
+                        travelled += 2 * Numeric::Pi;
                     const double t = travelled / std::abs(sweep);
                     if (t > 0 && t < 1)
                         cuts.push_back(t);
@@ -586,7 +573,7 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                                     } else {
                                         const double angle = std::asin(ratio);
                                         angleCut(angle);
-                                        angleCut(Pi - angle);
+                                        angleCut(Numeric::Pi - angle);
                                     }
                                 }
                                 if (dr == 0)
@@ -607,11 +594,11 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                     const double shift = std::atan2(endRadius - radius,
                                                     (radius + endRadius) * 0.5 * sweep);
                     for (int k = 0; k < 4; ++k) {
-                        const double angle = shift + k * (Pi / 2);
+                        const double angle = shift + k * (Numeric::Pi / 2);
                         double travelled = clockwise ? startAngle - angle : angle - startAngle;
-                        travelled = std::fmod(travelled, 2 * Pi);
+                        travelled = std::fmod(travelled, 2 * Numeric::Pi);
                         if (travelled < 0)
-                            travelled += 2 * Pi;
+                            travelled += 2 * Numeric::Pi;
                         const double t = travelled / std::abs(sweep);
                         if (t > 0 && t < 1)
                             samples.push_back(t);
