@@ -30,6 +30,7 @@
 
 #include <QDebug>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
@@ -51,6 +52,17 @@ GrblEngine::GrblEngine(QObject *parent)
       m_jog(std::make_unique<GrblJogController>(m_settings.get(), this)),
       m_positions(std::make_unique<GrblPositionList>())
 {
+    m_clock = [] {
+        static QElapsedTimer clock;
+        if (!clock.isValid())
+            clock.start();
+        return clock.elapsed();
+    };
+    m_elapsedTick.setInterval(1000);
+    connect(&m_elapsedTick, &QTimer::timeout, this, &GrblEngine::elapsedChanged);
+    connect(m_grblStatus.get(), &GrblStatus::grblStateChanged, this, &GrblEngine::updatePause);
+    connect(m_probe.get(), &GrblProbeController::progressChanged, this,
+            &GrblEngine::elapsedChanged);
     m_positions->setSettingsPath(GrblLanguage::settingsPath());
     // planTravel()'s inputs, for travelError(): homing, the settings ($23,
     // $110-$112, $130-$132; the jog limits follow them first, connected in
@@ -81,13 +93,23 @@ GrblEngine::GrblEngine(QObject *parent)
     auto *controller = m_controller.get();
     connect(controller, &GrblController::activityChanged, this,
             [this](GrblActivity::Activity activity) {
-        m_activity = activity;
+        const auto previous = std::exchange(m_activity, activity);
+        if (previous == GrblActivity::None && activity != GrblActivity::None)
+            startClock();
+        else if (previous != GrblActivity::None && activity == GrblActivity::None)
+            stopClock();
         emit busyChanged();
     });
     connect(controller, &GrblController::errorChanged, this, &GrblEngine::setError);
     connect(controller, &GrblController::jobProgressChanged, this, [this](double progress) {
         m_jobProgress = progress;
         emit jobProgressChanged();
+    });
+    connect(controller, &GrblController::jobEstimateChanged, this,
+            [this](double doneSeconds, double totalSeconds) {
+        m_jobDoneSeconds = doneSeconds;
+        m_jobTotalSeconds = totalSeconds;
+        emit elapsedChanged();
     });
     connect(controller, &GrblController::operationCompleted, this,
             &GrblEngine::operationCompleted);
@@ -118,6 +140,93 @@ GrblEngine::GrblEngine(QObject *parent)
 }
 
 GrblEngine::~GrblEngine() = default;
+
+void GrblEngine::startClock()
+{
+    m_startedAt = m_clock();
+    m_endedAt.reset();
+    m_pausedMs = 0;
+    m_pausedAt.reset();
+    updatePause();
+    m_elapsedTick.start();
+    emit elapsedChanged();
+}
+
+void GrblEngine::stopClock()
+{
+    const qint64 now = m_clock();
+    if (m_pausedAt) {
+        m_pausedMs += now - *m_pausedAt;
+        m_pausedAt.reset();
+    }
+    m_endedAt = now;
+    m_elapsedTick.stop();
+    emit elapsedChanged();
+}
+
+// Hold and Door stop the motion, by the user's or the door's choice: that
+// time says nothing about how fast the job runs.
+void GrblEngine::updatePause()
+{
+    if (m_endedAt)
+        return;
+    const auto state = m_grblStatus->grblState();
+    const bool paused = state == GrblStatus::GrblState::Hold
+            || state == GrblStatus::GrblState::Door;
+    if (paused && !m_pausedAt) {
+        m_pausedAt = m_clock();
+    } else if (!paused && m_pausedAt) {
+        m_pausedMs += m_clock() - *m_pausedAt;
+        m_pausedAt.reset();
+    }
+}
+
+qint64 GrblEngine::clockEnd() const
+{
+    return m_endedAt ? *m_endedAt : m_clock();
+}
+
+qint64 GrblEngine::elapsedMs() const
+{
+    return std::max<qint64>(clockEnd() - m_startedAt, 0);
+}
+
+qint64 GrblEngine::runMs() const
+{
+    const qint64 open = m_pausedAt ? clockEnd() - *m_pausedAt : 0;
+    return std::max<qint64>(elapsedMs() - m_pausedMs - open, 0);
+}
+
+// The estimate of what is left, scaled by how long the done part really
+// took: acceleration, overrides and unknown rapid rates are absorbed. Shown
+// once the factor has some ground: 2 % done and 30 s run.
+double GrblEngine::remainingSeconds() const
+{
+    constexpr double MinimumFraction = 0.02;
+    constexpr double MinimumRunSeconds = 30;
+    if (m_endedAt)
+        return -1;
+    const double run = runMs() / 1000.0;
+    if (run < MinimumRunSeconds)
+        return -1;
+    double done = 0; // Of 1.
+    switch (m_activity) {
+    case GrblActivity::Job:
+        if (m_jobTotalSeconds > 0)
+            done = m_jobDoneSeconds / m_jobTotalSeconds;
+        break;
+    case GrblActivity::ProbeGrid:
+        // Grid points take about the same time each.
+        done = m_probe->progress();
+        break;
+    default:
+        return -1;
+    }
+    if (!std::isfinite(done) || done < MinimumFraction)
+        return -1;
+    const double remaining = run * (1 - std::min(done, 1.0)) / done;
+    return std::isfinite(remaining) ? remaining : -1;
+}
 
 void GrblEngine::attach(GrblSerial *serialEngine)
 {

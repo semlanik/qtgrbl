@@ -347,6 +347,11 @@ private slots:
     void jobProgressWeightedByTime();
     void shortJobProgressReachesOne();
     void jobEstimateTimesRapids();
+    void elapsedRunsWithActivity();
+    void remainingFromMeasuredSpeed();
+    void remainingWaitsForMeasuredTime();
+    void holdTimeExcludedFromFactor();
+    void findZeroShowsElapsedOnly();
     void cancelledConnectNotAnnounced();
     void travelRaisesThenMoves();
     void findZeroRetractCeiling_data();
@@ -378,6 +383,8 @@ private:
         TestSupport::foundZero(*m_engine->probe(), QtGrbl::Numeric::Position{ 10, -20, 30 });
         m_engine->startProbing();
     }
+    // A one-line job left running at its closing G4 P0, on the test clock.
+    void startHeldJob();
     void jogLeft();
     QByteArray jogOnce(GrblJogController::JogDirection direction);
     void configureJog(bool softLimits);
@@ -389,6 +396,7 @@ private:
     std::unique_ptr<GrblEngine> m_engine;
     GrblSerial *m_serial = nullptr;
     QTemporaryDir m_directory;
+    qint64 m_now = 0; // The engine's clock, ms.
 };
 void TestProbingIntegration::init()
 {
@@ -397,6 +405,8 @@ void TestProbingIntegration::init()
     m_serial = GrblSerial::instance();
     QVERIFY(m_serial->connectPortName(m_fake->portName));
     m_engine = std::make_unique<GrblEngine>();
+    m_now = 0;
+    m_engine->setClockForTest([this] { return m_now; });
     m_engine->attach(m_serial);
     m_engine->probe()->clear();
     QVERIFY(m_engine->probe()->configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
@@ -1036,6 +1046,98 @@ void TestProbingIntegration::jobEstimateTimesRapids()
     QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
     QVERIFY(!estimate.isEmpty());
     QVERIFY(qAbs(estimate.last().at(1).toDouble() - 2.0) < 1e-6);
+}
+
+void TestProbingIntegration::startHeldJob()
+{
+    const auto path = m_directory.filePath("held.nc");
+    QFile file(path);
+    QVERIFY(file.open(QFile::WriteOnly));
+    file.write("G21 G1 X1 F600\n");
+    file.close();
+    m_fake->pauseBarrier = true;
+    m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
+    m_engine->start();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->barriers, 1, 5000);
+    QCOMPARE(m_engine->activity(), GrblActivity::Job);
+}
+
+// Elapsed runs while an operation does, keeps its final value after it and
+// restarts with the next one.
+void TestProbingIntegration::elapsedRunsWithActivity()
+{
+    startHeldJob();
+    QCOMPARE(m_engine->elapsedSeconds(), 0);
+    m_now += 5000;
+    QCOMPARE(m_engine->elapsedSeconds(), 5);
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    m_fake->releaseBarrier();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(), 2000);
+    m_now += 4000;
+    QCOMPARE(m_engine->elapsedSeconds(), 5);
+    QCOMPARE(m_engine->remainingSeconds(), -1.0);
+    m_fake->barriers = 0;
+    startHeldJob();
+    QCOMPARE(m_engine->elapsedSeconds(), 0);
+}
+
+// Remaining = (total - done) x run time / done: 10 of 100 estimated seconds
+// done in 40 s runs at a quarter of the estimate.
+void TestProbingIntegration::remainingFromMeasuredSpeed()
+{
+    startHeldJob();
+    emit m_engine->controller()->jobEstimateChanged(10, 100);
+    m_now += 40000;
+    QVERIFY(qAbs(m_engine->remainingSeconds() - 360) < 1e-6);
+}
+
+// No remaining until 2 % is done by estimate and 30 s have run, and never
+// from an estimate of nothing done (rapids at unknown rates).
+void TestProbingIntegration::remainingWaitsForMeasuredTime()
+{
+    startHeldJob();
+    emit m_engine->controller()->jobEstimateChanged(0, 100);
+    m_now += 60000;
+    QCOMPARE(m_engine->remainingSeconds(), -1.0);
+    emit m_engine->controller()->jobEstimateChanged(1, 100);
+    QCOMPARE(m_engine->remainingSeconds(), -1.0);
+    m_fake->releaseBarrier();
+    QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(), 5000);
+    m_fake->barriers = 0;
+    startHeldJob();
+    emit m_engine->controller()->jobEstimateChanged(10, 100);
+    m_now += 20000;
+    QCOMPARE(m_engine->remainingSeconds(), -1.0);
+}
+
+// A feed hold counts in elapsed but not in the speed factor.
+void TestProbingIntegration::holdTimeExcludedFromFactor()
+{
+    startHeldJob();
+    emit m_engine->controller()->jobEstimateChanged(10, 100);
+    m_now += 40000;
+    m_engine->hold();
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->grblStatus()->grblState(), GrblStatus::GrblState::Hold,
+                              2000);
+    m_now += 60000;
+    QVERIFY(qAbs(m_engine->remainingSeconds() - 360) < 1e-6);
+    m_engine->resume();
+    QTRY_VERIFY_WITH_TIMEOUT(m_engine->grblStatus()->grblState() != GrblStatus::GrblState::Hold,
+                             2000);
+    QCOMPARE(m_engine->elapsedSeconds(), 100);
+    QVERIFY(qAbs(m_engine->remainingSeconds() - 360) < 1e-6);
+}
+
+// Find Z 0 has no estimate: elapsed only.
+void TestProbingIntegration::findZeroShowsElapsedOnly()
+{
+    m_fake->pauseProbe = true;
+    m_engine->findZero();
+    QTRY_VERIFY_WITH_TIMEOUT(m_engine->probe()->findingZero(), 5000);
+    m_now += 40000;
+    QCOMPARE(m_engine->elapsedSeconds(), 40);
+    QCOMPARE(m_engine->remainingSeconds(), -1.0);
 }
 
 void TestProbingIntegration::noExtraJogAfterHoldStopReset_data()
