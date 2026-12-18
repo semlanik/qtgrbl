@@ -395,6 +395,13 @@ Numeric::Position GrblEngine::machinePosition() const
     const auto mPos = m_grblStatus->mPos();
     return { mPos.x() * scale, mPos.y() * scale, mPos.z() * scale };
 }
+QList<double> GrblEngine::maxRates() const
+{
+    QList<double> rates;
+    for (int code = 110; code <= 112; ++code)
+        rates.append(m_settings->value(code).value_or(0));
+    return rates;
+}
 TravelPlan GrblEngine::planTravel(const SavedPosition &position) const
 {
     const auto setting = [this](int code) { return m_settings->value(code).value_or(0); };

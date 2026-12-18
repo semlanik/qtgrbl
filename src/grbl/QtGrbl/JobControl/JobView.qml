@@ -81,6 +81,18 @@ Column {
                 ? qsTr("%1, up to S%2").arg(on.join(", ")).arg(count(stats.maxSpindleSpeed))
                 : on.join(", ")
     }
+    // Feed moves at their F; rapids at $110-$112 once GRBL reported them.
+    function runTime() {
+        const rates = GrblEngine.maxRates
+        const rapids = stats.rapidDistance.some(distance => distance > 0)
+        const rapidSeconds = stats.rapidSeconds(rates)
+        if (!rapids || rapidSeconds > 0) {
+            const seconds = stats.feedSeconds + rapidSeconds
+            return seconds > 0 ? Duration.approximate(seconds) : "-"
+        }
+        return stats.feedSeconds > 0
+                ? qsTr("%1 + rapids").arg(Duration.approximate(stats.feedSeconds)) : "-"
+    }
     function coolant() {
         let on = []
         if (stats.floodCoolant)
@@ -215,6 +227,7 @@ Column {
                     { name: qsTr("Moves"), value: qsTr("G0 %1 · G1 %2 · G2/G3 %3")
                             .arg(root.count(root.stats.rapidMoves)).arg(root.count(root.stats.linearMoves))
                             .arg(root.count(root.stats.arcMoves)) },
+                    { name: qsTr("Run time"), value: root.runTime() },
                     { name: qsTr("Probing"), value: root.stats.probeMoves > 0
                             ? qsTr("%1 (G38)").arg(root.count(root.stats.probeMoves)) : qsTr("none") },
                     { name: qsTr("Dwells"), value: root.stats.dwells > 0

@@ -53,9 +53,37 @@
     </message>
 </context>
 <context>
+    <name>Duration</name>
+    <message>
+        <location filename="../QtGrbl/Duration.js" line="+47"/>
+        <source>&gt; 99 h</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>≈ &lt; 1 min</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>≈ %1 min</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>≈ %1 h</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>≈ %1 h %2 min</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>GCodeCompensator</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblgcodecompensator.cpp" line="+57"/>
+        <location filename="../QtGrbl/ProbeControl/grblgcodecompensator.cpp" line="+56"/>
         <source>Nested comment</source>
         <translation type="unfinished"></translation>
     </message>
@@ -80,7 +108,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+37"/>
         <source>Invalid map, machine snapshot or compensation limits</source>
         <translation type="unfinished"></translation>
     </message>
@@ -91,7 +119,7 @@
     </message>
     <message>
         <location line="+15"/>
-        <location line="+614"/>
+        <location line="+616"/>
         <location line="+53"/>
         <location line="+11"/>
         <location line="+25"/>
@@ -99,7 +127,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-684"/>
+        <location line="-686"/>
         <source>Line %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -175,12 +203,12 @@
     </message>
     <message>
         <location line="+7"/>
-        <location line="+464"/>
+        <location line="+466"/>
         <source>Output line/budget limit exceeded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-459"/>
+        <location line="-461"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation type="unfinished"></translation>
     </message>
@@ -225,7 +253,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Arc has no center</source>
         <translation type="unfinished"></translation>
     </message>
@@ -235,7 +263,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>Arc leaves the probed area</source>
         <translation type="unfinished"></translation>
     </message>
@@ -792,7 +820,7 @@
 <context>
     <name>GrblFindZero</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblnumeric.h" line="+87"/>
+        <location filename="../QtGrbl/ProbeControl/grblnumeric.h" line="+102"/>
         <source>Clearance must be above the plate thickness</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1241,7 +1269,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+13"/>
+        <source>%1 + rapids</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>flood (M8)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1254,14 +1287,14 @@
         <location line="+1"/>
         <location line="+117"/>
         <location line="+2"/>
-        <location line="+10"/>
+        <location line="+11"/>
         <location line="+2"/>
         <location line="+8"/>
         <source>none</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-134"/>
+        <location line="-135"/>
         <source>Select G-code file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1406,6 +1439,11 @@
     </message>
     <message>
         <location line="+3"/>
+        <source>Run time</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Probing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1483,6 +1521,11 @@
     <message>
         <location line="+6"/>
         <source>Invalid maximum travel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Invalid maximum rate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1663,6 +1706,11 @@
     <name>OperationView</name>
     <message>
         <location filename="../QtGrbl/OperationView.qml" line="+52"/>
+        <source>%1 · %2 (%3)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Running %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1692,12 +1740,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>RUNNING</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>ERROR</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2044,7 +2087,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblController</name>
     <message>
-        <location filename="../QtGrbl/grblcontroller.cpp" line="+104"/>
+        <location filename="../QtGrbl/grblcontroller.cpp" line="+108"/>
         <location line="+12"/>
         <source>Controller response timed out</source>
         <translation type="unfinished"></translation>
@@ -2081,12 +2124,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+18"/>
-        <location line="+621"/>
+        <location line="+654"/>
         <source>Wait until the machine has stopped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-571"/>
+        <location line="-583"/>
         <source>Select a G-code file first</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2101,7 +2144,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+25"/>
         <source>Controller interrupted the operation: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2162,7 +2205,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-435"/>
+        <location line="-457"/>
         <source>Serial port disconnected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2172,7 +2215,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+764"/>
+        <location line="+797"/>
         <source>Operation stopped</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2185,12 +2228,12 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+111"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+133"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+147"/>
         <source>Wait for the current operation before selecting a file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2200,7 +2243,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+158"/>
+        <location line="+165"/>
         <source>Wait for the current operation to finish</source>
         <translation type="unfinished"></translation>
     </message>

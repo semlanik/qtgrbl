@@ -73,6 +73,8 @@ class GrblEngine : public QObject
     Q_PROPERTY(QtGrbl::GrblJogController *jog READ jog CONSTANT)
     Q_PROPERTY(QtGrbl::GrblPositionList *positions READ positions CONSTANT)
     Q_PROPERTY(bool homed READ homed NOTIFY homedChanged)
+    // $110-$112, mm/min; 0 while unknown. Notified with the settings.
+    Q_PROPERTY(QList<double> maxRates READ maxRates NOTIFY travelInputsChanged)
     // Changes whenever travelError() may answer differently: bind to it.
     Q_PROPERTY(int travelRevision READ travelRevision NOTIFY travelInputsChanged)
 public:
@@ -115,6 +117,7 @@ public:
     // state are the caller's to check. Re-read on travelInputsChanged.
     Q_INVOKABLE QString travelError(int row) const;
     int travelRevision() const { return m_travelRevision; }
+    QList<double> maxRates() const;
     Q_INVOKABLE void cancelOperation();
     GrblProbeController *probe() const { return m_probe.get(); }
     bool busy() const { return m_activity != GrblActivity::None; }

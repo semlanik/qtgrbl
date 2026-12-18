@@ -365,6 +365,8 @@ private slots:
     void operationPanelDocksAtRightPanelBottom();
     void operationPanelNamesActivity();
     void operationPanelNamesTravel();
+    void operationNoteShowsTimes();
+    void jobRunTimeRow();
     void positionsOutsideMinimumHeight();
     void saveNeedsHomed();
     void saveFollowsIdlePolicy();
@@ -1406,7 +1408,7 @@ void TestStateMachine::operationPanelNamesActivity()
     // The file name, not the path: one line, elided in the middle, still
     // filling the line (a wrapping label would show "Running" alone).
     QCOMPARE(text(), "Running " + longName);
-    QCOMPARE(panel->property("note").toString(), QString("RUNNING"));
+    QCOMPARE(panel->property("note").toString(), QString("00:00:00"));
     QVERIFY(message->property("truncated").toBool());
     QCOMPARE(message->property("lineCount").toInt(), 1);
     QVERIFY2(message->property("paintedWidth").toDouble() > 0.8 * message->width(),
@@ -2492,11 +2494,96 @@ void TestStateMachine::operationPanelNamesTravel()
     const auto text = message->property("text").toString();
     QVERIFY2(text.startsWith("Moving to"), qPrintable(text));
     QCOMPARE(text, QString("Moving to Vise corner"));
-    QCOMPARE(panel->property("note").toString(), QString("RUNNING"));
+    QCOMPARE(panel->property("note").toString(), QString("00:00:00"));
 }
+// While an operation runs the note shows its elapsed time and, once
+// GrblEngine estimates it, the time left and the finish time.
+void TestStateMachine::operationNoteShowsTimes()
+{
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/OperationView.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.createWithInitialProperties(
+            { { "width", 320 },
+              { "activity", int(QtGrbl::GrblActivity::Job) },
+              { "jobPath", "/home/user/job.nc" },
+              { "elapsedSeconds", 754 },
+              { "remainingSeconds", 1500.0 } }));
+    auto *panel = qobject_cast<QQuickItem *>(object.get());
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    const auto note = [panel] { return panel->property("note").toString(); };
+    QVERIFY2(note().startsWith(QString::fromUtf8("00:12:34 · ≈ 25 min (")), qPrintable(note()));
+    QVERIFY2(note().endsWith(")"), qPrintable(note()));
+    panel->setProperty("remainingSeconds", -1.0);
+    QCOMPARE(note(), QString("00:12:34"));
+    panel->setProperty("activity", int(QtGrbl::GrblActivity::FindZero));
+    QCOMPARE(note(), QString("00:12:34"));
+    panel->setProperty("activity", int(QtGrbl::GrblActivity::Job));
+    panel->setProperty("remainingSeconds", 30.0);
+    QVERIFY2(note().startsWith(QString::fromUtf8("00:12:34 · ≈ < 1 min (")), qPrintable(note()));
+    panel->setProperty("remainingSeconds", 400000.0);
+    QVERIFY2(note().contains("> 99 h"), qPrintable(note()));
+    panel->setProperty("elapsedSeconds", 37 * 3600 + 5);
+    QVERIFY2(note().startsWith("37:00:05"), qPrintable(note()));
+    // Nothing runs: the last time is not shown.
+    panel->setProperty("activity", int(QtGrbl::GrblActivity::None));
+    QCOMPARE(note(), QString("-----"));
+}
+// File statistics' run time: feed moves at their F, rapids at $110-$112
+// once they are known.
+void TestStateMachine::jobRunTimeRow()
+{
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/JobControl/JobView.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.createWithInitialProperties({ { "width", 400 } }));
+    auto *view = qobject_cast<QQuickItem *>(object.get());
+    QVERIFY2(view, qPrintable(component.errorString()));
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    auto *engine = QtGrbl::GrblEngine::instance();
+    auto *settings = engine->settings();
+    const auto forget = qScopeGuard([engine, settings] {
+        engine->setFilePath({ });
+        settings->clear();
+    });
+    // Repeater delegates are only reachable through the visual item tree.
+    const auto runTime = [view] {
+        QList<QQuickItem *> queue{ view };
+        while (!queue.isEmpty()) {
+            auto *item = queue.takeFirst();
+            if (item->property("label").toString() == "RUN TIME")
+                return item->property("value").toString();
+            queue += item->childItems();
+        }
+        return QString("missing");
+    };
+    QTemporaryDir dir;
+    const auto load = [&](const QByteArray &program) {
+        const auto path = dir.filePath(QString("job%1.nc").arg(qHash(program)));
+        QFile file(path);
+        if (!file.open(QFile::WriteOnly))
+            return false;
+        file.write(program);
+        file.close();
+        engine->setFilePath(QUrl::fromLocalFile(path).toString());
+        return QTest::qWaitFor([engine] { return engine->job()->ready(); }, 5000);
+    };
+    // 800 mm at 10 mm/min: 80 min; the 10 mm rapid's rates are unknown.
+    QVERIFY(load("G21 G0 X10\nG1 X810 F10\n"));
+    QCOMPARE(runTime(), QString::fromUtf8("≈ 1 h 20 min + rapids"));
+    // 10 mm at 10 mm/min more: one minute.
+    settings->parseItemData("$110=10.000");
+    settings->parseItemData("$111=10.000");
+    settings->parseItemData("$112=10.000");
+    QTRY_COMPARE(runTime(), QString::fromUtf8("≈ 1 h 21 min"));
+    QVERIFY(load("G21\nM3 S1000\n"));
+    QCOMPARE(runTime(), QString("-"));
+}
+
 // The saved positions live in the rest of the left panel: the window's
-// minimum height stays what it was before them (880 px: the left panel down
-// to Jog), expanded, with no entry or with many.
+// minimum height stays what it was before them (896 px since the job's run
+// time row: the work log at its fewest rows), expanded, with no entry or with
+// many.
 void TestStateMachine::positionsOutsideMinimumHeight()
 {
     machine->setProperty("running", false);
@@ -2524,7 +2611,7 @@ void TestStateMachine::positionsOutsideMinimumHeight()
         while (positions->rowCount() > 0)
             positions->remove(0);
     });
-    constexpr int Budget = 880;
+    constexpr int Budget = 896;
     const int empty = window->minimumHeight();
     QVERIFY2(empty <= Budget, qPrintable(QString::number(empty)));
     for (int i = 0; i < 6; ++i)

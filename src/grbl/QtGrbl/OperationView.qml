@@ -33,7 +33,8 @@ import BlueprintTheme
 // clears it. While an operation runs without an error, the text names it: the
 // job's file name, the grid scan, Find Z 0 or the saved position travelled
 // to. Without an error or an operation, dashes fill the note and the text,
-// the bar is empty and Cancel disabled.
+// the bar is empty and Cancel disabled. The note shows how long the operation
+// has run and, once GrblEngine estimates it, the time left and when it ends.
 BlueprintPanel {
     id: root
     property string connectionError
@@ -44,6 +45,13 @@ BlueprintPanel {
     // selection while busy).
     property int activity: GrblEngine.activity
     property string jobPath: GrblEngine.filePath
+    property int elapsedSeconds: GrblEngine.elapsedSeconds
+    property real remainingSeconds: GrblEngine.remainingSeconds
+    readonly property string timeText: remainingSeconds < 0
+            ? Duration.clock(elapsedSeconds)
+            : qsTr("%1 · %2 (%3)").arg(Duration.clock(elapsedSeconds))
+                  .arg(Duration.approximate(remainingSeconds))
+                  .arg(Duration.finishTime(remainingSeconds))
     // The saved position a travel goes to (PositionsView.travelName).
     property string travelName
     readonly property string activityText: {
@@ -63,7 +71,7 @@ BlueprintPanel {
     objectName: "operationPanel"
     title: qsTr("Operation")
     note: connectionError.length ? qsTr("CONNECTION")
-                                 : activity !== GrblActivity.None ? qsTr("RUNNING")
+                                 : activity !== GrblActivity.None ? timeText
                                  : message.length ? qsTr("ERROR") : placeholder
 
     Column {
@@ -85,7 +93,7 @@ BlueprintPanel {
         ProgressBar {
             objectName: "operationProgress"
             width: parent.width
-            // A job reports its acknowledged lines; a scan its own progress
+            // A job reports its estimated time done; a scan its own progress
             // once its session runs (0 while the snapshot is read). Find Z 0
             // has no steps to count.
             value: root.activity === GrblActivity.Job ? GrblEngine.jobProgress

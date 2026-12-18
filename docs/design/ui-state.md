@@ -141,7 +141,9 @@ READING n%, ERROR, or NO FILE), are the scan's statistics (dashes while no file
 is scanned, each row capped at two wrapped lines with a tooltip for the full
 text), counted as `GrblController` would stream
 the file: commands, `$` lines, tools and M6, spindle, coolant, feed range,
-G0/G1/G2-3/G38/G4 counts, units and programmed X/Y/Z extents (end points,
+G0/G1/G2-3/G38/G4 counts, a rough run time (feed moves at their F, G4,
+G93; rapids at `GrblEngine.maxRates`, `$110`–`$112`, once read, otherwise
+"+ rapids"; no acceleration), units and programmed X/Y/Z extents (end points,
 work coordinates, mm). A line GRBL 1.1h rejects (unsupported G/M codes such as
 M6, G81–G89, G41/G42, G43, G64; modal-group conflicts; repeated words; an
 explicit G2/G3/G38.x without axis words; arcs without an in-plane axis;
@@ -182,7 +184,15 @@ The right panel's footer is `OperationView`, a boxed "Operation" panel:
 `GrblEngine.activity` (`GrblActivity`: the job's file name, the grid scan,
 Find Z 0 or "Moving to" the saved position's name, one line elided in the
 middle), then the progress bar (scan or job)
-and Cancel. Its note says RUNNING, CONNECTION or ERROR. It is always shown at
+and Cancel. The bar follows `jobProgress`, estimated time done ÷ total for a
+job. While an operation runs the note shows `GrblEngine.elapsedSeconds` and,
+when `remainingSeconds` ≥ 0, the time left and the finish time
+(`00:12:34 · ≈ 25 min (14:35)`, formatted by `Duration.js`); otherwise it
+says CONNECTION or ERROR. The engine's clock starts when the activity leaves
+`None` and keeps its final value; time in Hold or Door counts in elapsed but
+not in the speed factor (run time ÷ estimated time done) that scales the
+job's remaining estimate. A grid scan uses its probe progress; Find Z 0 and
+travel show elapsed only. Remaining shows after 2 % and 30 s of run time. It is always shown at
 one height: dashes stand in for the note and text, the bar is empty and Cancel
 is disabled while nothing runs. With `keepFooter` (the right panel sets it
 while an operation runs or an error is shown) a collapsed panel keeps its
