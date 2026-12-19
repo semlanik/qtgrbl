@@ -166,6 +166,10 @@ GrblFamilyBackend::GrblFamilyBackend(QObject *parent)
     auto *serial = m_serial;
     connect(serial, &GrblSerial::controllerRebooted, m_positionTracker.get(),
             &GrblPositionTracker::controllerRebooted);
+    // A reboot may bring other firmware: identify again, ahead of the banner's refresh
+    // (receiveReply()). A reset of ours or an alarm's keeps the firmware and the identity.
+    connect(serial, &GrblSerial::controllerRebooted, this,
+            [this] { m_identifyStep = IdentifyStep::Pending; });
     connect(serial, &GrblSerial::commandFinished, this, &GrblFamilyBackend::commandFinished);
     connect(serial, &GrblSerial::isConnectedChanged, this, [this] {
         if (!connected()) {
@@ -186,9 +190,12 @@ GrblFamilyBackend::GrblFamilyBackend(QObject *parent)
         updatePolling();
         if (busy())
             abortOperation(tr("Command queue cleared"));
-        // A $I still queued is gone with the queue.
-        if (m_identifyStep == IdentifyStep::BuildInfo)
-            m_identifyStep = IdentifyStep::None;
+        // A $I or an enumeration still queued is gone with the queue: identify again on
+        // the next Idle or Alarm report.
+        if (m_identifyStep == IdentifyStep::BuildInfo
+            || m_identifyStep == IdentifyStep::Enumerations) {
+            m_identifyStep = IdentifyStep::Pending;
+        }
     });
     connect(serial, &GrblSerial::replyReceived, this, &GrblFamilyBackend::receiveReply);
     // The console's records; a status request goes out as a bare '?'.
@@ -461,12 +468,24 @@ void GrblFamilyBackend::commandFinished(const QByteArray &command, bool success)
     if (success && command.trimmed() == "$$" && std::exchange(m_settingsPending, false))
         emit settingsLoaded();
     if (m_identifyStep == IdentifyStep::BuildInfo) {
-        // A refused $I identifies with no build info; any other failure
+        // A refused $I identifies with no build info, not asked again; any other failure
         // discarded the queue, the $I with it.
         if (command.trimmed() == "$I")
             finishIdentify();
         else if (!success)
-            m_identifyStep = IdentifyStep::None;
+            m_identifyStep = IdentifyStep::Pending;
+    } else if (m_identifyStep == IdentifyStep::Enumerations) {
+        // A refused enumeration ends them with what was read; any other failure discarded
+        // them from the queue.
+        const bool enumeration = !m_enumerations.isEmpty()
+                && command.trimmed() == m_enumerations.constFirst();
+        if (enumeration) {
+            m_enumerations.removeFirst();
+            if (!success || m_enumerations.isEmpty())
+                finishEnumerations();
+        } else if (!success) {
+            m_identifyStep = IdentifyStep::Pending;
+        }
     }
     // A refused setting write discarded the queued rest of an Apply, its $$
     // included: the settings stored before it would stay shown as changed.
@@ -935,16 +954,23 @@ void GrblFamilyBackend::receiveReply(const GrblResponse &reply)
     case Kind::Banner:
         m_jog.reset();
         updatePolling();
-        // The controller restarted, perhaps as other firmware; a $I in flight
-        // or queued is dropped with the queue.
-        m_identifyStep = IdentifyStep::None;
+        // Which firmware speaks, should its build info not say (design §6).
+        m_banner = reply.line().toByteArray();
+        // A $I or an enumeration in flight or queued is dropped with the queue. A reboot
+        // (controllerRebooted, after this) identifies again in any case.
+        if (m_identifyStep == IdentifyStep::BuildInfo
+            || m_identifyStep == IdentifyStep::Enumerations) {
+            m_identifyStep = IdentifyStep::Pending;
+        }
         // A reset restores GRBL's default modal state. GrblSerial clears its
         // queue for the welcome line after this signal, so query afterwards.
         // A reset also drops a $$ still queued (sent while GRBL was locked,
-        // then unlocked by a reset): ask again if unanswered.
+        // then unlocked by a reset): ask again if unanswered. An identification
+        // goes first: the queries wait for it.
         QMetaObject::invokeMethod(
                 this,
                 [this] {
+                    sendIdentify();
                     refreshGCodeState();
                     if (m_settingsPending && connected())
                         requestSettings();
@@ -961,6 +987,8 @@ void GrblFamilyBackend::receiveReply(const GrblResponse &reply)
         // on the next fresh Idle report to confirm GRBL finished st_reset().
         m_jog.statusReported(state);
         updatePolling();
+        // An identification deferred while the machine moved or an operation ran.
+        sendIdentify();
         break;
     }
     case Kind::GCodeState:
@@ -972,9 +1000,11 @@ void GrblFamilyBackend::receiveReply(const GrblResponse &reply)
             receiveSetting(*setting);
         break;
     case Kind::Feedback:
-        // $I's replies come before its ok.
+        // $I's and the enumerations' replies come before their ok.
         if (m_identifyStep == IdentifyStep::BuildInfo)
             m_buildInfo.append(reply.line().toByteArray());
+        else if (m_identifyStep == IdentifyStep::Enumerations)
+            receiveEnumeration(reply.line());
         break;
     default:
         break;
@@ -1059,7 +1089,11 @@ void GrblFamilyBackend::reset()
 void GrblFamilyBackend::refreshGCodeState()
 {
     // Keep the displayed state until the reply replaces it.
-    if (!busy() && connected())
+    if (busy() || !connected())
+        return;
+    if (identifying())
+        waitFor(Query::ModalState);
+    else
         send(QByteArray("$G"), CommandPriority::Front);
 }
 
@@ -1092,7 +1126,11 @@ void GrblFamilyBackend::updatePolling()
 void GrblFamilyBackend::requestSettings()
 {
     m_settingsPending = true;
-    send(QByteArray("$$"), CommandPriority::Front);
+    // Read with the identified dialect's descriptors ($ES, read while identifying).
+    if (identifying())
+        waitFor(Query::Settings);
+    else
+        send(QByteArray("$$"), CommandPriority::Front);
 }
 
 void GrblFamilyBackend::cancelJog()
@@ -1178,6 +1216,13 @@ void GrblFamilyBackend::forgetConnection()
 {
     m_identifyStep = IdentifyStep::None;
     m_buildInfo.clear();
+    m_banner.clear();
+    m_enumerations.clear();
+    m_errorTexts.clear();
+    m_alarmTexts.clear();
+    m_settingDescriptors.clear();
+    m_settingGroups.clear();
+    m_waitingQueries.clear();
     m_axisCount = 3;
     m_settingValues.clear();
     const auto *forced = grblDialect(m_dialectChoice);
@@ -1202,11 +1247,27 @@ void GrblFamilyBackend::applyCapabilities(const MachineCapabilities &capabilitie
 }
 
 // $I is an ordinary query (GRBL answers it while Idle or Alarm), never an
-// owned one: a lost reply cannot keep the transport from later queries.
+// owned one: a lost reply cannot keep the transport from later queries. Once
+// per connection, and again only after a reboot.
 void GrblFamilyBackend::identify()
 {
-    if (!connected() || m_serial->isOwned() || m_identifyStep == IdentifyStep::BuildInfo)
+    if (!connected() || m_identifyStep != IdentifyStep::None)
         return;
+    m_identifyStep = IdentifyStep::Pending;
+    sendIdentify();
+}
+
+void GrblFamilyBackend::sendIdentify()
+{
+    if (m_identifyStep != IdentifyStep::Pending || !connected() || m_serial->isOwned())
+        return;
+    // $I needs IDLE or ALARM (system.c). An unknown state (nothing reported yet) may be
+    // either: a board that resets on open is Idle or Alarm after its banner.
+    const auto state = machineState();
+    if (state != MachineState::Invalid && state != MachineState::Idle
+        && state != MachineState::Alarm) {
+        return;
+    }
     m_identifyStep = IdentifyStep::BuildInfo;
     m_buildInfo.clear();
     send(QByteArray("$I"), CommandPriority::Back);
@@ -1214,13 +1275,108 @@ void GrblFamilyBackend::identify()
 
 void GrblFamilyBackend::finishIdentify()
 {
-    m_identifyStep = IdentifyStep::Done;
-    const auto identity = m_dialect->identity(std::exchange(m_buildInfo, { }));
+    const auto buildInfo = std::exchange(m_buildInfo, { });
+    // What the firmware says it is, whatever the choice: its build info, else the banner
+    // of this connection; nothing for a refused $I without a banner.
+    static const GrblDialect *const Dialects[] = { &grblHalDialect(), &grbl11Dialect() };
+    const GrblDialect *detected = nullptr;
+    for (const auto *dialect : Dialects) {
+        if (dialect->ownsBuildInfo(buildInfo)) {
+            detected = dialect;
+            break;
+        }
+    }
+    if (!detected && !m_banner.isEmpty()) {
+        for (const auto *dialect : Dialects) {
+            if (dialect->ownsBanner(m_banner)) {
+                detected = dialect;
+                break;
+            }
+        }
+    }
+    // A forced choice wins; Auto follows the detection, else GRBL 1.1, the strictest.
+    const auto *forced = grblDialect(m_dialectChoice);
+    const auto &dialect = forced ? *forced : detected ? *detected : grbl11Dialect();
+    auto identity = dialect.identity(buildInfo);
+    identity.detectedDialectId = detected ? detected->id() : QString();
+    const bool dialectChanged = &dialect != m_dialect;
+    useDialect(dialect);
     // Positions and probe reports carry one value per axis.
     m_axisCount = std::max(int(identity.axes.size()), 3);
     applyCapabilities(m_dialect->capabilities(identity));
+    setParameters(m_dialect->parameters(m_settingValues));
     emit identified(identity, m_capabilities);
     emit capabilitiesChanged(m_capabilities);
+    if (dialectChanged)
+        emit settingsDescribed(m_dialect->builtInSettings(), { });
+    // Settings read before (connected while moving, or before a reboot) get the
+    // descriptors read now: read them again, and the modal state with this dialect.
+    // Recorded: the step is still BuildInfo.
+    if (m_capabilities.settingDescriptions && !m_settingValues.isEmpty()) {
+        requestSettings();
+        refreshGCodeState();
+    }
+    m_enumerations.clear();
+    if (m_capabilities.codeDescriptions)
+        m_enumerations << "$EA" << "$EE";
+    if (m_capabilities.settingDescriptions)
+        m_enumerations << "$EG" << "$ES";
+    if (m_enumerations.isEmpty()) {
+        finishEnumerations();
+        return;
+    }
+    m_identifyStep = IdentifyStep::Enumerations;
+    for (const auto &command : std::as_const(m_enumerations))
+        send(command, CommandPriority::Back);
+}
+
+void GrblFamilyBackend::receiveEnumeration(QByteArrayView line)
+{
+    if (const auto error = GrblParsers::parseCodeDescription(line, 'E'))
+        m_errorTexts.insert(error->first, error->second);
+    else if (const auto alarm = GrblParsers::parseCodeDescription(line, 'A'))
+        m_alarmTexts.insert(alarm->first, alarm->second);
+    else if (const auto group = GrblParsers::parseSettingGroup(line))
+        m_settingGroups.append(*group);
+    else if (const auto setting = GrblParsers::parseSettingDescription(line))
+        m_settingDescriptors.append(*setting);
+}
+
+void GrblFamilyBackend::finishEnumerations()
+{
+    m_identifyStep = IdentifyStep::Done;
+    m_enumerations.clear();
+    const auto errors = std::exchange(m_errorTexts, { });
+    const auto alarms = std::exchange(m_alarmTexts, { });
+    const auto settings = std::exchange(m_settingDescriptors, { });
+    const auto groups = std::exchange(m_settingGroups, { });
+    if (m_capabilities.codeDescriptions)
+        emit codesDescribed(errors, alarms);
+    // Without $ES's descriptors the built-in ones stay.
+    if (!settings.isEmpty())
+        emit settingsDescribed(settings, groups);
+    sendWaitingQueries();
+}
+
+void GrblFamilyBackend::waitFor(Query query)
+{
+    if (m_waitingQueries.contains(query))
+        return;
+    const auto later = std::upper_bound(m_waitingQueries.begin(), m_waitingQueries.end(), query);
+    m_waitingQueries.insert(later, query);
+}
+
+// Behind what the identification queued (Back), in their order.
+void GrblFamilyBackend::sendWaitingQueries()
+{
+    for (const auto query : std::exchange(m_waitingQueries, { })) {
+        if (!connected())
+            return;
+        if (query == Query::Settings)
+            send(QByteArray("$$"), CommandPriority::Back);
+        else if (!busy())
+            send(QByteArray("$G"), CommandPriority::Back);
+    }
 }
 
 void GrblFamilyBackend::refreshModalState()
