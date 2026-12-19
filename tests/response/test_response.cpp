@@ -149,9 +149,16 @@ struct Machine
     {
         report("<" + state + "|MPos:0.000,0.000,0.000|FS:0,0>\r\n");
     }
+    // The backend's parameters after a $22 line (MachineParameters::homingEnabled).
+    void homingSetting(bool enabled)
+    {
+        MachineParameters parameters;
+        parameters.homingEnabled = enabled;
+        tracker.setParameters(parameters);
+    }
     void home()
     {
-        report("$22=1\r\n");
+        homingSetting(true);
         tracker.commandAcknowledged("$H", true);
         state("Idle");
     }
@@ -228,16 +235,18 @@ void ResponseTest::trackerHomingSetting()
     m.home();
     m.clearSpies();
     QSignalSpy changed{ &m.tracker, &GrblPositionTracker::referenceChanged };
-    m.report("$22=1"); // Unchanged.
+    m.homingSetting(true); // Unchanged.
     QVERIFY(m.tracker.homed());
     QCOMPARE(changed.size(), 0);
-    // GRBL reports the flag as 0 or 1: anything else is ignored.
-    m.report("$22=2");
-    m.report("$22=-1");
-    m.report("$22=x");
+    // Other parameters leave homing alone; a $22 line itself is no longer read.
+    MachineParameters parameters;
+    parameters.homingEnabled = true;
+    parameters.maxTravel = { 200, 200, 50 };
+    m.tracker.setParameters(parameters);
+    m.report("$22=0");
     QVERIFY(m.tracker.homingEnabled());
     QCOMPARE(changed.size(), 0);
-    m.report("$22=0");
+    m.homingSetting(false);
     QCOMPARE(changed.size(), 1); // Both homed and homingEnabled changed: one signal.
     QVERIFY(!m.tracker.homed());
     QVERIFY(!m.tracker.homingEnabled());

@@ -43,7 +43,7 @@
 using namespace QtGrbl;
 
 GrblEngine::GrblEngine(QObject *parent)
-    : QObject(parent), m_controller(std::make_unique<GrblController>()),
+    : QObject(parent), m_controller(std::make_unique<GrblFamilyBackend>()),
       m_probe(std::make_unique<GrblProbeController>()),
       m_job(std::make_unique<GrblJobFile>()),
       m_gcodeState(std::make_unique<GrblGCodeState>()),
@@ -96,7 +96,7 @@ GrblEngine::GrblEngine(QObject *parent)
     // What the controller reports. Queued when it runs in another thread, in
     // the order it was emitted.
     auto *controller = m_controller.get();
-    connect(controller, &GrblController::activityChanged, this,
+    connect(controller, &GrblFamilyBackend::activityChanged, this,
             [this](GrblActivity::Activity activity) {
         const auto previous = std::exchange(m_activity, activity);
         if (previous == GrblActivity::None && activity != GrblActivity::None)
@@ -105,20 +105,20 @@ GrblEngine::GrblEngine(QObject *parent)
             stopClock();
         emit busyChanged();
     });
-    connect(controller, &GrblController::errorChanged, this, &GrblEngine::setError);
-    connect(controller, &GrblController::jobProgressChanged, this, [this](double progress) {
+    connect(controller, &GrblFamilyBackend::errorChanged, this, &GrblEngine::setError);
+    connect(controller, &GrblFamilyBackend::jobProgressChanged, this, [this](double progress) {
         m_jobProgress = progress;
         emit jobProgressChanged();
     });
-    connect(controller, &GrblController::jobEstimateChanged, this,
+    connect(controller, &GrblFamilyBackend::jobEstimateChanged, this,
             [this](double doneSeconds, double totalSeconds) {
         m_jobDoneSeconds = doneSeconds;
         m_jobTotalSeconds = totalSeconds;
         emit elapsedChanged();
     });
-    connect(controller, &GrblController::operationCompleted, this,
+    connect(controller, &GrblFamilyBackend::operationCompleted, this,
             &GrblEngine::operationCompleted);
-    connect(controller, &GrblController::referenceChanged, this,
+    connect(controller, &GrblFamilyBackend::referenceChanged, this,
             [this](bool homed, bool homingEnabled) {
                 m_homingEnabled = homingEnabled;
                 if (m_homed != homed) {
@@ -126,7 +126,7 @@ GrblEngine::GrblEngine(QObject *parent)
                     emit homedChanged();
                 }
             });
-    connect(controller, &GrblController::reportReceived, this, &GrblEngine::receiveReport);
+    connect(controller, &GrblFamilyBackend::reportReceived, this, &GrblEngine::receiveReport);
 
     m_probe->attach(controller->probeSession());
     // A scan's map is here (mapProbed) before the controller ends the
@@ -241,8 +241,9 @@ void GrblEngine::attach(GrblSerial *serialEngine)
         qCritical() << "Already attached to serial engine";
         return;
     }
+    // The controller owns the transport the engine's lines go to.
+    Q_ASSERT(serialEngine == m_controller->serial());
     m_attached = true;
-    m_controller->attach(serialEngine);
     connect(this, qOverload<const QByteArray &, QtGrbl::CommandPriority>(&GrblEngine::sendCommand),
             serialEngine,
             qOverload<const QByteArray &, QtGrbl::CommandPriority>(&GrblSerial::sendCommand));

@@ -37,7 +37,7 @@
 #include "JogControl/grblpositionlist.h"
 #include "JogControl/grblpositiontravel.h"
 #include "ProbeControl/grblprobecontroller.h"
-#include "grblcontroller.h"
+#include "machine/grblfamilybackend.h"
 #include "machine/machinebackend.h"
 #include "grblgcodestate.h"
 #include "grblsettingsmodel.h"
@@ -51,7 +51,7 @@ class GrblSerial;
 
 // The machine for QML: its models (status, modal state, settings), the jog
 // and probe controllers, the selected file and the running operation. All
-// talking to GRBL is GrblController's, which may run in another thread: the
+// talking to GRBL is GrblFamilyBackend's, which may run in another thread: the
 // engine asks it through queued invocations and shows what it reports.
 class GrblEngine : public QObject
 {
@@ -93,8 +93,9 @@ public:
         return &instance;
     }
 
-    // Wires the controller to the transport. Call before either moves to
-    // another thread.
+    // Sends the engine's plain lines to the controller's transport
+    // (controller()->serial()). Call before the controller moves to another
+    // thread.
     void attach(GrblSerial *serialEngine);
     // Wave 0 stubs (plan I7): the engine through the MachineBackend interface.
     void attach(QtGrbl::MachineBackend *backend);
@@ -105,7 +106,7 @@ public:
     bool settingsLoaded() const { return m_settingsLoaded; }
     void setParameters(const QtGrbl::MachineParameters &parameters);
     // Talks to GRBL; may be moved to the transport's thread.
-    GrblController *controller() const { return m_controller.get(); }
+    GrblFamilyBackend *controller() const { return m_controller.get(); }
     Q_INVOKABLE void start();
     Q_INVOKABLE void startProbing();
     // Probes down at the current XY and sets the active WCS's Z zero there
@@ -180,7 +181,7 @@ public:
 
     Q_INVOKABLE void resetState();
     // Before the application quits: hold a machine that may be moving and
-    // close the port once the '!' is written (GrblController::shutdown()).
+    // close the port once the '!' is written (GrblFamilyBackend::shutdown()).
     // Waits for the controller when it runs in another thread.
     void shutdown();
 
@@ -238,12 +239,12 @@ private:
     // Elapsed minus the time in Hold or Door.
     qint64 runMs() const;
 
-    std::unique_ptr<GrblController> m_controller;
+    std::unique_ptr<GrblFamilyBackend> m_controller;
     bool m_attached = false;
     GrblActivity::Activity m_activity = GrblActivity::None;
     QString m_error;
     double m_jobProgress = 0;
-    // GrblController::jobEstimateChanged().
+    // GrblFamilyBackend::jobEstimateChanged().
     double m_jobDoneSeconds = 0;
     double m_jobTotalSeconds = 0;
     std::function<qint64()> m_clock;

@@ -45,7 +45,9 @@ public:
         Ok,
         Error, // error:<code>
         Alarm, // ALARM:<code>
-        Banner, // "Grbl 1.1h ['$' for help]": GRBL has (re)started.
+        // "Grbl 1.1h ['$' for help]", "GrblHAL 1.1f ['$' or '$HELP' for help]":
+        // the controller has (re)started.
+        Banner,
         Status, // <State[:sub]|field|...>
         Message, // [MSG:text]
         Probe, // [PRB:x,y,z:result]
@@ -106,7 +108,7 @@ private:
         } else if (text.startsWith("ALARM:")) {
             m_kind = Kind::Alarm;
             parseCode(text.sliced(6));
-        } else if (text.startsWith("Grbl ")) {
+        } else if (text.startsWith("Grbl ") || text.startsWith("GrblHAL ")) {
             m_kind = Kind::Banner;
         } else if (text.startsWith('<') && text.endsWith('>')) {
             m_kind = Kind::Status;

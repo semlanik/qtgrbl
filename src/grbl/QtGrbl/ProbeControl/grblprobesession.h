@@ -30,6 +30,7 @@
 #include "grblmachinesnapshot.h"
 #include "grblprobetypes.h"
 #include "grblresponse.h"
+#include "../machine/probesession.h"
 
 #include <QObject>
 #include <QtNumeric>
@@ -49,9 +50,9 @@ bool probeContextMatches(const MachineSnapshot &mapContext, const MachineSnapsho
 // first) and Find Z 0, one command at a time, with their deadlines. It also
 // holds what those runs leave that later commands depend on: the found Z
 // zero and the height map that compensates jobs. It lives beside the
-// transport (GrblController); GrblProbeController shows its state in QML and
-// asks it for changes.
-class GrblProbeSession : public QObject
+// transport (GrblFamilyBackend); GrblProbeController shows its state in QML
+// and asks it for changes (ProbeSession).
+class GrblProbeSession : public ProbeSession
 {
     Q_OBJECT
 public:
@@ -68,16 +69,16 @@ public:
 
     bool zeroFound() const { return m_zeroFound; }
     // A non-finite reference forgets the zero instead.
-    void setZeroReference(const ProbeZeroReference &reference);
+    void setZeroReference(const ProbeZeroReference &reference) override;
     // The position or the offsets may have changed: disconnect, reboot,
     // homing, an alarm that loses position.
-    void forgetZero();
+    void forgetZero() override;
 
     // The map jobs are compensated with, while compensating().
     bool compensating() const { return m_compensating; }
     const StoredHeightMap &compensation() const { return m_compensation; }
     // Off at any time; on only with a valid map and no session running.
-    void setCompensation(bool enabled, const QtGrbl::StoredHeightMap &map = { });
+    void setCompensation(bool enabled, const QtGrbl::StoredHeightMap &map = { }) override;
     bool compensationMatches(const MachineSnapshot &context) const
     {
         return m_compensating && probeContextMatches(m_compensation.context, context);
@@ -113,15 +114,7 @@ signals:
     // (the scan) or where the descent started, with its modes restored; no
     // reset needed. error() says why; no map or zero was made.
     void endedWithError();
-
-    // State for GrblProbeController.
-    void busyChanged(bool busy, bool findingZero);
-    void samplesChanged(int samples);
-    void errorChanged(const QString &error);
-    void scanStarted(); // The old map is dropped.
-    void scanCompleted(const QtGrbl::StoredHeightMap &map);
-    void zeroReferenceChanged(bool found, const QtGrbl::ProbeZeroReference &reference);
-    void compensationChanged(bool enabled);
+    // The state for GrblProbeController: ProbeSession's signals.
 
 private:
     // What the session is doing. A grid scan first probes the Find Z 0
@@ -152,6 +145,7 @@ private:
     void zeroFinished(); // Advances Find Z 0 after an ok.
     void requestZeroProbe(); // Find Z 0's G38.2, from where it starts.
     bool zeroContact(const QByteArray &line);
+    bool probeHit(const QByteArray &line, Numeric::Position &hit) const;
     bool zeroApproach() const { return !std::isnan(m_settings.approachZ); }
     // The approach descent from context's machine Z to m_zeroStart, mm.
     double zeroDescent(const MachineSnapshot &context) const;

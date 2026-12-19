@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include "machine/grbldialects.h"
 #include "machine/machinetypes.h"
 
 #include <QObject>
@@ -40,7 +41,7 @@ namespace QtGrbl {
 
 // The serial port and its line queue: one line in flight, each paired with its
 // ok/error, realtime bytes at once, and ownership for sessions and stops. It
-// may run in its own thread with GrblController; its signals carry values, so
+// may run in its own thread with GrblFamilyBackend; its signals carry values, so
 // GrblConnection (the port for QML) and the console follow it from the GUI.
 class GrblSerial : public QObject
 {
@@ -54,15 +55,11 @@ public:
         Alarm //! Alarm message is received, soft reset is required
     };
     Q_ENUM(Status)
-    virtual ~GrblSerial();
+    // Owned by GrblFamilyBackend, its parent.
+    explicit GrblSerial(QObject *parent = nullptr);
+    ~GrblSerial() override;
 
     Q_DISABLE_COPY_MOVE(GrblSerial)
-
-    static GrblSerial *instance()
-    {
-        static GrblSerial instance;
-        return &instance;
-    }
 
     void disconnectPort();
     // Waits up to msecs for written bytes to leave, then disconnects.
@@ -76,6 +73,10 @@ public:
     // longer queued line fails as error:11. GRBL 1.1's 79/126 until the backend
     // sets the dialect's JobRules limits. Call from the serial's thread.
     void setLineLimits(int line, int command);
+    // Which alarms make the controller reset itself (a banner follows, no
+    // reboot). GRBL 1.1 until the backend sets the dialect in effect; a
+    // static that outlives the serial. Call from the serial's thread.
+    void setDialect(const QtGrbl::GrblDialect &dialect) { m_dialect = &dialect; }
 
     void clearCommandQueue();
     // An attempt to open emits isConnectedChanged() either way, so a failure
@@ -128,8 +129,6 @@ signals:
     void controllerRebooted();
 
 private:
-    GrblSerial();
-
     void processQueue();
     bool write(const QByteArray &buffer);
     void enqueue(QObject *owner, QByteArrayList commands, QtGrbl::CommandPriority priority);
@@ -143,11 +142,13 @@ private:
     int m_errorCode = 0;
     int m_alarmCode = 0;
     // A reset is under way whose startup banner has not arrived: our 0x18,
-    // or one GRBL makes itself (after ALARM:3/6-9, $C off or $RST).
+    // or one the controller makes itself (after the alarms the dialect
+    // names, $C off or $RST).
     bool m_bannerExpected = false;
     QPointer<QObject> m_owner;
     int m_lineLimit = GrblLineBufferChars;
     int m_commandLimit = int(GrblMaxCommandLineSize);
+    const GrblDialect *m_dialect = &grbl11Dialect();
 };
 
 } // namespace QtGrbl
