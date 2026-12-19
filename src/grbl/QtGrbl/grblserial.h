@@ -54,15 +54,11 @@ public:
         Alarm //! Alarm message is received, soft reset is required
     };
     Q_ENUM(Status)
-    virtual ~GrblSerial();
+    // Owned by GrblFamilyBackend, its parent.
+    explicit GrblSerial(QObject *parent = nullptr);
+    ~GrblSerial() override;
 
     Q_DISABLE_COPY_MOVE(GrblSerial)
-
-    static GrblSerial *instance()
-    {
-        static GrblSerial instance;
-        return &instance;
-    }
 
     void disconnectPort();
     // Waits up to msecs for written bytes to leave, then disconnects.
@@ -128,8 +124,6 @@ signals:
     void controllerRebooted();
 
 private:
-    GrblSerial();
-
     void processQueue();
     bool write(const QByteArray &buffer);
     void enqueue(QObject *owner, QByteArrayList commands, QtGrbl::CommandPriority priority);

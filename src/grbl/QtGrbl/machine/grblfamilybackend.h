@@ -30,10 +30,9 @@
 #include "../ProbeControl/grblprobesession.h"
 #include "../grblpositiontracker.h"
 #include "../grblresponse.h"
-#include "grbldialect.h"
+#include "grbldialects.h"
 #include "machinebackend.h"
 
-#include <QPointer>
 #include <QTimer>
 
 #include <memory>
@@ -109,9 +108,8 @@ public:
     bool stopping() const { return m_stopState != StopState::None; }
     QString error() const { return m_error; }
 
-    // Wave 2a bridge: GrblEngine's entry points until it holds a MachineBackend (plan I7).
-    void attach(GrblSerial *serial);
-    // Wave 2a bridge. Travel to a saved position (planPositionTravel()): one
+    // Wave 2a bridge: GrblEngine's entry points until it holds a MachineBackend
+    // (plan I7). Travel to a saved position (planPositionTravel()): one
     // $J= line and its machine target (mm) per step, Z up to the top, then XY.
     // Each step ends on an Idle report at its target; a cancel or stop sends
     // the jog cancel (0x85), with no hold and no reset.
@@ -158,6 +156,9 @@ private:
     // still say Idle where the jog started; after it, Idle away from the
     // target means the jog stopped short.
     enum class TravelProgress : uint8_t { AwaitingOk, Planned };
+    // The connection's identification: $I sent, its build info collected
+    // until its ok (BuildInfo), then the identity reported (Done).
+    enum class IdentifyStep : uint8_t { None, BuildInfo, Done };
     // Reading $$, $G, $# and a status before a session's first line.
     bool acquiringSnapshot() const
     {
@@ -180,6 +181,12 @@ private:
     void sendTravelStep();
     void receiveTravelStatus(const GrblResponse &reply);
     void receiveReply(const GrblResponse &reply);
+    void receiveSetting(const QtGrbl::SettingValue &setting);
+    void setParameters(const QtGrbl::MachineParameters &parameters);
+    void finishIdentify();
+    void forgetConnection();
+    // The rules in effect: the transport's line limits follow them.
+    void applyCapabilities(const QtGrbl::MachineCapabilities &capabilities);
     void receiveOperationResponse(const GrblResponse &reply);
     void refreshGCodeState();
     void commandFinished(const QByteArray &command, bool success);
@@ -240,7 +247,16 @@ private:
     bool m_settingsPending = false; // requestSettings() not yet acknowledged.
     QTimer m_stopTimeout;
     QTimer m_statusTimer;
-    QPointer<GrblSerial> m_serial;
+    GrblSerial *m_serial = nullptr; // A child: it moves to the backend's thread with it.
+    // "auto" or a forced dialect id (setDialectChoice()).
+    QString m_dialectChoice = QStringLiteral("auto");
+    const GrblDialect *m_dialect = &grbl11Dialect();
+    MachineCapabilities m_capabilities;
+    IdentifyStep m_identifyStep = IdentifyStep::None;
+    QList<QByteArray> m_buildInfo; // $I's lines so far.
+    // The $n= values reported on this connection, and what they mean.
+    QHash<int, QString> m_settingValues;
+    MachineParameters m_parameters;
     std::unique_ptr<GrblProbeSession> m_probeSession;
     std::unique_ptr<GrblPositionTracker> m_positionTracker;
     GrblJogSequencer m_jog;

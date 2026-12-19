@@ -35,7 +35,7 @@ Q_STATIC_LOGGING_CATEGORY(SerialDumps, "qtgrbl.serial.dump")
 
 using namespace QtGrbl;
 
-GrblSerial::GrblSerial() : QObject() { }
+GrblSerial::GrblSerial(QObject *parent) : QObject(parent) { }
 
 GrblSerial::~GrblSerial()
 {

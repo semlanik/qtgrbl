@@ -46,11 +46,13 @@
 
 using namespace QtGrbl;
 namespace {
+// The transport of the test's engine (init()).
+GrblSerial *testSerial = nullptr;
 // A line as GRBL sends it: through the transport's reply signal, so the
 // controller side (stop, jogs, position tracker) and the models see it.
 void report(const QByteArray &line)
 {
-    emit GrblSerial::instance()->replyReceived(GrblResponse(line));
+    emit testSerial->replyReceived(GrblResponse(line));
 }
 } // namespace
 class TestProbingIntegration : public QObject
@@ -169,9 +171,10 @@ void TestProbingIntegration::init()
 {
     m_fake = std::make_unique<SimulatedGrbl>();
     QVERIFY2(!m_fake->portName.isEmpty(), "Unable to create local PTY simulator");
-    m_serial = GrblSerial::instance();
-    QVERIFY(m_serial->connectPortName(m_fake->portName));
     m_engine = std::make_unique<GrblEngine>();
+    m_serial = m_engine->controller()->serial();
+    testSerial = m_serial;
+    QVERIFY(m_serial->connectPortName(m_fake->portName));
     m_now = 0;
     m_engine->setClockForTest([this] { return m_now; });
     m_engine->attach(m_serial);
@@ -185,6 +188,8 @@ void TestProbingIntegration::cleanup()
     if (m_serial)
         m_serial->disconnectPort();
     m_engine.reset();
+    m_serial = nullptr;
+    testSerial = nullptr;
     m_fake.reset();
 }
 void TestProbingIntegration::probeStoreCompensate()
@@ -1402,7 +1407,7 @@ void TestProbingIntegration::configureJog(bool softLimits)
          { QByteArray("$130=200.000"), QByteArray("$131=200.000"), QByteArray("$132=50.000"),
            QByteArray("$22=1"), QByteArray(softLimits ? "$20=1" : "$20=0") }) {
         // As GRBL's $$ reply: the jog limits and the position tracker read it.
-        emit GrblSerial::instance()->replyReceived(GrblResponse(line + "\r\n"));
+        emit m_serial->replyReceived(GrblResponse(line + "\r\n"));
     }
 }
 void TestProbingIntegration::jogKeepsHomingThroughProbeAlarm_data()
@@ -1637,7 +1642,6 @@ void TestProbingIntegration::runsInHardwareThread()
     // a thread.
     auto *port = GrblConnection::instance();
     port->attach(serial);
-    serial->moveToThread(&hardware);
     controller->moveToThread(&hardware);
     hardware.start();
     bool joined = false;
@@ -1647,10 +1651,7 @@ void TestProbingIntegration::runsInHardwareThread()
         auto *main = QThread::currentThread();
         QMetaObject::invokeMethod(
                 controller,
-                [serial, controller, main] {
-                    serial->moveToThread(main);
-                    controller->moveToThread(main);
-                },
+                [controller, main] { controller->moveToThread(main); },
                 Qt::BlockingQueuedConnection);
         hardware.quit();
         hardware.wait();
@@ -1722,17 +1723,13 @@ void TestProbingIntegration::cancelledConnectNotAnnounced()
     QThread hardware;
     auto *serial = m_serial;
     auto *controller = m_engine->controller();
-    serial->moveToThread(&hardware);
     controller->moveToThread(&hardware);
     hardware.start();
     const auto join = qScopeGuard([&] {
         auto *main = QThread::currentThread();
         QMetaObject::invokeMethod(
                 serial,
-                [serial, controller, main] {
-                    serial->moveToThread(main);
-                    controller->moveToThread(main);
-                },
+                [controller, main] { controller->moveToThread(main); },
                 Qt::BlockingQueuedConnection);
         hardware.quit();
         hardware.wait();
@@ -1766,7 +1763,7 @@ void TestProbingIntegration::prepareTravel(double x, double y, double z, bool ho
     for (const QByteArray line : { QByteArray("$110=3000.000"), QByteArray("$111=2000.000"),
                                    QByteArray("$112=500.000"), QByteArray("$23=0"),
                                    QByteArray(inches ? "$13=1" : "$13=0") }) {
-        emit GrblSerial::instance()->replyReceived(GrblResponse(line + "\r\n"));
+        emit m_serial->replyReceived(GrblResponse(line + "\r\n"));
     }
     if (home) {
         m_serial->sendCommand(QByteArray("$H"));
@@ -2088,7 +2085,7 @@ void TestProbingIntegration::travelErrorFollowsPlanner()
     m_engine->probe()->setSafeZ(clearance);
     QVERIFY2(m_engine->travelError(0).isEmpty(), qPrintable(m_engine->travelError(0)));
     changed.clear();
-    emit GrblSerial::instance()->replyReceived(GrblResponse(QByteArray("$23=4\r\n")));
+    emit m_serial->replyReceived(GrblResponse(QByteArray("$23=4\r\n")));
     QTRY_VERIFY(changed.size() > 0);
     QVERIFY2(m_engine->travelError(0).contains("home upward"), qPrintable(m_engine->travelError(0)));
 }

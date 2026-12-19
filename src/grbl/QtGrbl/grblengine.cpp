@@ -241,8 +241,9 @@ void GrblEngine::attach(GrblSerial *serialEngine)
         qCritical() << "Already attached to serial engine";
         return;
     }
+    // The controller owns the transport the engine's lines go to.
+    Q_ASSERT(serialEngine == m_controller->serial());
     m_attached = true;
-    m_controller->attach(serialEngine);
     connect(this, qOverload<const QByteArray &, QtGrbl::CommandPriority>(&GrblEngine::sendCommand),
             serialEngine,
             qOverload<const QByteArray &, QtGrbl::CommandPriority>(&GrblSerial::sendCommand));

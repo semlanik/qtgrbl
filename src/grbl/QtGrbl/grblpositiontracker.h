@@ -26,6 +26,7 @@
 #pragma once
 
 #include "JogControl/grblmachinereference.h"
+#include "machine/machinetypes.h"
 
 #include <QByteArray>
 #include <QObject>
@@ -39,8 +40,9 @@ class GrblResponse;
 //   following grblmachinereference.h;
 // - when a position measured earlier (the found Z zero) no longer holds;
 // - when the height map may no longer apply to the work (compensation off).
-// It reads only what GRBL sends (status reports, $22 in $$ replies) and what
-// it acknowledges, so it runs beside the transport. Owned by GrblFamilyBackend.
+// It reads only what GRBL sends (status reports, the settings' parameters)
+// and what it acknowledges, so it runs beside the transport. Owned by
+// GrblFamilyBackend.
 class GrblPositionTracker : public QObject
 {
     Q_OBJECT
@@ -51,12 +53,14 @@ public:
     MachineReference reference() const { return m_reference; }
     // A $H was acknowledged and nothing since lost the position.
     bool homed() const { return m_reference != MachineReference::NotHomed; }
-    // $22: homing is available.
+    // The settings enable homing (MachineParameters::homingEnabled).
     bool homingEnabled() const { return m_homingEnabled; }
 
-    // Every line from GRBL: status reports, $22, alarms, banners, sleep and
-    // $RST messages.
+    // Every line from GRBL: status reports, alarms, banners, sleep and $RST
+    // messages.
     void receiveReply(const GrblResponse &reply);
+    // What the reported settings mean, after each $n= line.
+    void setParameters(const QtGrbl::MachineParameters &parameters);
     // Every acknowledged line: $H, $X and steps/mm writes.
     void commandAcknowledged(const QByteArray &command, bool success);
     // A startup banner no reset asked for: GRBL restarted, MPos is 0 again.

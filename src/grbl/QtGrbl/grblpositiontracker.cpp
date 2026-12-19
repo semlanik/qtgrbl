@@ -52,19 +52,6 @@ void GrblPositionTracker::receiveReply(const GrblResponse &reply)
         }
         break;
     }
-    case GrblResponse::Kind::Setting: {
-        // $22=<0|1> from $$: homing enabled. A change asks for homing again.
-        const auto line = reply.line();
-        if (line.startsWith("$22=")) {
-            bool ok = false;
-            const int value = line.mid(4).toInt(&ok);
-            // GRBL reports the flag as 0 or 1 (report.c); like the settings
-            // model, ignore anything else.
-            if (ok && (value == 0 || value == 1))
-                setHomingEnabled(value == 1);
-        }
-        break;
-    }
     case GrblResponse::Kind::Banner:
         // After the engine's own hold-then-reset the position survived. Any
         // other reset may have hit a moving machine.
@@ -115,6 +102,12 @@ void GrblPositionTracker::commandAcknowledged(const QByteArray &command, bool su
     static const QRegularExpression StepsPerMm(QStringLiteral("^\\$10[0-2]="));
     if (StepsPerMm.match(QString::fromLatin1(command.trimmed())).hasMatch())
         emit positionLost();
+}
+
+void GrblPositionTracker::setParameters(const MachineParameters &parameters)
+{
+    // A change of the homing setting asks for homing again.
+    setHomingEnabled(parameters.homingEnabled);
 }
 
 void GrblPositionTracker::controllerRebooted()

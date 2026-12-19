@@ -93,8 +93,9 @@ public:
         return &instance;
     }
 
-    // Wires the controller to the transport. Call before either moves to
-    // another thread.
+    // Sends the engine's plain lines to the controller's transport
+    // (controller()->serial()). Call before the controller moves to another
+    // thread.
     void attach(GrblSerial *serialEngine);
     // Wave 0 stubs (plan I7): the engine through the MachineBackend interface.
     void attach(QtGrbl::MachineBackend *backend);
