@@ -29,6 +29,7 @@
 #include "grblheightmapstore.h"
 #include "grblmachinesnapshot.h"
 #include "grblprobesession.h"
+#include "../machine/probesession.h"
 #include <QObject>
 #include <QPointF>
 #include <QUrl>
@@ -75,6 +76,8 @@ public:
     // Mirrors the session's state and sends it this controller's requests.
     // Either may live in another thread.
     void attach(GrblProbeSession *session);
+    // Wave 0 stub (plan I7): any backend's probing session, or nullptr.
+    void attach(QtGrbl::ProbeSession *session);
 
     QRectF dimentions() const { return m_settings.rect; }
     void setDimentions(const QRectF &rect);

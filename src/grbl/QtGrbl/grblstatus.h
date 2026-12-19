@@ -25,7 +25,10 @@
 
 #pragma once
 
+#include "machine/machinetypes.h"
+
 #include "grblabstractdatamodel.h"
+#include "machine/machinetypes.h"
 
 #include <QObject>
 #include <QtQmlIntegration>
@@ -142,6 +145,8 @@ public:
     // Re-announces the state text after a language change.
     void retranslate() { emit grblStateStringChanged(); }
     void setFeedSpeed(qreal newFeedSpeed);
+    // Wave 0 stub (plan I1): a parsed status report.
+    void apply(const QtGrbl::MachineStatus &status);
 
 signals:
     void grblStateChanged();
@@ -185,3 +190,15 @@ private:
 
 Q_DECLARE_METATYPE(QtGrbl::GrblStatus::GrblState)
 Q_DECLARE_METATYPE(QtGrbl::GrblCoordinates)
+
+static_assert(int(QtGrbl::GrblStatus::GrblState::Idle) == int(QtGrbl::MachineState::Idle)
+              && int(QtGrbl::GrblStatus::GrblState::Run) == int(QtGrbl::MachineState::Run)
+              && int(QtGrbl::GrblStatus::GrblState::Hold) == int(QtGrbl::MachineState::Hold)
+              && int(QtGrbl::GrblStatus::GrblState::Jog) == int(QtGrbl::MachineState::Jog)
+              && int(QtGrbl::GrblStatus::GrblState::Alarm) == int(QtGrbl::MachineState::Alarm)
+              && int(QtGrbl::GrblStatus::GrblState::Door) == int(QtGrbl::MachineState::Door)
+              && int(QtGrbl::GrblStatus::GrblState::Check) == int(QtGrbl::MachineState::Check)
+              && int(QtGrbl::GrblStatus::GrblState::Home) == int(QtGrbl::MachineState::Home)
+              && int(QtGrbl::GrblStatus::GrblState::Sleep) == int(QtGrbl::MachineState::Sleep)
+              && int(QtGrbl::GrblStatus::GrblState::Invalid) == int(QtGrbl::MachineState::Invalid),
+              "GrblStatus::GrblState must equal MachineState");

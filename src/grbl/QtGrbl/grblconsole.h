@@ -33,6 +33,7 @@
 #include <list>
 
 #include "grblconsolerecord.h"
+#include "machine/machinebackend.h"
 #include "qmlsingletonebase.h"
 #include "qtgrblcommon.h"
 
@@ -72,6 +73,13 @@ public:
 
     void writeCommand(const QByteArray &buffer);
     void writeResponse(const QByteArray &buffer);
+    // Wave 0 stubs (plan I7): records from a MachineBackend, which classifies them.
+    void attach(QtGrbl::MachineBackend *backend);
+    void detach();
+    void writeCommand(const QByteArray &command, bool isStatus);
+    void writeResponse(const QByteArray &response, bool isStatus);
+    // A record of the app's own (the dialect mismatch warning), not sent to the controller.
+    void writeNote(const QString &text);
 
     Q_INVOKABLE QString moveHistoryUp();
     Q_INVOKABLE QString moveHistoryDown();

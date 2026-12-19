@@ -335,11 +335,6 @@ qint64 GCodeStatistics::maximumCommands()
     return GrblMaximumJobLines;
 }
 
-int GCodeStatistics::lineBufferChars()
-{
-    return GrblLineBufferChars;
-}
-
 double GCodeStatistics::rapidSeconds(const QList<double> &ratesMmPerMinute) const
 {
     if (ratesMmPerMinute.size() != 3)

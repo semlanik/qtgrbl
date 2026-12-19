@@ -212,3 +212,15 @@ void GrblConsole::setNoStatus(bool value)
     m_noStatus = value;
     emit noStatusChanged(m_noStatus);
 }
+
+// Wave 0 stubs (contract only).
+
+void GrblConsole::attach(MachineBackend *) { }
+
+void GrblConsole::detach() { }
+
+void GrblConsole::writeCommand(const QByteArray &, bool) { }
+
+void GrblConsole::writeResponse(const QByteArray &, bool) { }
+
+void GrblConsole::writeNote(const QString &) { }

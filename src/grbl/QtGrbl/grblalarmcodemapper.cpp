@@ -83,3 +83,11 @@ QString GrblAlarmCodeMapper::getDetails(int errorCode) const
     return QCoreApplication::translate("GrblAlarmCodeMapper",
                                        AlarmCodeMappings[errorCode - 1].details.data());
 }
+
+// Wave 0 stubs (contract only).
+
+void GrblAlarmCodeMapper::setDialect(const QtGrbl::GrblDialect *) { }
+
+void GrblAlarmCodeMapper::setDescriptions(const QtGrbl::CodeDescriptions &) { }
+
+void GrblAlarmCodeMapper::clearDescriptions() { }

@@ -490,4 +490,8 @@ QString GrblGCodeState::coolantStateString() const
     return display(isValid(), "?");
 }
 
+// Wave 0 stubs (contract only).
+
+void GrblGCodeState::apply(const ModalState &) { }
+
 } // namespace QtGrbl

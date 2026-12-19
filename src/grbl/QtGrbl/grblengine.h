@@ -38,6 +38,7 @@
 #include "JogControl/grblpositiontravel.h"
 #include "ProbeControl/grblprobecontroller.h"
 #include "grblcontroller.h"
+#include "machine/machinebackend.h"
 #include "grblgcodestate.h"
 #include "grblsettingsmodel.h"
 #include "grblstatus.h"
@@ -77,6 +78,11 @@ class GrblEngine : public QObject
     Q_PROPERTY(QList<double> maxRates READ maxRates NOTIFY maxRatesChanged)
     // Changes whenever travelError() may answer differently: bind to it.
     Q_PROPERTY(int travelRevision READ travelRevision NOTIFY travelInputsChanged)
+    // The connected controller identified itself ($I); its firmware's display name.
+    Q_PROPERTY(bool identified READ identified NOTIFY identifiedChanged)
+    Q_PROPERTY(QString firmware READ firmware NOTIFY identifiedChanged)
+    // The settings read of this connection was acknowledged.
+    Q_PROPERTY(bool settingsLoaded READ settingsLoaded NOTIFY settingsLoadedChanged)
 public:
     explicit GrblEngine(QObject *parent = nullptr);
     virtual ~GrblEngine();
@@ -90,6 +96,14 @@ public:
     // Wires the controller to the transport. Call before either moves to
     // another thread.
     void attach(GrblSerial *serialEngine);
+    // Wave 0 stubs (plan I7): the engine through the MachineBackend interface.
+    void attach(QtGrbl::MachineBackend *backend);
+    void detach();
+    Q_INVOKABLE void identify();
+    bool identified() const { return m_identified; }
+    QString firmware() const { return m_firmware; }
+    bool settingsLoaded() const { return m_settingsLoaded; }
+    void setParameters(const QtGrbl::MachineParameters &parameters);
     // Talks to GRBL; may be moved to the transport's thread.
     GrblController *controller() const { return m_controller.get(); }
     Q_INVOKABLE void start();
@@ -186,6 +200,8 @@ signals:
     void homedChanged();
     void travelInputsChanged();
     void maxRatesChanged();
+    void identifiedChanged();
+    void settingsLoadedChanged();
 
     void sendCommand(const QByteArray &command, QtGrbl::CommandPriority prio);
     void sendCommand(const QByteArrayList &command, QtGrbl::CommandPriority prio);
@@ -249,6 +265,10 @@ private:
     std::unique_ptr<GrblSettingsModel> m_settings;
     std::unique_ptr<QtGrbl::GrblJogController> m_jog;
     std::unique_ptr<GrblPositionList> m_positions;
+    // Wave 0 stub state (plan I7).
+    bool m_identified = false;
+    QString m_firmware;
+    bool m_settingsLoaded = false;
 };
 
 class QmlGrblEngine : public QmlSingletoneBase<GrblEngine>

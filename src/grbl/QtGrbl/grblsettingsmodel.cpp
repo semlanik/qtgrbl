@@ -468,4 +468,18 @@ bool GrblSettingsModel::hasChanges() const
                        [](const auto &edit) { return edit.has_value(); });
 }
 
+// Wave 0 stubs (contract only).
+
+void GrblSettingsModel::setDescriptors(const QList<SettingDescriptor> &,
+                                       const QList<SettingGroup> &)
+{
+}
+
+void GrblSettingsModel::applySetting(const SettingValue &) { }
+
+QList<SettingValue> GrblSettingsModel::changes() const
+{
+    return {};
+}
+
 } // namespace QtGrbl

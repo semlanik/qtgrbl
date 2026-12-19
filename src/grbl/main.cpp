@@ -67,9 +67,10 @@ int main(int argc, char *argv[])
                      qOverload<const QString &,
                                QtGrbl::CommandPriority>(&QtGrbl::GrblSerial::sendCommand));
     QObject::connect(serial, &QtGrbl::GrblSerial::commandSent, QtGrbl::GrblConsole::instance(),
-                     &QtGrbl::GrblConsole::writeCommand);
+                     qOverload<const QByteArray &>(&QtGrbl::GrblConsole::writeCommand));
     QObject::connect(serial, &QtGrbl::GrblSerial::responseReceived,
-                     QtGrbl::GrblConsole::instance(), &QtGrbl::GrblConsole::writeResponse);
+                     QtGrbl::GrblConsole::instance(),
+                     qOverload<const QByteArray &>(&QtGrbl::GrblConsole::writeResponse));
     QThread hardware;
     hardware.setObjectName(QStringLiteral("grbl"));
     serial->moveToThread(&hardware);

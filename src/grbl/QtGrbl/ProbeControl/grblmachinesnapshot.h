@@ -64,6 +64,7 @@ struct MachineSnapshot
     Numeric::Position position{ }; // Work position, always mm.
     Numeric::Position offset{ }; // WCS + G92 + tool length, always mm.
     double reportScale = 1;
+    int axisCount = 3; // Values per position report (plan I1).
     double unitScale = 1;
     double feed = 0; // mm/minute, or inverse minutes; $G uses $13 reporting units.
     double toolLengthOffset = 0;

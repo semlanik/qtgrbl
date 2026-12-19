@@ -278,4 +278,8 @@ bool GrblProbeController::load(const QUrl &url)
     // Loaded maps require explicit enablement, and a fresh frame match before use.
     return true;
 }
+// Wave 0 stubs (contract only).
+
+void GrblProbeController::attach(ProbeSession *) { }
+
 } // namespace QtGrbl

@@ -31,6 +31,7 @@
 #include <QtQmlIntegration>
 
 #include "grblserial.h"
+#include "machine/machinebackend.h"
 #include "qmlsingletonebase.h"
 
 namespace QtGrbl {
@@ -67,6 +68,9 @@ public:
 
     // Follows serial from now on. Call before it moves to another thread.
     void attach(GrblSerial *serial);
+    // Wave 0 stubs (plan I7): the transport through a MachineBackend.
+    void attach(QtGrbl::MachineBackend *backend);
+    void detach();
 
     Q_INVOKABLE void updatePortList();
     Q_INVOKABLE void connectPort();

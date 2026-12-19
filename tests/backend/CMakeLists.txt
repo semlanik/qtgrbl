@@ -1,0 +1,5 @@
+add_executable(test_backend test_backend.cpp ../support/fakebackend.h)
+target_include_directories(test_backend PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(test_backend PRIVATE QtGrbl QtGrblCommon Qt6::Test Qt6::Qml)
+add_test(NAME backend COMMAND test_backend)
+set_tests_properties(backend PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

@@ -141,3 +141,11 @@ QString GrblErrorCodeMapper::getDetails(int errorCode) const
     return QCoreApplication::translate("GrblErrorCodeMapper",
                                        ErrorCodeMappings[errorCode - 1].details.data());
 }
+
+// Wave 0 stubs (contract only).
+
+void GrblErrorCodeMapper::setDialect(const QtGrbl::GrblDialect *) { }
+
+void GrblErrorCodeMapper::setDescriptions(const QtGrbl::CodeDescriptions &) { }
+
+void GrblErrorCodeMapper::clearDescriptions() { }

@@ -76,6 +76,13 @@ inline bool triplet(const QByteArray &text, Position &result, double scale = 1)
     result = parsed;
     return true;
 }
+
+// Exactly count comma-separated finite values (3 or more), of which X, Y and Z (the first
+// three) go to result, scaled. Wave 0 stub: only count 3 (plan task I1 generalises it).
+inline bool axes(const QByteArray &text, int count, Position &result, double scale = 1)
+{
+    return count == 3 && triplet(text, result, scale);
+}
 // All emitted coordinates use millimetres and six decimal places. Rounding is
 // done only at the transport boundary; never reuse rounded output as geometry.
 inline QByteArray format(double value)

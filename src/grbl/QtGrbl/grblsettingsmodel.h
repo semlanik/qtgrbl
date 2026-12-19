@@ -25,6 +25,8 @@
 
 #pragma once
 
+#include "machine/machinetypes.h"
+
 #include <QAbstractListModel>
 #include <QCoreApplication>
 #include <QMetaObject>
@@ -171,6 +173,11 @@ public:
 
     bool parseItemData(const QByteArray &data);
     void clear();
+    // Wave 0 stubs (plan I4): rows from descriptors, values from reports, edits as changes.
+    void setDescriptors(const QList<QtGrbl::SettingDescriptor> &settings,
+                        const QList<QtGrbl::SettingGroup> &groups);
+    void applySetting(const QtGrbl::SettingValue &value);
+    QList<QtGrbl::SettingValue> changes() const;
 
     Q_INVOKABLE void resetChanges();
     bool setData(const QModelIndex &index, const QVariant &value, int role = Qt::EditRole) override;

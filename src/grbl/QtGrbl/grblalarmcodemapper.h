@@ -24,6 +24,7 @@
  */
 #pragma once
 
+#include "machine/grbldialect.h"
 #include "qmlsingletonebase.h"
 
 class GrblAlarmCodeMapper : public QObject
@@ -40,6 +41,15 @@ public:
 
     Q_INVOKABLE QString getString(int errorCode) const;
     Q_INVOKABLE QString getDetails(int errorCode) const;
+
+    // Wave 0 stubs (plan I5): the dialect's own texts, then the connection's enumerated ones.
+    void setDialect(const QtGrbl::GrblDialect *dialect);
+    void setDescriptions(const QtGrbl::CodeDescriptions &descriptions);
+    void clearDescriptions();
+
+signals:
+    // The texts changed (dialect, descriptions or language): read them again.
+    void changed();
 };
 
 class QmlGrblAlarmCodeMapper : public QmlSingletoneBase<GrblAlarmCodeMapper>

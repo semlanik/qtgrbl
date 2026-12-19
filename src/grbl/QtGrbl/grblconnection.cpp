@@ -173,4 +173,10 @@ void GrblConnection::setSelectedPort(int selectedPort)
     emit selectedPortChanged(m_selectedPort);
 }
 
+// Wave 0 stubs (contract only).
+
+void GrblConnection::attach(MachineBackend *) { }
+
+void GrblConnection::detach() { }
+
 } // namespace QtGrbl

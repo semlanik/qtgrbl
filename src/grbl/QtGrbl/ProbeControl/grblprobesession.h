@@ -28,6 +28,7 @@
 #include "grblheightmap.h"
 #include "grblheightmapstore.h"
 #include "grblmachinesnapshot.h"
+#include "grblprobetypes.h"
 #include "grblresponse.h"
 
 #include <QObject>
@@ -39,48 +40,6 @@
 #include <cmath>
 
 namespace QtGrbl {
-
-// What a successful Find Z 0 left, in machine coordinates (mm): the active
-// coordinate system, the machine Z of the new work Z 0 (contact minus plate
-// thickness, with G92 Z at 0) and the contact's XY.
-struct ProbeZeroReference
-{
-    int coordinateSystem = 54;
-    double machineZ = 0;
-    QPointF machineXY;
-};
-
-// The probing configuration a session runs with: GrblProbeController's
-// values, copied when the operation starts.
-struct ProbeSettings
-{
-    QRectF rect{ 0, 0, 10, 10 };
-    GridSize size{ 3, 3 };
-    double safeZ = 5;
-    double probeDepth = -1;
-    double feedRate = 100;
-    double plateThickness = 0;
-    double zeroDistance = 10;
-    // Find Z 0 from a saved position (GrblEngine::findZeroAtPosition()), in
-    // machine mm: descend to approachZ at approachFeed (mm/min) first, as a
-    // probe that stops on contact (G38.3), then probe no lower than bottomZ.
-    // NaN: Find Z 0 starts at the current height, as it always did. approachXY
-    // is the machine XY the descent was planned above; the snapshot must match
-    // it.
-    QPointF approachXY{ qQNaN(), qQNaN() };
-    double approachZ = qQNaN();
-    double bottomZ = qQNaN();
-    double approachFeed = 0;
-    // Machine Z (mm) Find Z 0 retracts no higher than, unless it started
-    // higher: the top of the jog envelope (GrblJogController::zLowerLimit(),
-    // off the Z-top switch) when homed with the limits known; NaN otherwise.
-    // GrblEngine::findZero() sets it; from a saved position the start (that
-    // top) already caps the retract.
-    double ceilingZ = qQNaN();
-    // A grid scan can run with these: finite bounds, 2+ points per axis, a
-    // positive feed and clearance above depth.
-    bool valid() const;
-};
 
 // Whether a map probed against mapContext applies to a machine in context:
 // the same coordinate system, report units and offsets.

@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include "../machine/machinetypes.h"
 #include "grblgcodestatistics.h"
 
 #include <QAbstractListModel>
@@ -77,6 +78,9 @@ class GrblJobFile : public QAbstractListModel
     Q_PROPERTY(bool filterTruncated READ filterTruncated NOTIFY filterResultChanged)
     Q_PROPERTY(QString filterError READ filterError NOTIFY filterErrorChanged)
 public:
+    // Wave 0 stubs (plan I3): the rules the statistics follow; setting them rescans.
+    void setJobRules(const QtGrbl::JobRules &rules);
+    QtGrbl::JobRules jobRules() const { return m_jobRules; }
     enum Roles { LineNumberRole = Qt::UserRole + 1, TextRole };
     static constexpr qsizetype IndexStride = 256;
     // Also add an index entry when a span reaches this many bytes, so chunk()
@@ -241,6 +245,7 @@ private:
     QTimer m_watchTimer;
     bool m_fileTouched = false;
     QThreadPool m_pool;
+    QtGrbl::JobRules m_jobRules;
 };
 
 } // namespace QtGrbl

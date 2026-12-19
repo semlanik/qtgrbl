@@ -66,6 +66,20 @@ qt_add_qml_module(QtGrbl
         ProbeControl/grblheightmap.h ProbeControl/grblheightmap.cpp
         ProbeControl/grblheightmapstore.h ProbeControl/grblheightmapstore.cpp
         ProbeControl/grblheightmapsurface.h ProbeControl/grblheightmapsurface.cpp
+        ProbeControl/grblprobetypes.h
+        machine/machinetypes.h machine/machinetypes.cpp
+        machine/machinebackend.h
+        machine/probesession.h
+        machine/grbldialect.h machine/grbldialects.h
+        machine/grbl11dialect.cpp machine/grblhaldialect.cpp
+        machine/grblparsers.h machine/grblparsers.cpp
+        machine/grblbuiltinsettings.h machine/grblbuiltinsettings.cpp
+        machine/grblcodetexts.h machine/grblcodetexts.cpp
+        machine/machinebackendregistry.h machine/machinebackendregistry.cpp
+        machine/machinebackendhost.h machine/machinebackendhost.cpp
+        machine/backendselection.h machine/backendselection.cpp
+        machine/grbljobrules.h machine/grbljobrules.cpp
+        machine/grblfamilybackend.h machine/grblfamilybackend.cpp
 )
 
 # CustomMaterial consumes shader snippets as resources at runtime.
@@ -76,8 +90,9 @@ qt_add_resources(QtGrbl probe_heatmap_shaders
 
 target_link_libraries(QtGrbl PRIVATE QtGrblCommon Qt::SerialPort Qt::Quick3D BlueprintTheme)
 target_include_directories(QtGrbl
-    INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/machine>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/JogControl>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/JobControl>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/ProbeControl>

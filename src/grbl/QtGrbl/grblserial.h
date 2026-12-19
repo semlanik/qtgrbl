@@ -25,6 +25,8 @@
 
 #pragma once
 
+#include "machine/machinetypes.h"
+
 #include <QObject>
 #include <QPointer>
 #include <QQueue>
@@ -142,3 +144,10 @@ private:
 };
 
 } // namespace QtGrbl
+
+static_assert(int(QtGrbl::GrblSerial::Status::Unknown) == int(QtGrbl::TransportStatus::Unknown)
+              && int(QtGrbl::GrblSerial::Status::Idle) == int(QtGrbl::TransportStatus::Idle)
+              && int(QtGrbl::GrblSerial::Status::Busy) == int(QtGrbl::TransportStatus::Busy)
+              && int(QtGrbl::GrblSerial::Status::Error) == int(QtGrbl::TransportStatus::Error)
+              && int(QtGrbl::GrblSerial::Status::Alarm) == int(QtGrbl::TransportStatus::Alarm),
+              "GrblSerial::Status must equal TransportStatus");

@@ -27,6 +27,7 @@
 
 #include "grblmachinesnapshot.h"
 #include "grblnumeric.h"
+#include "qtgrblcommon.h"
 
 #include <QByteArray>
 #include <QList>
@@ -126,7 +127,11 @@ struct GCodeStatistics
     // The limits, for the job panel's warnings.
     Q_PROPERTY(qint64 maximumFileSize READ maximumFileSize CONSTANT)
     Q_PROPERTY(qint64 maximumCommands READ maximumCommands CONSTANT)
-    Q_PROPERTY(int lineBufferChars READ lineBufferChars CONSTANT)
+    Q_PROPERTY(int lineBufferChars MEMBER lineBufferChars)
+    // The dialect whose rules the statistics follow, for the warnings.
+    Q_PROPERTY(QString dialectName MEMBER dialectName)
+    // Lines the controller accepts that the statistics do not model (e.g. grblHAL canned cycles).
+    Q_PROPERTY(qint64 unmodelledLines MEMBER unmodelledLines)
 
 public:
     qint64 fileSize = 0;
@@ -176,6 +181,10 @@ public:
     bool hasExtents = false;
     QList<double> minimum{ 0, 0, 0 };
     QList<double> maximum{ 0, 0, 0 };
+    // Wave 0 (plan I3 fills them from JobRules).
+    int lineBufferChars = GrblLineBufferChars;
+    QString dialectName = QStringLiteral("GRBL 1.1");
+    qint64 unmodelledLines = 0;
 
     // More than GrblController streams in one job (size or lines).
     bool exceedsJobLimits() const;
@@ -184,7 +193,6 @@ public:
     Q_INVOKABLE double rapidSeconds(const QList<double> &ratesMmPerMinute) const;
     static qint64 maximumFileSize();
     static qint64 maximumCommands();
-    static int lineBufferChars();
 };
 
 // Collects GCodeStatistics from raw lines, one at a time.

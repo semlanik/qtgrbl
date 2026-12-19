@@ -296,4 +296,8 @@ void GrblStatus::setFeedSpeed(qreal newFeedSpeed)
     emit feedSpeedChanged();
 }
 
+// Wave 0 stubs (contract only).
+
+void GrblStatus::apply(const MachineStatus &) { }
+
 } // namespace QtGrbl

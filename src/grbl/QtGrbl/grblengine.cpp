@@ -651,3 +651,13 @@ void GrblEngine::clearSettings()
 {
     m_settings->clear();
 }
+
+// Wave 0 stubs (contract only).
+
+void GrblEngine::attach(MachineBackend *) { }
+
+void GrblEngine::detach() { }
+
+void GrblEngine::identify() { }
+
+void GrblEngine::setParameters(const MachineParameters &) { }

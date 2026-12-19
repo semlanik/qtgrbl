@@ -642,4 +642,11 @@ const QStringList *GrblJobFile::chunk(qsizetype entryIndex) const
     return result;
 }
 
+// Wave 0 stubs (contract only).
+
+void GrblJobFile::setJobRules(const JobRules &rules)
+{
+    m_jobRules = rules;
+}
+
 } // namespace QtGrbl
