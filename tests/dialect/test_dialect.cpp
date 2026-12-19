@@ -1674,7 +1674,7 @@ void DialectTest::grblDialectParameters()
 void DialectTest::grblDialectWriteOrder()
 {
     // $22 (homing) before $20 (soft limits): GRBL refuses $20=1 while homing is off
-    // (grblsettingsmodel.cpp writeOrder()).
+    // (Grbl11Dialect::writeOrder(), used by the settings model).
     const auto &dialect = grbl11Dialect();
     QCOMPARE(ids(dialect.writeOrder(settingValues({ 13, 20, 21, 22, 100 }))),
              (QList<int>{ 13, 22, 20, 21, 100 }));
