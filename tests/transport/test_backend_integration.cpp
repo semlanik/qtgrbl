@@ -113,6 +113,7 @@ private slots:
     void grblIdentifyTimeoutKeepsOrder();
     void grblRebootIdentifiesBeforeRefresh();
     void grblIdentifyLostReplyFallsBack();
+    void grblIdentifyLateReplyNoResync();
     void grblIdentifyAlarmRetries();
     void grblHalEnumerationAlarmRetries();
 
@@ -378,6 +379,29 @@ void TestBackendIntegration::grblIdentifyLostReplyFallsBack()
     QVERIFY(identity.build.isEmpty());
     CHECKED(expectCommands({ "$I", "", "$$", "$G" }));
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->identified(), Timeout);
+    QTRY_VERIFY_WITH_TIMEOUT(m_engine->settingsLoaded(), Timeout);
+}
+
+// The deadline asked for status to resync $I, but $I's reply came first: the next query
+// ($$) is not given the newline meant for $I (its extra ok would acknowledge a later line).
+void TestBackendIntegration::grblIdentifyLateReplyNoResync()
+{
+    constexpr int IdentifyTimeout = 3000; // GrblFamilyBackend's.
+    m_fake->heldReplies = { "$I" };
+    CHECKED(openPort());
+    CHECKED(handshake());
+    CHECKED(expectCommands({ "$I" }));
+    m_fake->answerStatus = false; // The deadline's status request stays unanswered.
+    QTest::qWait(IdentifyTimeout + Settle);
+    QCOMPARE(m_fake->commands, QByteArrayList{ "$I" });
+    m_fake->releaseReplies(); // $I's reply, late.
+    m_fake->heldReplies = { "$$" };
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$$"), Timeout);
+    m_fake->answerStatus = true; // Now Idle reports arrive while $$ is awaited.
+    QTest::qWait(2 * Settle);
+    QCOMPARE(m_fake->commands, (QByteArrayList{ "$I", "$$" }));
+    m_fake->releaseReplies();
+    CHECKED(expectCommands({ "$I", "$$", "$G" }));
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->settingsLoaded(), Timeout);
 }
 

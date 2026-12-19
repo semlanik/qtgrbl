@@ -139,6 +139,8 @@ public:
     bool pauseProbe = false;
     bool failProbe = false;
     bool respond = true;
+    // False: '?' is not answered (line replies still are).
+    bool answerStatus = true;
     bool pauseBarrier = false;
     int barriers = 0;
     int resetCount = 0;
@@ -182,7 +184,7 @@ private:
             for (ssize_t i = 0; i < count; ++i) {
                 char c = bytes[i];
                 if (c == '?') {
-                    if (respond)
+                    if (respond && answerStatus)
                         reportStatus();
                 } else if (c == '\x18') {
                     transcript.append(QByteArray(1, c));

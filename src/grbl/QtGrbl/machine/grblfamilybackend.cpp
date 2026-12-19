@@ -486,6 +486,9 @@ void GrblFamilyBackend::receiveOperationResponse(const GrblResponse &reply)
 
 void GrblFamilyBackend::commandFinished(const QByteArray &command, bool success)
 {
+    // A resync completes a line whose newline was lost; a line that finished was not: the
+    // newline would go to the next query, and its extra ok acknowledge a later line.
+    m_resyncing = false;
     m_positionTracker->commandAcknowledged(command, success);
     m_jog.acknowledged(command, success);
     updatePolling();
