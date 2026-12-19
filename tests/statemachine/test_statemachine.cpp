@@ -2099,8 +2099,8 @@ void TestStateMachine::settingEditsAtReportedPrecision()
     const int userValue = model.roleNames().key("userValue");
     const auto edit = [&](int code, const QString &text) {
         for (int row = 0; row < model.rowCount(); ++row) {
-            const auto setting = model.data(model.index(row), data).value<QtGrbl::FloatSetting>();
-            if (setting.code() == code)
+            const auto setting = model.data(model.index(row), data).value<QtGrbl::SettingData>();
+            if (setting.id() == code)
                 return model.setData(model.index(row), text, userValue);
         }
         return false;
@@ -2131,14 +2131,14 @@ void TestStateMachine::homingWrittenBeforeSoftLimits()
     const int data = model.roleNames().key("data");
     const int userValue = model.roleNames().key("userValue");
     for (int row = 0; row < model.rowCount(); ++row) {
-        const auto code = model.data(model.index(row), data).value<QtGrbl::BoolSetting>().code();
+        const auto code = model.data(model.index(row), data).value<QtGrbl::SettingData>().id();
         if (code == 20 || code == 21 || code == 22)
             QVERIFY(model.setData(model.index(row), true, userValue));
     }
     using Mode = QtGrbl::GrblSettingsModel::SerializeMode;
     QCOMPARE(model.serialize(Mode::Changed), QByteArrayList({ "$22=1", "$20=1", "$21=1" }));
     // The rows themselves stay in $ code order.
-    QCOMPARE(model.data(model.index(0), data).value<QtGrbl::IntSetting>().code(), 0);
+    QCOMPARE(model.data(model.index(0), data).value<QtGrbl::SettingData>().id(), 0);
     const auto saved = model.serialize(Mode::Saved);
     QCOMPARE(saved, QByteArrayList({ "$22=0", "$20=0", "$21=0" }));
 }

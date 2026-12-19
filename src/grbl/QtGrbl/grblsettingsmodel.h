@@ -34,108 +34,51 @@
 #include <QtQmlIntegration>
 #include <QtTypes>
 
+#include <QVariant>
+
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <string_view>
 
 namespace QtGrbl {
 
-struct SettingBase
+// A row's setting as the QML delegates read it ("data" role).
+struct SettingData
 {
     Q_GADGET
-    Q_PROPERTY(int code MEMBER m_code CONSTANT FINAL)
+    QML_VALUE_TYPE(settingData)
+
+    Q_PROPERTY(int id READ id CONSTANT FINAL)
+    // The former name of id.
+    Q_PROPERTY(int code READ id CONSTANT FINAL)
     Q_PROPERTY(QString name READ name CONSTANT FINAL)
+    Q_PROPERTY(QString unit READ unit CONSTANT FINAL)
+    // A bool for Bool rows, else the text: the edit, else the controller's value, else empty.
+    Q_PROPERTY(QVariant value READ value CONSTANT FINAL)
 public:
-    SettingBase(int code, std::string_view name) : m_code(code), m_name(name) { }
-    // Names and units are marked for lupdate in grblsettingsmodel.cpp.
-    QString name() const { return QCoreApplication::translate("GrblSettingsModel", m_name.data()); }
-    int code() const { return m_code; }
+    SettingData() = default;
+    SettingData(const SettingDescriptor &descriptor, const QVariant &value)
+        : m_descriptor(descriptor), m_value(value)
+    {
+    }
+
+    int id() const { return m_descriptor.id; }
+    QString name() const { return text(m_descriptor.name); }
+    QString unit() const { return text(m_descriptor.unit); }
+    QVariant value() const { return m_value; }
 
 private:
-    int m_code; // $<id>; grblHAL ids exceed 255.
-    std::string_view m_name;
-};
-
-template <typename T>
-struct Setting : public SettingBase
-{
-    Setting(int code_, std::string_view name_, T default_)
-        : SettingBase(code_, name_), value(default_)
+    // Built-in names and units are source texts (grblbuiltinsettings.cpp), translated when
+    // read so a language change applies to the rows already listed.
+    QString text(const QString &source) const
     {
+        if (!m_descriptor.translated || source.isEmpty())
+            return source;
+        return QCoreApplication::translate("GrblSettingsModel", source.toUtf8().constData());
     }
 
-    T value;
-};
-
-template <typename T>
-struct UnitSetting : public Setting<T>
-{
-    UnitSetting(int code_, std::string_view name_, T default_, std::string_view unit_)
-        : Setting<T>(code_, name_, default_), m_unit(unit_)
-    {
-    }
-    std::string_view m_unit;
-};
-
-struct BoolSetting : public Setting<bool>
-{
-    Q_GADGET
-    QML_VALUE_TYPE(boolSetting)
-
-    Q_PROPERTY(bool value MEMBER value FINAL)
-public:
-    BoolSetting() : Setting(-1, "", false) { }
-    BoolSetting(int code_, std::string_view name_, bool default_) : Setting(code_, name_, default_)
-    {
-    }
-};
-
-struct IntSetting : public UnitSetting<int>
-{
-    Q_GADGET
-    QML_VALUE_TYPE(intSetting)
-
-    Q_PROPERTY(QString unit READ unit CONSTANT FINAL)
-    Q_PROPERTY(int value MEMBER value FINAL)
-public:
-    IntSetting() : UnitSetting(-1, "", 0, "") { }
-    IntSetting(int code_, std::string_view name_, int default_, std::string_view unit_)
-        : UnitSetting(code_, name_, default_, unit_)
-    {
-    }
-
-    QString unit() const { return QCoreApplication::translate("GrblSettingsModel", m_unit.data()); }
-};
-
-struct FloatSetting : public UnitSetting<qreal>
-{
-    Q_GADGET
-    QML_VALUE_TYPE(floatSetting)
-
-    Q_PROPERTY(QString unit READ unit CONSTANT FINAL)
-    Q_PROPERTY(qreal value MEMBER value FINAL)
-public:
-    FloatSetting() : UnitSetting(-1, "", 0, "") { }
-    FloatSetting(int code_, std::string_view name_, qreal default_, std::string_view unit_)
-        : UnitSetting(code_, name_, default_, unit_)
-    {
-    }
-
-    QString unit() const { return QCoreApplication::translate("GrblSettingsModel", m_unit.data()); }
-};
-
-struct MaskSetting : public Setting<int>
-{
-    Q_GADGET
-    QML_VALUE_TYPE(maskSetting)
-
-    Q_PROPERTY(int value MEMBER value FINAL)
-public:
-    MaskSetting() : Setting(-1, "", 0) { }
-    MaskSetting(int code_, std::string_view name_, int default_) : Setting(code_, name_, default_)
-    {
-    }
+    SettingDescriptor m_descriptor;
+    QVariant m_value;
 };
 
 struct SettingsRawData;
@@ -147,8 +90,7 @@ class GrblSettingsModel : public QAbstractListModel
 
     Q_PROPERTY(bool hasChanges READ hasChanges NOTIFY hasChangesChanged FINAL)
 public:
-    // The "type" role: SettingDescriptor::Type's values (static_assert below). Int, Float
-    // and Mask are the former names, kept until plan task I4 updates the delegates.
+    // The "type" role: SettingDescriptor::Type's values (static_assert below).
     enum class SettingType : uint8_t {
         Bool,
         Bitfield,
@@ -159,10 +101,7 @@ public:
         Decimal,
         String,
         Password,
-        IPv4,
-        Int = Integer,
-        Float = Decimal,
-        Mask = Bitfield
+        IPv4
     };
     Q_ENUM(SettingType)
 
@@ -181,18 +120,24 @@ public:
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
 
-    // GRBL's value of $code, or nothing while it is unknown (not yet read,
-    // or after clear()).
-    std::optional<double> value(int code) const;
+    // The controller's value of $id as a number, or nothing while it is unknown (not yet
+    // read, or after clear()) or not a number.
+    std::optional<double> value(int id) const;
 
     QList<QByteArray> serialize(SerializeMode mode = SerializeMode::All) const;
 
+    // A "$<id>=<value>" line, applied as applySetting(); false when it is malformed.
     bool parseItemData(const QByteArray &data);
+    // Forgets the values and edits (a new connection may be another machine) and the rows
+    // of ids without a descriptor.
     void clear();
-    // Wave 0 stubs (plan I4): rows from descriptors, values from reports, edits as changes.
+    // The rows, in the given order. Values of ids still listed are kept; edits are dropped.
+    // Ids of GRBL's table described without translation take the built-in name and unit.
     void setDescriptors(const QList<QtGrbl::SettingDescriptor> &settings,
                         const QList<QtGrbl::SettingGroup> &groups);
+    // The controller's value; an id without a descriptor becomes a String row "$<id>".
     void applySetting(const QtGrbl::SettingValue &value);
+    // The edits that differ from the controller's values, at the setting's precision.
     QList<QtGrbl::SettingValue> changes() const;
 
     Q_INVOKABLE void resetChanges();
@@ -207,6 +152,9 @@ signals:
     void settingUpdated(int code);
 
 private:
+    bool store(const QtGrbl::SettingValue &value);
+    QList<int> writeOrder() const;
+
     std::unique_ptr<SettingsRawData> m_data;
 };
 } // namespace QtGrbl

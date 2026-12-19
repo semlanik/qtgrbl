@@ -25,13 +25,19 @@
 import QtQuick
 
 SettingUnitView {
+    id: root
+    // The setting's precision and limits from the model.
+    property int decimals: 3
+    property real minimum: 0
+    property real maximum: Infinity
     // C locale, like the parser. The validator still accepts a group
     // separator ("1,500"); the model refuses it, so such text is no edit
     // (never 1500).
     validator: DoubleValidator {
         notation: DoubleValidator.StandardNotation
-        decimals: 3
-        bottom: 0
+        decimals: root.decimals
+        bottom: root.minimum
+        top: root.maximum
         locale: "C"
     }
 }

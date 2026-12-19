@@ -36,6 +36,109 @@ import BlueprintTheme
 Popup {
     id: root
     modal: true
+    // Text settings (grblHAL strings, passwords, addresses); the model checks
+    // the length and the address.
+    component SettingTextView: SettingUnitView {
+        required property var model
+        name: model.data.name
+        value: model.data.value
+        enabled: model.isValid
+        isChanged: model.isChanged
+        onValueEdited: function (text) {
+            model.userValue = text
+        }
+        onReset: {
+            model.userValue = null
+        }
+    }
+
+    // Bitfields and axis masks with labels: a check box per bit; radio
+    // buttons: a choice of the labels. Without labels (GRBL's masks) the value
+    // is a number field.
+    component SettingOptionsView: Item {
+        id: optionsView
+        required property var model
+        readonly property bool labelled: model.options.length > 0
+        readonly property bool exclusive: model.type === GrblSettingsModel.ExclusiveBitfield
+        readonly property int bits: parseInt(model.data.value) || 0
+        height: 50
+
+        SettingIntView {
+            anchors.fill: parent
+            visible: !optionsView.labelled
+            minimum: optionsView.model.minimum ?? 0
+            maximum: optionsView.model.maximum ?? 2147483647
+            name: optionsView.model.data.name
+            value: optionsView.model.data.value
+            enabled: optionsView.model.isValid
+            isChanged: optionsView.model.isChanged
+            onValueEdited: function (text) {
+                optionsView.model.userValue = text
+            }
+            onReset: {
+                optionsView.model.userValue = null
+            }
+        }
+        Label {
+            visible: optionsView.labelled
+            text: optionsView.model.data.name
+            anchors {
+                left: parent.left
+                verticalCenter: parent.verticalCenter
+            }
+        }
+        RoundButton {
+            anchors {
+                right: optionsRow.left
+                verticalCenter: parent.verticalCenter
+            }
+            icon.source: "qrc:/qtgrbl/res/reload-48.png"
+            visible: optionsView.labelled && optionsView.model.isChanged
+            onClicked: optionsView.model.userValue = null
+        }
+        Row {
+            id: optionsRow
+            visible: optionsView.labelled
+            enabled: optionsView.model.isValid
+            spacing: 6
+            anchors {
+                right: parent.right
+                rightMargin: 100
+                verticalCenter: parent.verticalCenter
+            }
+            ComboBox {
+                visible: optionsView.model.type === GrblSettingsModel.RadioButtons
+                model: visible ? optionsView.model.options : []
+                currentIndex: optionsView.bits
+                onActivated: function (index) {
+                    optionsView.model.userValue = index
+                }
+            }
+            Repeater {
+                model: optionsView.model.type === GrblSettingsModel.RadioButtons
+                       ? [] : optionsView.model.options
+                CheckBox {
+                    required property int index
+                    required property string modelData
+                    text: modelData
+                    // Shows the model's value; a click asks for the new one.
+                    checkable: false
+                    checked: (optionsView.bits & (1 << index)) !== 0
+                    // An exclusive bitfield (grblHAL): the first bit enables
+                    // the others.
+                    enabled: !optionsView.exclusive || index === 0
+                             || (optionsView.bits & 1) !== 0
+                    onClicked: {
+                        let bits = optionsView.bits ^ (1 << index)
+                        if (optionsView.exclusive && (bits & 1) === 0)
+                            bits = 0
+                        optionsView.model.userValue = bits
+                    }
+                }
+            }
+        }
+    }
+
     FileDialog {
         id: saveAsDialog
         title: qsTr("Save GRBL settings")
@@ -85,11 +188,12 @@ Popup {
                     }
                 }
                 DelegateChoice {
-                    roleValue: GrblSettingsModel.Int
+                    roleValue: GrblSettingsModel.Integer
                     SettingIntView {
                         width: settingList.width
-                        // As GrblSettingsModel::setData() checks it.
-                        minimum: model.data.code === 0 ? 3 : 0
+                        // As GrblSettingsModel::setData() checks them.
+                        minimum: model.minimum ?? -2147483648
+                        maximum: model.maximum ?? 2147483647
                         name: model.data.name
                         value: model.data.value
                         unit: model.data.unit
@@ -104,9 +208,12 @@ Popup {
                     }
                 }
                 DelegateChoice {
-                    roleValue: GrblSettingsModel.Float
+                    roleValue: GrblSettingsModel.Decimal
                     SettingFloatView {
                         width: settingList.width
+                        decimals: model.decimals
+                        minimum: model.minimum ?? -Infinity
+                        maximum: model.maximum ?? Infinity
                         name: model.data.name
                         value: model.data.value
                         unit: model.data.unit
@@ -121,19 +228,38 @@ Popup {
                     }
                 }
                 DelegateChoice {
-                    roleValue: GrblSettingsModel.Mask
-                    // A bit mask, stored by GRBL in one byte; no unit.
-                    SettingIntView {
+                    roleValue: GrblSettingsModel.Bitfield
+                    SettingOptionsView { width: settingList.width }
+                }
+                DelegateChoice {
+                    roleValue: GrblSettingsModel.ExclusiveBitfield
+                    SettingOptionsView { width: settingList.width }
+                }
+                DelegateChoice {
+                    roleValue: GrblSettingsModel.AxisMask
+                    SettingOptionsView { width: settingList.width }
+                }
+                DelegateChoice {
+                    roleValue: GrblSettingsModel.RadioButtons
+                    SettingOptionsView { width: settingList.width }
+                }
+                DelegateChoice {
+                    roleValue: GrblSettingsModel.String
+                    SettingTextView { width: settingList.width }
+                }
+                DelegateChoice {
+                    roleValue: GrblSettingsModel.Password
+                    SettingTextView {
                         width: settingList.width
-                        name: model.data.name
-                        value: model.data.value
-                        enabled: model.isValid
-                        isChanged: model.isChanged
-                        onValueEdited: function (text) {
-                            model.userValue = value
-                        }
-                        onReset: {
-                            model.userValue = null
+                        echoMode: TextInput.Password
+                    }
+                }
+                DelegateChoice {
+                    roleValue: GrblSettingsModel.IPv4
+                    SettingTextView {
+                        width: settingList.width
+                        validator: RegularExpressionValidator {
+                            regularExpression: /^[0-9.]{0,15}$/
                         }
                     }
                 }
