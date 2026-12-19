@@ -28,6 +28,7 @@
 
 #include "machine/grblbuiltinsettings.h"
 #include "machine/grbldialects.h"
+#include "qtgrblcommon.h"
 
 #include <QLocale>
 #include <QRegularExpression>
@@ -153,6 +154,19 @@ bool isIPv4(const QString &text)
     return true;
 }
 
+// Text the transport sends as typed: printable ASCII that grblLine() leaves alone. It
+// would cut a comment or ';' off and drop realtime characters ('?', '!', '~'), and the
+// controller would store another value than the one shown.
+bool transmittable(const QString &text)
+{
+    for (const QChar c : text) {
+        if (c.unicode() < 0x20 || c.unicode() >= 0x7f)
+            return false;
+    }
+    const auto bytes = text.toLatin1();
+    return QtGrbl::grblLine(bytes) == bytes;
+}
+
 // Whether the controller accepts the canonical text: the descriptor's limits (GRBL: $0 at
 // least 3, bytes at most 255), a radio button's index, a string's length, an address.
 bool acceptable(const SettingDescriptor &setting, const QString &text)
@@ -162,9 +176,10 @@ bool acceptable(const SettingDescriptor &setting, const QString &text)
         return true;
     case Type::String:
     case Type::Password:
-        return setting.maximumLength <= 0 || text.size() <= setting.maximumLength;
+        return transmittable(text)
+                && (setting.maximumLength <= 0 || text.size() <= setting.maximumLength);
     case Type::IPv4:
-        return isIPv4(text);
+        return transmittable(text) && isIPv4(text);
     default:
         break;
     }

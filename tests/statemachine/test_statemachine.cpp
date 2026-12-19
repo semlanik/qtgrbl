@@ -479,6 +479,8 @@ private slots:
     void settingsDescriptorBuiltInLimits();
     void settingsDescriptorChanges();
     void settingsDescriptorSerialize();
+    void settingsTextRefusesCleanedLines_data();
+    void settingsTextRefusesCleanedLines();
     void settingsDescriptorDelegates();
 
 private:
@@ -3586,6 +3588,51 @@ void TestStateMachine::settingsDescriptorChanges()
     QCOMPARE(model.changes().size(), 2);
     model.resetChanges();
     QVERIFY(model.changes().isEmpty());
+}
+// Text, password and address settings go out as typed or not at all: text the transport's
+// line cleaner would change (a comment, ';', realtime characters, bytes outside printable
+// ASCII, surrounding blanks) is no edit, so Apply never stores another value.
+void TestStateMachine::settingsTextRefusesCleanedLines_data()
+{
+    QTest::addColumn<int>("type");
+    QTest::addColumn<QString>("text");
+    QTest::addColumn<bool>("accepted");
+    const auto rows = [](const char *name, SettingType type) {
+        const auto row = [name, type](const char *tag, const QString &text, bool accepted) {
+            QTest::addRow("%s %s", name, tag) << int(type) << text << accepted;
+        };
+        row("plain", QStringLiteral("router-1.local"), true);
+        row("inner space", QStringLiteral("my router"), true);
+        row("punctuation", QStringLiteral("a#b$c%d&e*f+g=h@i"), true);
+        row("comment", QStringLiteral("abc(def)ghi"), false);
+        row("semicolon", QStringLiteral("abc;ghi"), false);
+        row("status", QStringLiteral("abc?"), false);
+        row("hold", QStringLiteral("abc!"), false);
+        row("resume", QStringLiteral("a~b"), false);
+        row("tab", QStringLiteral("a\tb"), false);
+        row("leading blank", QStringLiteral(" abc"), false);
+        row("latin1", QStringLiteral("stra\u00DFe"), false);
+        row("cyrillic", QStringLiteral("\u0444"), false);
+    };
+    rows("string", SettingType::String);
+    rows("password", SettingType::Password);
+    QTest::addRow("ipv4 plain") << int(SettingType::IPv4) << QStringLiteral("192.168.5.1") << true;
+    QTest::addRow("ipv4 comment") << int(SettingType::IPv4) << QStringLiteral("192.168.5.1(x)")
+                                  << false;
+}
+void TestStateMachine::settingsTextRefusesCleanedLines()
+{
+    QFETCH(int, type);
+    QFETCH(QString, text);
+    QFETCH(bool, accepted);
+    QtGrbl::GrblSettingsModel model;
+    auto setting = descriptor(300, 3, "Text", SettingType(type));
+    model.setDescriptors({ setting }, descriptorGroups());
+    model.applySetting({ 300, "0.0.0.0" });
+    editSetting(model, 300, text);
+    QCOMPARE(model.changes().size(), accepted ? 1 : 0);
+    QCOMPARE(model.serialize(QtGrbl::GrblSettingsModel::SerializeMode::Changed).size(),
+             accepted ? 1 : 0);
 }
 // .sgrbl export over descriptors: "$<id>=<raw value>" for every type, unknown ids and ids
 // above 255 included; rows without a value are not written (design §6 Settings).
