@@ -644,6 +644,7 @@ void GrblEngine::setIdentity(const MachineIdentity &identity)
     GrblErrorCodeMapper::instance()->clearDescriptions();
     GrblAlarmCodeMapper::instance()->setDialect(dialect);
     GrblAlarmCodeMapper::instance()->clearDescriptions();
+    m_settings->setDialect(dialect);
     m_identified = true;
     m_firmware = QStringList{ identity.firmware, identity.version }.join(u' ').trimmed();
     emit identifiedChanged();
@@ -655,6 +656,11 @@ void GrblEngine::forgetConnection()
     GrblErrorCodeMapper::instance()->clearDescriptions();
     GrblAlarmCodeMapper::instance()->setDialect(nullptr);
     GrblAlarmCodeMapper::instance()->clearDescriptions();
+    m_settings->setDialect(nullptr);
+    // No value of that connection survives, whichever state the handshake was in (the
+    // state machine clears them only when leaving connected). After the backend's
+    // offline descriptors, which keep the values of ids still listed.
+    m_settings->clear();
     setSettingsLoaded(false);
     if (m_identified || !m_firmware.isEmpty()) {
         m_identified = false;

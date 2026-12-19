@@ -36,6 +36,8 @@
 #include "grblengine.h"
 #include "grblfamilybackend.h"
 #include "grblserial.h"
+#include "grblsettingsmodel.h"
+#include "machine/grbldialects.h"
 #include "machinebackendhost.h"
 #include <QFile>
 #include <QGuiApplication>
@@ -127,6 +129,7 @@ private slots:
     void grblHalReconnectGrblClearsIdentity();
     void grblHalMismatchNotedOncePerConnection();
     void grblHalRebootIntoGrblDropsEnumerations();
+    void grblHalDisconnectWhileConnectingClearsSettings();
 
 private:
     // Opens the simulator's port through the backend, as GrblConnection does, and lets a
@@ -725,6 +728,26 @@ void TestBackendIntegration::grblHalRebootIntoGrblDropsEnumerations()
     QTRY_VERIFY_WITH_TIMEOUT(GrblAlarmCodeMapper::instance()->getString(19)
                                      != QStringLiteral("Modbus exception"),
                              Timeout);
+}
+
+// Cancelled while the handshake still reads the modal state (settings read, connected never
+// entered, so the state machine's clearSettings() does not run): no value of the grblHAL
+// survives on GRBL 1.1's offline rows, and its own ids leave no rows.
+void TestBackendIntegration::grblHalDisconnectWhileConnectingClearsSettings()
+{
+    m_fake->dialect = SimulatedGrbl::Dialect::GrblHal;
+    m_fake->settings = "$20=0\r\n$22=5\r\n$300=host\r\n";
+    m_fake->heldReplies = { "$G" };
+    CHECKED(openPort());
+    CHECKED(handshake());
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$G"), Timeout);
+    auto *settings = m_engine->settings();
+    QTRY_COMPARE_WITH_TIMEOUT(settings->value(22), std::optional<double>(5), Timeout);
+    m_backend->disconnectPort();
+    QTRY_VERIFY_WITH_TIMEOUT(!m_engine->identified(), Timeout);
+    QCOMPARE(settings->value(22), std::nullopt);
+    QCOMPARE(settings->value(20), std::nullopt);
+    QCOMPARE(settings->rowCount(), grbl11Dialect().builtInSettings().size());
 }
 
 int main(int argc, char **argv)
