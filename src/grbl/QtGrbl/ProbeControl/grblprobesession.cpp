@@ -67,7 +67,7 @@ bool probeContextMatches(const MachineSnapshot &mapContext, const MachineSnapsho
                           64 * std::numeric_limits<double>::epsilon() * scale);
 }
 
-GrblProbeSession::GrblProbeSession(QObject *parent) : QObject(parent), m_timeout(this)
+GrblProbeSession::GrblProbeSession(QObject *parent) : ProbeSession(parent), m_timeout(this)
 {
     m_timeout.setSingleShot(true);
     connect(&m_timeout, &QTimer::timeout, this, [this] { abort(tr("Probe command timed out")); });

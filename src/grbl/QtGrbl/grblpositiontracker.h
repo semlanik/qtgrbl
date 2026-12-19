@@ -40,7 +40,7 @@ class GrblResponse;
 // - when a position measured earlier (the found Z zero) no longer holds;
 // - when the height map may no longer apply to the work (compensation off).
 // It reads only what GRBL sends (status reports, $22 in $$ replies) and what
-// it acknowledges, so it runs beside the transport. Owned by GrblController.
+// it acknowledges, so it runs beside the transport. Owned by GrblFamilyBackend.
 class GrblPositionTracker : public QObject
 {
     Q_OBJECT

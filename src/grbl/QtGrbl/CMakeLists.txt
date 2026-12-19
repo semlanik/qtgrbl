@@ -51,7 +51,6 @@ qt_add_qml_module(QtGrbl
         grblstatus.cpp grblstatus.h
         grblengine.cpp grblengine.h
         grblactivity.h
-        grblcontroller.cpp grblcontroller.h
         grblconsole.cpp grblconsole.h
         grblsettingsmodel.h grblsettingsmodel.cpp
         grblerrorcodemapper.h grblerrorcodemapper.cpp

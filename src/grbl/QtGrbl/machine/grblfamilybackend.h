@@ -25,15 +25,30 @@
 
 #pragma once
 
+#include "../JogControl/grbljogsequencer.h"
+#include "../ProbeControl/grblmachinesnapshot.h"
+#include "../ProbeControl/grblprobesession.h"
+#include "../grblpositiontracker.h"
+#include "../grblresponse.h"
 #include "grbldialect.h"
 #include "machinebackend.h"
+
+#include <QPointer>
+#include <QTimer>
+
+#include <memory>
 
 namespace QtGrbl {
 
 class GrblSerial;
 
 // The MachineBackend of the GRBL family: one transport and controller, a GrblDialect for what
-// differs between GRBL 1.1 and grblHAL (design §4). Lives in the hardware thread.
+// differs between GRBL 1.1 and grblHAL (design §4). Everything that talks to GRBL beyond
+// single lines: file jobs, probing sessions, the hold-then-reset stop, status polling and its
+// deadlines, the machine snapshot before a session, settings read-back, jog sequencing and
+// what the replies mean for positions. It lives in the transport's thread, so a busy GUI
+// never delays a stop or a deadline. GrblEngine, in the GUI thread, calls it only through
+// queued invocations and shows its state from its signals, which carry values only.
 class GrblFamilyBackend : public MachineBackend
 {
     Q_OBJECT
@@ -64,8 +79,12 @@ public:
     void applySettings(const QList<QtGrbl::SettingValue> &changes) override;
     void jog(const QtGrbl::JogRequest &request) override;
     void cancelJog() override;
+    // A G-code job from the file at path (empty: none selected). Jobs are
+    // compensated with the probe session's map while it compensates.
     void startFile(const QString &path, double maximumSegmentLength) override;
     void startProbing(const QtGrbl::ProbeSettings &settings) override;
+    // Probes down at the current XY and sets the active WCS's Z zero there
+    // (GrblProbeSession::beginFindZero()).
     void findZero(const QtGrbl::ProbeSettings &settings) override;
     void travel(const QList<QtGrbl::JogRequest> &steps,
                 const QList<QtGrbl::Numeric::Position> &targets) override;
@@ -74,12 +93,157 @@ public:
     void resume() override;
     void stop() override;
     void reset() override;
+    // Before the application quits: hold a machine that may be moving, reset
+    // it once the hold completes (up to 3 s) so no Resume can run the rest,
+    // and close the port. A hold still decelerating then is left held: a
+    // reset mid-motion would raise ALARM:3 and lose the position.
     void shutdown() override;
-    ProbeSession *probeSession() const override;
+    // Covariant: GrblEngine attaches GrblProbeController to the GRBL session.
+    GrblProbeSession *probeSession() const override { return m_probeSession.get(); }
 
     // For tests: the transport (simulated port), and the dialect in effect.
     GrblSerial *serial() const;
     const GrblDialect &dialect() const;
+
+    bool busy() const { return m_operation != Operation::None; }
+    bool stopping() const { return m_stopState != StopState::None; }
+    QString error() const { return m_error; }
+
+    // Wave 2a bridge: GrblEngine's entry points until it holds a MachineBackend (plan I7).
+    void attach(GrblSerial *serial);
+    // Wave 2a bridge. Travel to a saved position (planPositionTravel()): one
+    // $J= line and its machine target (mm) per step, Z up to the top, then XY.
+    // Each step ends on an Idle report at its target; a cancel or stop sends
+    // the jog cancel (0x85), with no hold and no reset.
+    void travel(const QByteArrayList &lines, const QList<QtGrbl::Numeric::Position> &targets);
+    // Wave 2a bridge. The changed settings as $N=value lines, then a $$ to
+    // read them back.
+    void applySettings(const QByteArrayList &settings);
+    // Wave 2a bridge. A $J= line from GrblJogController.
+    void jog(const QByteArray &command);
+
+signals:
+    // Wave 2a bridge. Status reports, $G and $$ lines, for the models
+    // GrblEngine shows.
+    void reportReceived(const QtGrbl::GrblResponse &reply);
+
+private:
+    enum class Operation {
+        None,
+        StartProbe,
+        StartZero,
+        StartFile,
+        StartTravel,
+        Probe,
+        Stream,
+        Finish,
+        Travel,
+    };
+    // The activity an operation reports from its first step (StartFile,
+    // StartProbe, StartZero, StartTravel) to its end; later steps keep it.
+    static GrblActivity::Activity startActivity(Operation operation);
+    // The snapshot query awaiting its reply: $$, $G and $# each wait for their
+    // ok, then a status report must say the machine is idle.
+    enum class SnapshotStep : uint8_t { Settings, Modal, Parameters, Status };
+    // An aborted session that may be moving is held first and reset only once
+    // GRBL reports it stopped; the transport stays owned until then.
+    // HoldingSawJog: a Jog report came, so an Idle one means the hold
+    // cancelled the jog (only then does a stop end in Idle).
+    enum class StopState : uint8_t { None, Holding, HoldingSawJog };
+    // The jog a travel runs: up to the top, then XY there.
+    enum class TravelStep : uint8_t { Raise, Move };
+    static constexpr int TravelSteps = 2;
+    // How far GRBL has got with the step's jog. GRBL sets Jog before it
+    // writes the jog's ok (jog.c), so only a report sent before the ok may
+    // still say Idle where the jog started; after it, Idle away from the
+    // target means the jog stopped short.
+    enum class TravelProgress : uint8_t { AwaitingOk, Planned };
+    // Reading $$, $G, $# and a status before a session's first line.
+    bool acquiringSnapshot() const
+    {
+        return m_operation == Operation::StartProbe || m_operation == Operation::StartZero
+            || m_operation == Operation::StartFile || m_operation == Operation::StartTravel;
+    }
+    // A running session (probing, streaming, finishing, travelling) watches GRBL.
+    bool watching() const
+    {
+        return m_operation == Operation::Probe || m_operation == Operation::Stream
+            || m_operation == Operation::Finish || m_operation == Operation::Travel;
+    }
+    bool connected() const;
+    void send(const QByteArray &command, CommandPriority priority);
+    bool mayBeginOperation();
+    void beginOperation(Operation operation);
+    void prepareOperation();
+    void prepareJob();
+    void prepareTravel();
+    void sendTravelStep();
+    void receiveTravelStatus(const GrblResponse &reply);
+    void receiveReply(const GrblResponse &reply);
+    void receiveOperationResponse(const GrblResponse &reply);
+    void refreshGCodeState();
+    void commandFinished(const QByteArray &command, bool success);
+    void sendNextLine();
+    void finishOperation();
+    // Ends the session without a stop: the controller left GRBL idle at
+    // clearance with its modes restored, having failed for `error`.
+    void endOperationWithError(const QString &error);
+    void abortOperation(const QString &reason, bool controllerStopped = false);
+    void startWatch();
+    void watchResponse(const GrblResponse &reply);
+    void startLineTimeout();
+    void updatePolling();
+    void endWatch();
+    void beginStop();
+    void receiveStopResponse(const GrblResponse &reply);
+    void resetStoppedMachine();
+    void endStop();
+    void setError(const QString &error);
+    void setJobIndex(qsizetype index);
+    double jobDoneSeconds() const;
+    double jobTotalSeconds() const { return m_jobSeconds.isEmpty() ? 0 : m_jobSeconds.last(); }
+    double jobProgress() const;
+
+    Operation m_operation = Operation::None;
+    QByteArray m_state; // The last reported GRBL state name; empty when unknown.
+    MachineSnapshot m_snapshot;
+    SnapshotStep m_snapshotStep = SnapshotStep::Settings;
+    bool m_sessionCommands = false;
+    QString m_error;
+    QString m_jobPath;
+    double m_maximumSegmentLength = 1;
+    ProbeSettings m_probeSettings; // Copied when an operation starts.
+    QByteArrayList m_job;
+    // Estimated seconds from the job's start to the end of each m_job line.
+    QList<double> m_jobSeconds;
+    qsizetype m_jobIndex = 0;
+    // A travel's lines and machine targets, one per TravelStep.
+    QByteArrayList m_travelLines;
+    QList<Numeric::Position> m_travelTargets;
+    TravelStep m_travelStep = TravelStep::Raise;
+    TravelProgress m_travelProgress = TravelProgress::AwaitingOk;
+    // A snapshot query's reply deadline, then the current line's
+    // acknowledgement deadline: restarted by each Hold or Door report.
+    QTimer m_operationTimeout;
+    // Running sessions: a silence watchdog fed by every reply.
+    QTimer m_silenceTimeout;
+    // GRBL answers status requests while it runs, holds, dwells or waits for
+    // planner space (protocol_execute_realtime() in its loops), so a running
+    // session hears from it every StatusUpdateInterval. Silence this long
+    // means it has gone away.
+    int m_silenceLimit = 30000;
+    int m_lineTimeout = 300000;
+    bool m_homing = false;
+    StopState m_stopState = StopState::None;
+    bool m_resyncing = false; // After a snapshot query timed out.
+    bool m_pollingRequested = false; // subscribeStatusUpdate() (the UI).
+    bool m_settingsPending = false; // requestSettings() not yet acknowledged.
+    QTimer m_stopTimeout;
+    QTimer m_statusTimer;
+    QPointer<GrblSerial> m_serial;
+    std::unique_ptr<GrblProbeSession> m_probeSession;
+    std::unique_ptr<GrblPositionTracker> m_positionTracker;
+    GrblJogSequencer m_jog;
 };
 
 } // namespace QtGrbl

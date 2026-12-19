@@ -10,6 +10,7 @@ add_executable(test_probecontroller test_probecontroller.cpp
     "${test_source_dir}/grblheightmapstore.cpp" "${test_source_dir}/grblheightmapstore.h"
     "${test_source_dir}/grblprobecontroller.cpp" "${test_source_dir}/grblprobecontroller.h"
     "${test_source_dir}/grblprobesession.cpp" "${test_source_dir}/grblprobesession.h"
+    "${CMAKE_SOURCE_DIR}/src/grbl/QtGrbl/machine/probesession.h"
     "${test_source_dir}/grblmachinesnapshot.cpp" "${test_source_dir}/grblmachinesnapshot.h"
 )
 

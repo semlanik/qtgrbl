@@ -136,7 +136,7 @@ bool GrblSerial::connectPortName(const QString &name)
                 discardPendingCommands();
                 // No feed hold here: a rejected line while idle would leave
                 // GRBL in Hold. A running job or scan is stopped by its owner
-                // (GrblController holds, then resets once stopped).
+                // (GrblFamilyBackend holds, then resets once stopped).
                 emit commandFinished(command, false);
                 break;
             }

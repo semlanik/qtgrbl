@@ -40,7 +40,7 @@ namespace QtGrbl {
 
 // The serial port and its line queue: one line in flight, each paired with its
 // ok/error, realtime bytes at once, and ownership for sessions and stops. It
-// may run in its own thread with GrblController; its signals carry values, so
+// may run in its own thread with GrblFamilyBackend; its signals carry values, so
 // GrblConnection (the port for QML) and the console follow it from the GUI.
 class GrblSerial : public QObject
 {

@@ -214,7 +214,7 @@ void TestProbingIntegration::probeStoreCompensate()
     file.close();
     m_engine->setFilePath(QUrl::fromLocalFile(filePath).toString());
     const auto previous = m_fake->commands.size();
-    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
+    QSignalSpy estimate(m_engine->controller(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 2, 5000);
     QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
@@ -760,7 +760,7 @@ void TestProbingIntegration::jobProgressWeightedByTime()
     file.write(program);
     file.close();
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
+    QSignalSpy estimate(m_engine->controller(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
@@ -788,7 +788,7 @@ void TestProbingIntegration::shortJobProgressReachesOne()
     file.write("G21 G90 G94 F600\nG1 X1\nG1 X2\nG1 X3\nG1 X4\n");
     file.close();
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
+    QSignalSpy estimate(m_engine->controller(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
@@ -811,7 +811,7 @@ void TestProbingIntegration::jobEstimateTimesRapids()
     file.write("G21 G90\nG0 X10\nG0 X0\n");
     file.close();
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
+    QSignalSpy estimate(m_engine->controller(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
@@ -831,7 +831,7 @@ void TestProbingIntegration::hugeEstimateKeepsProgressFinite()
     file.write("G21\n" + dwell.repeated(40));
     file.close();
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
+    QSignalSpy estimate(m_engine->controller(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
