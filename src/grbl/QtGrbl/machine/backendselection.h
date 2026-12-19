@@ -57,6 +57,8 @@ public:
     }
 
     // Follows backend: forwards the choice, listens to identified() and disconnects.
+    // identified() comes once per connection, so a mismatch is noted once per connection
+    // (GrblConsole::writeNote) without state of its own.
     void attach(MachineBackend *backend);
     void detach();
 
@@ -65,7 +67,7 @@ public:
     void setSelected(const QString &id);
     int selectedIndex() const;
     void setSelectedIndex(int index);
-    QString detected() const { return m_detected; }
+    QString detected() const;
     QString mismatch() const;
 
     // The settings file (tests); defaults to GrblLanguage::settingsPath().
@@ -81,7 +83,7 @@ private:
 
     QString m_settingsPath;
     QString m_selected = QStringLiteral("auto");
-    QString m_detected; // dialect id
+    QString m_detectedId; // MachineIdentity::detectedDialectId; empty while not identified
     QPointer<MachineBackend> m_backend;
 };
 

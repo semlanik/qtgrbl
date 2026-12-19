@@ -50,10 +50,10 @@ public:
     SettingBase(int code, std::string_view name) : m_code(code), m_name(name) { }
     // Names and units are marked for lupdate in grblsettingsmodel.cpp.
     QString name() const { return QCoreApplication::translate("GrblSettingsModel", m_name.data()); }
-    uint8_t code() const { return m_code; }
+    int code() const { return m_code; }
 
 private:
-    uint8_t m_code;
+    int m_code; // $<id>; grblHAL ids exceed 255.
     std::string_view m_name;
 };
 
@@ -147,7 +147,23 @@ class GrblSettingsModel : public QAbstractListModel
 
     Q_PROPERTY(bool hasChanges READ hasChanges NOTIFY hasChangesChanged FINAL)
 public:
-    enum class SettingType : uint8_t { Bool, Int, Float, Mask };
+    // The "type" role: SettingDescriptor::Type's values (static_assert below). Int, Float
+    // and Mask are the former names, kept until plan task I4 updates the delegates.
+    enum class SettingType : uint8_t {
+        Bool,
+        Bitfield,
+        ExclusiveBitfield,
+        RadioButtons,
+        AxisMask,
+        Integer,
+        Decimal,
+        String,
+        Password,
+        IPv4,
+        Int = Integer,
+        Float = Decimal,
+        Mask = Bitfield
+    };
     Q_ENUM(SettingType)
 
     enum class SerializeMode : uint8_t {
@@ -194,3 +210,11 @@ private:
     std::unique_ptr<SettingsRawData> m_data;
 };
 } // namespace QtGrbl
+
+static_assert(int(QtGrbl::GrblSettingsModel::SettingType::IPv4)
+                      == int(QtGrbl::SettingDescriptor::Type::IPv4)
+                      && int(QtGrbl::GrblSettingsModel::SettingType::Integer)
+                      == int(QtGrbl::SettingDescriptor::Type::Integer)
+                      && int(QtGrbl::GrblSettingsModel::SettingType::Bitfield)
+                      == int(QtGrbl::SettingDescriptor::Type::Bitfield),
+              "GrblSettingsModel::SettingType must equal SettingDescriptor::Type");

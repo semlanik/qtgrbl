@@ -819,4 +819,10 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
     statistics.hasExtents = true;
 }
 
+// Wave 0 stub (contract only).
+void GCodeStatisticsBuilder::setJobRules(const JobRules &rules)
+{
+    m_rules = rules;
+}
+
 } // namespace QtGrbl

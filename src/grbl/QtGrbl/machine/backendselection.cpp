@@ -75,6 +75,11 @@ void BackendSelection::setSelectedIndex(int index)
         setSelected(choices.at(index).id);
 }
 
+QString BackendSelection::detected() const
+{
+    return {};
+}
+
 QString BackendSelection::mismatch() const
 {
     return {};

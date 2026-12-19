@@ -35,6 +35,8 @@ PolicyStateMachine {
     property var engine: GrblEngine
     property int portReadyDelay: 3000
     property int statusDelay: 1000
+    // Wave 0: declared for the tests; the identify state (plan I5) uses it.
+    property int identifyDelay: 2000
     property int settingsDelay: 1000
     property int initializationTimeout: 10000
     property string connectionError: ""

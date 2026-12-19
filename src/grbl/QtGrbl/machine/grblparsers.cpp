@@ -25,7 +25,10 @@
 
 #include "grblparsers.h"
 
-// Wave 0 stub (contract only); the parsers are implemented by plan task I1.
+#include "qtgrblcommon.h"
+
+// Wave 0: the parsers are stubs (plan task I1); the WCS words and the job line check are
+// implemented, so job rules (plan task I3) do not wait for I1.
 
 namespace QtGrbl::GrblParsers {
 
@@ -40,8 +43,31 @@ std::optional<std::pair<int, CodeText>> parseCodeDescription(QByteArrayView, cha
     return std::nullopt;
 }
 QByteArray formatJog(const JogRequest &) { return {}; }
-QByteArray wcsWord(int) { return {}; }
-std::optional<int> wcsFromWord(QByteArrayView) { return std::nullopt; }
-bool jobLineRefused(const QByteArray &, const QByteArray &, const JobRules &) { return false; }
+
+QByteArray wcsWord(int system)
+{
+    if (system >= 54 && system <= 59)
+        return 'G' + QByteArray::number(system);
+    if (system >= 591 && system <= 593)
+        return "G59." + QByteArray::number(system - 590);
+    return {};
+}
+
+std::optional<int> wcsFromWord(QByteArrayView word)
+{
+    if (word.startsWith('G') || word.startsWith('g'))
+        word = word.sliced(1);
+    if (word.size() == 2 && word.at(0) == '5' && word.at(1) >= '4' && word.at(1) <= '9')
+        return 50 + (word.at(1) - '0');
+    if (word.size() == 4 && word.startsWith("59.") && word.at(3) >= '1' && word.at(3) <= '3')
+        return 590 + (word.at(3) - '0');
+    return std::nullopt;
+}
+
+bool jobLineRefused(const QByteArray &raw, const QByteArray &cleaned, const JobRules &rules)
+{
+    return cleaned.size() + 1 > qsizetype(rules.commandLimit)
+            || grblEffectiveLength(cleaned) > rules.lineLimit || raw.contains('\0');
+}
 
 } // namespace QtGrbl::GrblParsers

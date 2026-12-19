@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include "../machine/machinetypes.h"
 #include "grblmachinesnapshot.h"
 #include "grblnumeric.h"
 #include "qtgrblcommon.h"
@@ -199,6 +200,9 @@ public:
 class GCodeStatisticsBuilder
 {
 public:
+    // What the controller accepts; GRBL 1.1's rules by default. Call before addLine()
+    // (Wave 0 stub; plan I3).
+    void setJobRules(const QtGrbl::JobRules &rules);
     void addLine(const QByteArray &raw);
     // Bytes in the file; the line reader does not count them.
     void setFileSize(qint64 size) { m_statistics.fileSize = size; }
@@ -229,6 +233,7 @@ private:
     double m_feed = 0; // Modal F, mm/min; 0 until the first F under G94.
     Numeric::Position m_rapidRates{ }; // mm/min per axis; 0 keeps rapids at 0 s.
     double m_lastLineSeconds = 0;
+    QtGrbl::JobRules m_rules;
 };
 
 } // namespace QtGrbl
