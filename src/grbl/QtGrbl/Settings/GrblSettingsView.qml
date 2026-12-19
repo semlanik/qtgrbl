@@ -52,22 +52,31 @@ Popup {
         }
     }
 
-    // Bitfields and axis masks with labels: a check box per bit; radio
-    // buttons: a choice of the labels. Without labels (GRBL's masks) the value
-    // is a number field.
+    // SettingIntView's limits are 32-bit ints; a grblHAL descriptor may give
+    // more (a uint32 mask): clamped, or the validator would refuse every value.
+    function intLimit(value) {
+        return Math.min(2147483647, Math.max(-2147483648, value))
+    }
+
+    // Bitfields and axis masks with labels: the name, then a check box per bit
+    // wrapping to the row's width (grblHAL's $10 has twelve); radio buttons: a
+    // choice of the labels beside the name. Without labels (GRBL's masks) the
+    // value is a number field.
     component SettingOptionsView: Item {
         id: optionsView
         required property var model
         readonly property bool labelled: model.options.length > 0
+        readonly property bool radio: model.type === GrblSettingsModel.RadioButtons
         readonly property bool exclusive: model.type === GrblSettingsModel.ExclusiveBitfield
         readonly property int bits: parseInt(model.data.value) || 0
-        height: 50
+        implicitHeight: labelled && !radio ? Math.max(50, bitsColumn.implicitHeight) : 50
+        height: implicitHeight
 
         SettingIntView {
             anchors.fill: parent
             visible: !optionsView.labelled
-            minimum: optionsView.model.minimum ?? 0
-            maximum: optionsView.model.maximum ?? 2147483647
+            minimum: root.intLimit(optionsView.model.minimum ?? 0)
+            maximum: root.intLimit(optionsView.model.maximum ?? 2147483647)
             name: optionsView.model.data.name
             value: optionsView.model.data.value
             enabled: optionsView.model.isValid
@@ -80,7 +89,7 @@ Popup {
             }
         }
         Label {
-            visible: optionsView.labelled
+            visible: optionsView.labelled && optionsView.radio
             text: optionsView.model.data.name
             anchors {
                 left: parent.left
@@ -89,50 +98,85 @@ Popup {
         }
         RoundButton {
             anchors {
-                right: optionsRow.left
+                right: choice.left
                 verticalCenter: parent.verticalCenter
             }
             icon.source: "qrc:/qtgrbl/res/reload-48.png"
-            visible: optionsView.labelled && optionsView.model.isChanged
+            visible: optionsView.labelled && optionsView.radio && optionsView.model.isChanged
             onClicked: optionsView.model.userValue = null
         }
-        Row {
-            id: optionsRow
-            visible: optionsView.labelled
+        ComboBox {
+            id: choice
+            visible: optionsView.labelled && optionsView.radio
             enabled: optionsView.model.isValid
-            spacing: 6
             anchors {
                 right: parent.right
                 rightMargin: 100
                 verticalCenter: parent.verticalCenter
             }
-            ComboBox {
-                visible: optionsView.model.type === GrblSettingsModel.RadioButtons
-                model: visible ? optionsView.model.options : []
-                currentIndex: optionsView.bits
-                onActivated: function (index) {
-                    optionsView.model.userValue = index
+            model: visible ? optionsView.model.options : []
+            currentIndex: optionsView.bits
+            onActivated: function (index) {
+                optionsView.model.userValue = index
+            }
+        }
+        Column {
+            id: bitsColumn
+            visible: optionsView.labelled && !optionsView.radio
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+            }
+            topPadding: 6
+            bottomPadding: 6
+            spacing: 2
+            Item {
+                width: bitsColumn.width
+                height: Math.max(bitsName.implicitHeight, bitsReset.implicitHeight)
+                Label {
+                    id: bitsName
+                    text: optionsView.model.data.name
+                    anchors {
+                        left: parent.left
+                        verticalCenter: parent.verticalCenter
+                    }
+                }
+                RoundButton {
+                    id: bitsReset
+                    anchors {
+                        right: parent.right
+                        rightMargin: 100
+                        verticalCenter: parent.verticalCenter
+                    }
+                    icon.source: "qrc:/qtgrbl/res/reload-48.png"
+                    visible: optionsView.model.isChanged
+                    onClicked: optionsView.model.userValue = null
                 }
             }
-            Repeater {
-                model: optionsView.model.type === GrblSettingsModel.RadioButtons
-                       ? [] : optionsView.model.options
-                CheckBox {
-                    required property int index
-                    required property string modelData
-                    text: modelData
-                    // Shows the model's value; a click asks for the new one.
-                    checkable: false
-                    checked: (optionsView.bits & (1 << index)) !== 0
-                    // An exclusive bitfield (grblHAL): the first bit enables
-                    // the others.
-                    enabled: !optionsView.exclusive || index === 0
-                             || (optionsView.bits & 1) !== 0
-                    onClicked: {
-                        let bits = optionsView.bits ^ (1 << index)
-                        if (optionsView.exclusive && (bits & 1) === 0)
-                            bits = 0
-                        optionsView.model.userValue = bits
+            Flow {
+                width: bitsColumn.width
+                enabled: optionsView.model.isValid
+                spacing: 6
+                Repeater {
+                    model: bitsColumn.visible ? optionsView.model.options : []
+                    CheckBox {
+                        required property int index
+                        required property string modelData
+                        text: modelData
+                        // Shows the model's value; a click asks for the new one.
+                        checkable: false
+                        checked: (optionsView.bits & (1 << index)) !== 0
+                        // An exclusive bitfield (grblHAL): the first bit enables
+                        // the others.
+                        enabled: !optionsView.exclusive || index === 0
+                                 || (optionsView.bits & 1) !== 0
+                        onClicked: {
+                            let bits = optionsView.bits ^ (1 << index)
+                            if (optionsView.exclusive && (bits & 1) === 0)
+                                bits = 0
+                            optionsView.model.userValue = bits
+                        }
                     }
                 }
             }
@@ -192,8 +236,8 @@ Popup {
                     SettingIntView {
                         width: settingList.width
                         // As GrblSettingsModel::setData() checks them.
-                        minimum: model.minimum ?? -2147483648
-                        maximum: model.maximum ?? 2147483647
+                        minimum: root.intLimit(model.minimum ?? -2147483648)
+                        maximum: root.intLimit(model.maximum ?? 2147483647)
                         name: model.data.name
                         value: model.data.value
                         unit: model.data.unit

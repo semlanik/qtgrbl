@@ -32,6 +32,7 @@
 #include "grbllanguage.h"
 #include "grblsettingsmodel.h"
 #include "grblgcodestate.h"
+#include "grblparsers.h"
 #include "grblstatus.h"
 #include "statepolicy.h"
 #include "support/fakebackend.h"
@@ -482,6 +483,7 @@ private slots:
     void settingsTextRefusesCleanedLines_data();
     void settingsTextRefusesCleanedLines();
     void settingsDescriptorDelegates();
+    void settingsGrblHalLayout();
 
 private:
     QString currentState() const { return machine->property("currentState").toString(); }
@@ -3772,6 +3774,124 @@ void TestStateMachine::settingsDescriptorDelegates()
             QCOMPARE(validator->property("top").toDouble(), 99.5);
             QCOMPARE(validator->property("decimals").toInt(), 2);
         }
+    }
+}
+// grblHAL's labelled bitfields ($10: twelve labels, $22: eight) in the settings dialog: the
+// name on top, every check box below it and inside the row's width, the row as high as its
+// wrapped boxes; a radio button choice ($32) stays on one row. Integer limits beyond 32 bits
+// (a uint32 maximum) reach the int field's validator clamped, not wrapped negative.
+void TestStateMachine::settingsGrblHalLayout()
+{
+    auto *model = QtGrbl::GrblEngine::instance()->settings();
+    const auto restore = qScopeGuard([model] {
+        model->setDescriptors(QtGrbl::grblBuiltInSettings(), { });
+        model->clear();
+    });
+    QFile file(QStringLiteral(QTGRBL_GRBLHAL_DATA_DIR "/es.txt"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QList<QtGrbl::SettingDescriptor> descriptors;
+    for (const auto &line : file.readAll().split('\n')) {
+        if (const auto setting = QtGrbl::GrblParsers::parseSettingDescription(line.trimmed()))
+            descriptors << *setting;
+    }
+    QtGrbl::SettingDescriptor wide;
+    wide.id = 998;
+    wide.name = QStringLiteral("Wide integer");
+    wide.type = SettingType::Integer;
+    wide.minimum = -1e10;
+    wide.maximum = 4294967295.0;
+    QtGrbl::SettingDescriptor mask = wide;
+    mask.id = 999;
+    mask.name = QStringLiteral("Wide mask");
+    mask.type = SettingType::Bitfield;
+    mask.minimum.reset();
+    descriptors << wide << mask;
+    model->setDescriptors(descriptors, { });
+    model->applySetting({ 10, "511" });
+    model->applySetting({ 22, "5" });
+    model->applySetting({ 32, "1" });
+
+    auto object = createMainWindow();
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    QVERIFY(object);
+    auto *dialog = object->findChild<QObject *>("settingsDialog");
+    QVERIFY(dialog);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    const auto close = qScopeGuard([dialog] { QMetaObject::invokeMethod(dialog, "close"); });
+    std::function<void(QQuickItem *, QList<QQuickItem *> &)> collect =
+            [&collect](QQuickItem *item, QList<QQuickItem *> &items) {
+                if (!item)
+                    return;
+                items.append(item);
+                for (auto *child : item->childItems())
+                    collect(child, items);
+            };
+    QList<QQuickItem *> content;
+    collect(dialog->property("contentItem").value<QQuickItem *>(), content);
+    QQuickItem *list = nullptr;
+    for (auto *item : content) {
+        if (item->inherits("QQuickListView"))
+            list = item;
+    }
+    QVERIFY(list);
+    const auto delegateOf = [list, model](int id) {
+        QQuickItem *delegate = nullptr;
+        const int row = settingRow(*model, id);
+        QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, row), Q_ARG(int, 0));
+        QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, delegate),
+                                  Q_ARG(int, row));
+        return delegate;
+    };
+    for (const int id : { 10, 22 }) {
+        const auto setting = std::find_if(descriptors.cbegin(), descriptors.cend(),
+                                          [id](const auto &item) { return item.id == id; });
+        QVERIFY(setting != descriptors.cend());
+        QQuickItem *delegate = nullptr;
+        QTRY_VERIFY((delegate = delegateOf(id)) != nullptr);
+        QTRY_VERIFY2(delegate->height() > 50, qPrintable(setting->name));
+        // The shown name: GRBL's own (translated) for the ids of its table.
+        const auto shown = settingField(*model, settingRow(*model, id), "name").toString();
+        QList<QQuickItem *> items;
+        collect(delegate, items);
+        QQuickItem *name = nullptr;
+        QList<QQuickItem *> boxes;
+        for (auto *item : std::as_const(items)) {
+            if (!item->isVisible())
+                continue;
+            if (item->inherits("QQuickCheckBox"))
+                boxes << item;
+            else if (item->property("text").toString() == shown)
+                name = item;
+        }
+        QVERIFY2(name, qPrintable(shown));
+        QCOMPARE(boxes.size(), setting->options.size());
+        const auto nameRect = name->mapRectToItem(delegate, name->boundingRect());
+        for (auto *box : std::as_const(boxes)) {
+            const auto rect = box->mapRectToItem(delegate, box->boundingRect());
+            const auto label = box->property("text").toString();
+            QVERIFY2(rect.left() >= 0 && rect.right() <= delegate->width() + 0.5,
+                     qPrintable(label));
+            QVERIFY2(rect.top() >= nameRect.bottom() - 0.5, qPrintable(label));
+            QVERIFY2(rect.bottom() <= delegate->height() + 0.5, qPrintable(label));
+        }
+    }
+    QQuickItem *mode = nullptr;
+    QTRY_VERIFY((mode = delegateOf(32)) != nullptr);
+    QCOMPARE(mode->height(), 50.0);
+    for (const auto &[id, bottom] : { std::pair{ 998, -2147483648.0 }, std::pair{ 999, 0.0 } }) {
+        QQuickItem *delegate = nullptr;
+        QTRY_VERIFY((delegate = delegateOf(id)) != nullptr);
+        QList<QQuickItem *> items;
+        collect(delegate, items);
+        QObject *validator = nullptr;
+        for (auto *item : std::as_const(items)) {
+            if (!validator && item->isVisible())
+                validator = item->property("validator").value<QObject *>();
+        }
+        QVERIFY2(validator, qPrintable(QString::number(id)));
+        QCOMPARE(validator->property("bottom").toDouble(), bottom);
+        QCOMPARE(validator->property("top").toDouble(), 2147483647.0);
     }
 }
 int main(int argc, char **argv)
