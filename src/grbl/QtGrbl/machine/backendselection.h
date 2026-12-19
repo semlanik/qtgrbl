@@ -57,8 +57,9 @@ public:
     }
 
     // Follows backend: forwards the choice, listens to identified() and disconnects.
-    // identified() comes once per connection, so a mismatch is noted once per connection
-    // (GrblConsole::writeNote) without state of its own.
+    // A mismatch is noted (GrblConsole::writeNote) on the first identified() of a connection:
+    // m_detectedId is empty then, and disconnect clears it, so a re-identification after a
+    // controller reset does not note it again.
     void attach(MachineBackend *backend);
     void detach();
 

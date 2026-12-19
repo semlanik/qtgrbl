@@ -1248,8 +1248,12 @@ void DialectTest::grblDialectHoldsMotion()
 
 void DialectTest::grblDialectStoppedForReset()
 {
-    // GrblController::receiveStopResponse(): Hold:0, Door:0 and Door:1 are stopped.
+    // GrblController::receiveStopResponse(): Hold:0, Door:0 and Door:1 are stopped, and
+    // nothing moves in Check or Sleep.
     const auto &dialect = grbl11Dialect();
+    QVERIFY(dialect.stoppedForReset("Check", -1));
+    QVERIFY(dialect.stoppedForReset("Sleep", -1));
+    QVERIFY(!dialect.stoppedForReset("Idle", -1));
     QVERIFY(dialect.stoppedForReset("Hold", 0));
     QVERIFY(!dialect.stoppedForReset("Hold", 1));
     QVERIFY(dialect.stoppedForReset("Door", 0));
@@ -1464,6 +1468,9 @@ void DialectTest::grblHalDialectStoppedForReset()
     QVERIFY(dialect.stoppedForReset("Hold", 0));
     QVERIFY(!dialect.stoppedForReset("Hold", 1));
     QVERIFY(dialect.stoppedForReset("Tool", -1));
+    QVERIFY(dialect.stoppedForReset("Check", -1));
+    QVERIFY(dialect.stoppedForReset("Sleep", -1));
+    QVERIFY(!dialect.stoppedForReset("Idle", -1));
     QVERIFY(dialect.stoppedForReset("Door", 0));
     QVERIFY(dialect.stoppedForReset("Door", 1));
     QVERIFY(!dialect.stoppedForReset("Run", -1));
