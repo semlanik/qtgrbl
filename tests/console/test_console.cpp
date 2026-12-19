@@ -94,6 +94,20 @@ private slots:
         QVERIFY(QString::fromUtf8(console->serialize()).trimmed().endsWith(u" < "_s + note));
     }
 
+    // The saved log marks the status poll as sent and its report as received.
+    void savedLogKeepsStatusDirection()
+    {
+        auto *console = GrblConsole::instance();
+        console->setNoStatus(false);
+        console->writeCommand("?", true);
+        console->writeResponse("<Idle|MPos:0.000,0.000,0.000|FS:0,0>", true);
+        console->setNoStatus(true);
+        const auto lines = console->serialize().split('\n');
+        QVERIFY(lines.size() >= 2);
+        QVERIFY(lines[0].endsWith(" > ?"));
+        QVERIFY(lines[1].endsWith(" < <Idle|MPos:0.000,0.000,0.000|FS:0,0>"));
+    }
+
     // The QML delegate reads the roles type, timestamp and log.
     void exposesRecordsAsRoles()
     {

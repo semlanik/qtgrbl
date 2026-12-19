@@ -106,10 +106,11 @@ private:
     struct Record
     {
         GrblConsoleRecord::Type type;
+        bool sent; // To the controller: a Status record can be either way.
         QDateTime timestamp;
         QString log;
     };
-    void addRecord(GrblConsoleRecord::Type type, const QString &log);
+    void addRecord(GrblConsoleRecord::Type type, bool sent, const QString &log);
     std::deque<Record> m_records;
     std::list<QString> m_inputHistory;
     std::list<QString>::const_iterator m_inputHistoryPointer;

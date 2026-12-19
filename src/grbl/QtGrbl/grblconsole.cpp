@@ -67,7 +67,7 @@ QHash<int, QByteArray> GrblConsole::roleNames() const
 // Keeps the newest MaxRecords records: with status reports shown a session
 // would otherwise grow the log without limit. A deque drops the oldest
 // TrimRecords without moving the rest.
-void GrblConsole::addRecord(GrblConsoleRecord::Type type, const QString &log)
+void GrblConsole::addRecord(GrblConsoleRecord::Type type, bool sent, const QString &log)
 {
     if (m_records.size() >= MaxRecords) {
         beginRemoveRows(QModelIndex(), 0, TrimRecords - 1);
@@ -76,7 +76,7 @@ void GrblConsole::addRecord(GrblConsoleRecord::Type type, const QString &log)
     }
     const int row = count();
     beginInsertRows(QModelIndex(), row, row);
-    m_records.push_back({ type, QDateTime::currentDateTime(), log });
+    m_records.push_back({ type, sent, QDateTime::currentDateTime(), log });
     endInsertRows();
     emit countChanged();
 }
@@ -86,7 +86,7 @@ void GrblConsole::writeCommand(const QByteArray &command, bool isStatus)
 {
     if (isStatus && m_noStatus)
         return;
-    addRecord(isStatus ? GrblConsoleRecord::Status : GrblConsoleRecord::Command,
+    addRecord(isStatus ? GrblConsoleRecord::Status : GrblConsoleRecord::Command, true,
               QString::fromLatin1(command));
 }
 
@@ -94,7 +94,7 @@ void GrblConsole::writeResponse(const QByteArray &response, bool isStatus)
 {
     if (isStatus && m_noStatus)
         return;
-    addRecord(isStatus ? GrblConsoleRecord::Status : GrblConsoleRecord::Response,
+    addRecord(isStatus ? GrblConsoleRecord::Status : GrblConsoleRecord::Response, false,
               QString::fromLatin1(response));
 }
 
@@ -112,7 +112,7 @@ QByteArray GrblConsole::serialize() const
     out.reserve(qsizetype(m_records.size()) * 64);
     for (const Record &record : m_records) {
         out += record.timestamp.toString(u"yyyy-MM-dd hh:mm:ss.zzz").toLatin1();
-        out += record.type == GrblConsoleRecord::Command ? " > " : " < ";
+        out += record.sent ? " > " : " < ";
         // Records hold the serial bytes as Latin-1. Realtime commands (0x18,
         // 0x85...) and stray CRs would break the one-record-per-line format,
         // so every byte outside printable ASCII is written as \xNN. Only the
@@ -243,5 +243,5 @@ void GrblConsole::detach()
 // Shown as a received line: nothing goes to the controller, and noStatus does not hide it.
 void GrblConsole::writeNote(const QString &text)
 {
-    addRecord(GrblConsoleRecord::Response, text);
+    addRecord(GrblConsoleRecord::Response, false, text);
 }

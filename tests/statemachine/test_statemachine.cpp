@@ -35,6 +35,8 @@
 #include "grblstatus.h"
 #include "statepolicy.h"
 #include "support/fakebackend.h"
+#include "machinebackendhost.h"
+#include "machinebackendregistry.h"
 #include <QElapsedTimer>
 #include <QEvent>
 #include <QFontDatabase>
@@ -511,6 +513,9 @@ void TestStateMachine::initTestCase()
     QStandardPaths::setTestModeEnabled(true);
     StatePolicyCollection::instance();
     qml = std::make_unique<QQmlEngine>();
+    auto *host = new QtGrbl::MachineBackendHost(qml.get());
+    host->setFacades(QtGrbl::GrblEngine::instance(), nullptr, nullptr);
+    host->start(QtGrbl::MachineBackendRegistry::create("grbl-family"), false);
     warnings = std::make_unique<QSignalSpy>(qml.get(), &QQmlEngine::warnings);
 }
 void TestStateMachine::init()
