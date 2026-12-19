@@ -637,10 +637,13 @@ void GrblEngine::setActivity(GrblActivity::Activity activity)
 void GrblEngine::setIdentity(const MachineIdentity &identity)
 {
     // Both mappers follow the identified dialect: its own texts, then the
-    // connection's enumerated ones.
+    // connection's enumerated ones, which come after this (codesDescribed). An
+    // identification again (a reboot) may bring firmware without them.
     const auto *dialect = grblDialect(identity.dialectId);
     GrblErrorCodeMapper::instance()->setDialect(dialect);
+    GrblErrorCodeMapper::instance()->clearDescriptions();
     GrblAlarmCodeMapper::instance()->setDialect(dialect);
+    GrblAlarmCodeMapper::instance()->clearDescriptions();
     m_identified = true;
     m_firmware = QStringList{ identity.firmware, identity.version }.join(u' ').trimmed();
     emit identifiedChanged();

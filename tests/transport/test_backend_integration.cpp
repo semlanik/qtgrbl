@@ -110,6 +110,8 @@ private slots:
     void grblIdentifyErrorStillIdentifies();
     void grblIdentifyTimeoutKeepsOrder();
     void grblRebootIdentifiesBeforeRefresh();
+    void grblIdentifyLostReplyFallsBack();
+    void grblIdentifyAlarmRetries();
 
     void grblHalConnectOrder();
     void grblHalIdentifiesInAlarm();
@@ -124,6 +126,7 @@ private slots:
     void grblHalStopDuringToolResets();
     void grblHalReconnectGrblClearsIdentity();
     void grblHalMismatchNotedOncePerConnection();
+    void grblHalRebootIntoGrblDropsEnumerations();
 
 private:
     // Opens the simulator's port through the backend, as GrblConnection does, and lets a
@@ -351,6 +354,49 @@ void TestBackendIntegration::grblRebootIdentifiesBeforeRefresh()
     m_fake->heldReplies.clear();
     m_fake->reboot(); // Drops the held $$ unanswered.
     CHECKED(expectCommands(GrblHandshake));
+}
+
+// $I's reply never comes (its newline lost) while status reports go on: the backend's
+// identification deadline completes the line with a newline, whose ok identifies without
+// build info; the waiting settings and modal state follow in order.
+void TestBackendIntegration::grblIdentifyLostReplyFallsBack()
+{
+    constexpr int IdentifyTimeout = 3000; // GrblFamilyBackend's.
+    m_fake->heldReplies = { "$I" };
+    QSignalSpy identified(m_backend, &MachineBackend::identified);
+    CHECKED(openPort());
+    CHECKED(handshake());
+    CHECKED(expectCommands({ "$I" }));
+    QVERIFY(identified.isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(identified.size(), 1, IdentifyTimeout + Timeout);
+    const auto identity = lastArgument<MachineIdentity>(identified);
+    QCOMPARE(identity.dialectId, QStringLiteral("grbl"));
+    QVERIFY(identity.build.isEmpty());
+    CHECKED(expectCommands({ "$I", "", "$$", "$G" }));
+    QTRY_VERIFY_WITH_TIMEOUT(m_engine->identified(), Timeout);
+    QTRY_VERIFY_WITH_TIMEOUT(m_engine->settingsLoaded(), Timeout);
+}
+
+// An alarm interrupting $I fails it without refusing it: no identity until the unlock's
+// reset, then $I again (a grblHAL without a banner stays grblHAL).
+void TestBackendIntegration::grblIdentifyAlarmRetries()
+{
+    m_fake->dialect = SimulatedGrbl::Dialect::GrblHal;
+    m_fake->heldReplies = { "$I" };
+    QSignalSpy identified(m_backend, &MachineBackend::identified);
+    CHECKED(openPort());
+    CHECKED(handshake());
+    CHECKED(expectCommands({ "$I" }));
+    m_fake->raiseAlarm(1);
+    QTRY_COMPARE_WITH_TIMEOUT(m_backend->transportStatus(), TransportStatus::Alarm, Timeout);
+    QTest::qWait(Settle);
+    QVERIFY(identified.isEmpty());
+    m_fake->heldReplies.clear();
+    m_fake->commands.clear();
+    m_backend->clearAlarm(); // The user's unlock: a reset, then its banner.
+    QTRY_COMPARE_WITH_TIMEOUT(identified.size(), 1, Timeout);
+    QCOMPARE(lastArgument<MachineIdentity>(identified).dialectId, QStringLiteral("grblhal"));
+    QCOMPARE(m_fake->commands.first(), QByteArray("$I"));
 }
 
 // grblHAL without a banner: $I, the three enumerations, $ES, $$, $G, each once, even when
@@ -647,6 +693,38 @@ void TestBackendIntegration::grblHalMismatchNotedOncePerConnection()
     CHECKED(handshake());
     CHECKED(expectCommands(GrblHandshake));
     QTRY_COMPARE_WITH_TIMEOUT(consoleRecords(note), 2, Timeout);
+}
+
+// A reboot interrupts the enumerations ($ES half read) and the board comes back as GRBL 1.1:
+// nothing read by the abandoned enumerations, nor the previous connection's code texts,
+// describes the GRBL board.
+void TestBackendIntegration::grblHalRebootIntoGrblDropsEnumerations()
+{
+    CHECKED(connectIdentified(SimulatedGrbl::Dialect::GrblHal));
+    QTRY_COMPARE_WITH_TIMEOUT(GrblAlarmCodeMapper::instance()->getString(19),
+                              QStringLiteral("Modbus exception"), Timeout);
+    m_fake->commands.clear();
+    m_fake->heldReplies = { "$ES" };
+    m_fake->reboot();
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$ES"), Timeout);
+    // The first descriptor of $ES, then the reboot.
+    m_fake->reply("[SETTING:300|60|Hostname||7|x(64)|||1|0]\r\n");
+    QTest::qWait(Settle);
+    QSignalSpy identified(m_backend, &MachineBackend::identified);
+    QSignalSpy described(m_backend, &MachineBackend::settingsDescribed);
+    m_fake->heldReplies.clear();
+    m_fake->commands.clear();
+    m_fake->dialect = SimulatedGrbl::Dialect::Grbl11;
+    m_fake->reboot();
+    QTRY_COMPARE_WITH_TIMEOUT(identified.size(), 1, Timeout);
+    QCOMPARE(lastArgument<MachineIdentity>(identified).dialectId, QStringLiteral("grbl"));
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$G"), Timeout);
+    QTest::qWait(Settle);
+    QVERIFY(!described.isEmpty());
+    QVERIFY(!hasDescriptor(lastArgument<QList<SettingDescriptor>>(described), 300));
+    QTRY_VERIFY_WITH_TIMEOUT(GrblAlarmCodeMapper::instance()->getString(19)
+                                     != QStringLiteral("Modbus exception"),
+                             Timeout);
 }
 
 int main(int argc, char **argv)

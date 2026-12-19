@@ -55,6 +55,9 @@ constexpr int ShutdownStopTimeout = 3000;
 constexpr int LineTimeout = 300000;
 // A snapshot query must be answered within this time.
 constexpr int QueryTimeout = 10000;
+// $I and the enumerations answer at once in Idle or Alarm: silent this long (each
+// reply line restarts it) while status reports still come, the line's newline was lost.
+constexpr int IdentifyTimeout = 3000;
 // GRBL acknowledges a line once it is planned, not run: up to this many lines
 // before it wait in the planner (BLOCK_BUFFER_SIZE - 1 in GRBL 1.1h).
 constexpr qsizetype PlannedLines = 15;
@@ -81,6 +84,13 @@ bool endsProgram(const QByteArray &line)
                                         QRegularExpression::CaseInsensitiveOption);
     return !line.startsWith('$') && end.match(QString::fromLatin1(line).remove(' ')).hasMatch();
 }
+// The identification's queries: $I and grblHAL's enumerations.
+bool isIdentifyQuery(const QByteArray &command)
+{
+    const auto line = command.trimmed();
+    return line == "$I" || line == "$EA" || line == "$EE" || line == "$EG" || line == "$ES";
+}
+
 bool sameParameters(const QtGrbl::MachineParameters &a, const QtGrbl::MachineParameters &b)
 {
     return a.reportInches == b.reportInches && a.softLimits == b.softLimits
@@ -122,6 +132,18 @@ GrblFamilyBackend::GrblFamilyBackend(QObject *parent)
         // line so its reply arrives (on the next status reply). A reset
         // would also free it but clears the G92 offset (gc_init()).
         if (querying && m_serial->status() == GrblSerial::Status::Busy) {
+            m_resyncing = true;
+            send(QByteArray("?"), CommandPriority::Realtime);
+        }
+    });
+    m_identifyTimeout.setSingleShot(true);
+    m_identifyTimeout.setInterval(IdentifyTimeout);
+    connect(&m_identifyTimeout, &QTimer::timeout, this, [this] {
+        // Resynchronised as a timed-out snapshot query is: the next Idle or Alarm
+        // report completes the line, and its ok ends the step's command.
+        if ((m_identifyStep == IdentifyStep::BuildInfo
+             || m_identifyStep == IdentifyStep::Enumerations)
+            && m_serial->status() == GrblSerial::Status::Busy) {
             m_resyncing = true;
             send(QByteArray("?"), CommandPriority::Realtime);
         }
@@ -195,11 +217,14 @@ GrblFamilyBackend::GrblFamilyBackend(QObject *parent)
         if (m_identifyStep == IdentifyStep::BuildInfo
             || m_identifyStep == IdentifyStep::Enumerations) {
             m_identifyStep = IdentifyStep::Pending;
+            clearEnumerations();
         }
     });
     connect(serial, &GrblSerial::replyReceived, this, &GrblFamilyBackend::receiveReply);
     // The console's records; a status request goes out as a bare '?'.
     connect(serial, &GrblSerial::commandSent, this, [this](const QByteArray &command) {
+        if (identifying() && isIdentifyQuery(command))
+            m_identifyTimeout.start();
         emit commandSent(command, command == "?");
     });
     connect(serial, &GrblSerial::statusChanged, this, [this](GrblSerial::Status status) {
@@ -470,7 +495,10 @@ void GrblFamilyBackend::commandFinished(const QByteArray &command, bool success)
     if (m_identifyStep == IdentifyStep::BuildInfo) {
         // A refused $I identifies with no build info, not asked again; any other failure
         // discarded the queue, the $I with it.
-        if (command.trimmed() == "$I")
+        // An alarm also fails the $I it interrupts: asked again once unlocked (the
+        // unlock's reset banner), only an error: reply refuses it.
+        const bool interrupted = !success && m_serial->status() == GrblSerial::Status::Alarm;
+        if (command.trimmed() == "$I" && !interrupted)
             finishIdentify();
         else if (!success)
             m_identifyStep = IdentifyStep::Pending;
@@ -485,6 +513,7 @@ void GrblFamilyBackend::commandFinished(const QByteArray &command, bool success)
                 finishEnumerations();
         } else if (!success) {
             m_identifyStep = IdentifyStep::Pending;
+            clearEnumerations();
         }
     }
     // A refused setting write discarded the queued rest of an Apply, its $$
@@ -961,6 +990,7 @@ void GrblFamilyBackend::receiveReply(const GrblResponse &reply)
         if (m_identifyStep == IdentifyStep::BuildInfo
             || m_identifyStep == IdentifyStep::Enumerations) {
             m_identifyStep = IdentifyStep::Pending;
+            clearEnumerations();
         }
         // A reset restores GRBL's default modal state. GrblSerial clears its
         // queue for the welcome line after this signal, so query afterwards.
@@ -1001,6 +1031,8 @@ void GrblFamilyBackend::receiveReply(const GrblResponse &reply)
         break;
     case Kind::Feedback:
         // $I's and the enumerations' replies come before their ok.
+        if (identifying() && m_identifyTimeout.isActive())
+            m_identifyTimeout.start();
         if (m_identifyStep == IdentifyStep::BuildInfo)
             m_buildInfo.append(reply.line().toByteArray());
         else if (m_identifyStep == IdentifyStep::Enumerations)
@@ -1217,11 +1249,7 @@ void GrblFamilyBackend::forgetConnection()
     m_identifyStep = IdentifyStep::None;
     m_buildInfo.clear();
     m_banner.clear();
-    m_enumerations.clear();
-    m_errorTexts.clear();
-    m_alarmTexts.clear();
-    m_settingDescriptors.clear();
-    m_settingGroups.clear();
+    clearEnumerations();
     m_waitingQueries.clear();
     m_axisCount = 3;
     m_settingValues.clear();
@@ -1275,6 +1303,7 @@ void GrblFamilyBackend::sendIdentify()
 
 void GrblFamilyBackend::finishIdentify()
 {
+    clearEnumerations();
     const auto buildInfo = std::exchange(m_buildInfo, { });
     // What the firmware says it is, whatever the choice: its build info, else the banner
     // of this connection; nothing for a refused $I without a banner.
@@ -1316,7 +1345,6 @@ void GrblFamilyBackend::finishIdentify()
         requestSettings();
         refreshGCodeState();
     }
-    m_enumerations.clear();
     if (m_capabilities.codeDescriptions)
         m_enumerations << "$EA" << "$EE";
     if (m_capabilities.settingDescriptions)
@@ -1356,6 +1384,15 @@ void GrblFamilyBackend::finishEnumerations()
     if (!settings.isEmpty())
         emit settingsDescribed(settings, groups);
     sendWaitingQueries();
+}
+
+void GrblFamilyBackend::clearEnumerations()
+{
+    m_enumerations.clear();
+    m_errorTexts.clear();
+    m_alarmTexts.clear();
+    m_settingDescriptors.clear();
+    m_settingGroups.clear();
 }
 
 void GrblFamilyBackend::waitFor(Query query)
