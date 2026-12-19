@@ -6,12 +6,13 @@ source files. Most tasks should not require loading this whole directory.
 
 | Note | Scope |
 | --- | --- |
-| [Architecture](architecture.md) | Runtime ownership, module dependencies, extension points |
-| [Transport](transport.md) | Command and response flow, ordering, limits, recovery caveats |
+| [Architecture](architecture.md) | Runtime ownership (backend host, registry, facades), module dependencies, extension points |
+| [Transport](transport.md) | Command and response flow, dialect hooks, identification, ordering, limits, recovery caveats |
 | [Data models](data-models.md) | Parser validity, coordinates, settings, console models |
 | [UI and state](ui-state.md) | Connection states, control policies, jog behavior |
 | [Probing](probing.md) | Grid acquisition, persistence, interpolation and G-code compensation |
 | [Build and checks](build-and-checks.md) | Dependencies, build commands, actual test coverage |
+| [Backend audit](backend-audit.md) | Where protocol knowledge sat outside the backend, and its state after the selectable-backend work |
 
 Use the source anchors to verify details before edits. Statements marked as gaps
 describe existing implementation limitations; they do not authorize unrelated
