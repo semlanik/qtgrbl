@@ -502,6 +502,11 @@ void TestProbingIntegration::jogToRefusesGroupedNumber()
 {
     for (const char *line : { "$130=200.000", "$131=200.000", "$132=200.000" })
         m_engine->settings()->parseItemData(line);
+    // The same limits as the backend reports them (MachineParameters replaces the
+    // settings-model lookups).
+    MachineParameters parameters;
+    parameters.maxTravel = { 200, 200, 200 };
+    m_engine->setParameters(parameters);
     report("<Idle|MPos:-10,-10,-10|FS:0,0>\r\n");
     QVERIFY(m_engine->jog()->limitsKnown());
     m_fake->commands.clear();

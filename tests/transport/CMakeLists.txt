@@ -3,3 +3,8 @@ add_executable(test_probing_integration test_probing_integration.cpp ../support/
 target_link_libraries(test_probing_integration PRIVATE QtGrbl QtGrblCommon Qt6::Test Qt6::Gui Qt6::Quick3D Qt6::SerialPort util)
 add_test(NAME probing_integration COMMAND test_probing_integration)
 set_tests_properties(probing_integration PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_backend_integration test_backend_integration.cpp ../support/simulatedgrbl.h)
+target_link_libraries(test_backend_integration PRIVATE QtGrbl QtGrblCommon Qt6::Test Qt6::Gui Qt6::Quick3D Qt6::SerialPort util)
+add_test(NAME backend_integration COMMAND test_backend_integration)
+set_tests_properties(backend_integration PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
