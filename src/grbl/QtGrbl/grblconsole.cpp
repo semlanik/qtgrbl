@@ -223,4 +223,12 @@ void GrblConsole::writeCommand(const QByteArray &, bool) { }
 
 void GrblConsole::writeResponse(const QByteArray &, bool) { }
 
-void GrblConsole::writeNote(const QString &) { }
+// Shown as a received line: nothing goes to the controller, and noStatus does not hide it.
+// addRecord() keeps serial bytes as Latin-1, so the (translated) text replaces the log after.
+void GrblConsole::writeNote(const QString &text)
+{
+    addRecord(GrblConsoleRecord::Response, { });
+    const int row = count() - 1;
+    m_records.back().log = text;
+    emit dataChanged(index(row), index(row), { LogRole });
+}

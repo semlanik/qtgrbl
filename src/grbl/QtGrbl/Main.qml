@@ -448,6 +448,40 @@ Window {
             GrblStatusIndicator {
                 id: grblTransferStatus
             }
+            // The firmware choice. A mismatch shows while connected, when the selector is
+            // disabled and gets no hover: its cell takes the hover for the tooltip.
+            Item {
+                width: backendSelector.width
+                height: backendSelector.height
+                ComboBox {
+                    id: backendSelector
+                    objectName: "backendSelector"
+                    readonly property bool mismatched: BackendSelection.mismatch.length > 0
+                    width: 5 * Theme.grid
+                    model: BackendSelection.choices
+                    textRole: "name"
+                    currentIndex: BackendSelection.selectedIndex
+                    StatePolicy.allowed: "disconnected"
+                    onActivated: index => BackendSelection.selectedIndex = index
+                    ToolTip.visible: backendHover.hovered && mismatched
+                    ToolTip.text: BackendSelection.mismatch
+                    Binding {
+                        when: backendSelector.mismatched
+                        target: backendSelector.background
+                        property: "strokeColor"
+                        value: Theme.redPencil
+                    }
+                    Binding {
+                        when: backendSelector.mismatched
+                        target: backendSelector.contentItem
+                        property: "color"
+                        value: Theme.redPencil
+                    }
+                }
+                HoverHandler {
+                    id: backendHover
+                }
+            }
             ComboBox {
                 id: portSelector
                 objectName: "portSelector"

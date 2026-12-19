@@ -25,20 +25,85 @@
 
 #include "backendselection.h"
 
-// Wave 0 stub (contract only); plan task I5 implements persistence and the mismatch text.
+#include "grblconsole.h"
+#include "grbldialects.h"
+#include "grbllanguage.h"
+
+#include <QSettings>
 
 namespace QtGrbl {
 
-BackendSelection::BackendSelection() = default;
+namespace {
+
+const QString SettingsKey = QStringLiteral("connection/backend");
+
+// The id itself when it is one of the choices, else "auto".
+QString knownChoice(const QString &id)
+{
+    const auto choices = MachineBackendRegistry::choices();
+    for (const auto &choice : choices) {
+        if (choice.id == id)
+            return id;
+    }
+    return choices.constFirst().id;
+}
+
+QString settingsFile(const QString &path)
+{
+    return path.isEmpty() ? GrblLanguage::settingsPath() : path;
+}
+
+// The backend lives in the hardware thread in the application: queued there, direct in tests.
+void forwardChoice(MachineBackend *backend, const QString &choice)
+{
+    if (!backend)
+        return;
+    QMetaObject::invokeMethod(backend, [backend, choice] { backend->setDialectChoice(choice); });
+}
+
+} // namespace
+
+BackendSelection::BackendSelection()
+{
+    load();
+}
 
 void BackendSelection::attach(MachineBackend *backend)
 {
+    detach();
     m_backend = backend;
+    if (!backend)
+        return;
+    connect(backend, &MachineBackend::identified, this,
+            [this](const MachineIdentity &identity) {
+                // Empty until the first identification of this connection.
+                const bool first = m_detectedId.isEmpty();
+                if (m_detectedId != identity.detectedDialectId) {
+                    m_detectedId = identity.detectedDialectId;
+                    emit detectedChanged();
+                }
+                const QString warning = mismatch();
+                if (first && !warning.isEmpty())
+                    GrblConsole::instance()->writeNote(warning);
+            });
+    connect(backend, &MachineBackend::connectedChanged, this, [this](bool connected) {
+        if (!connected && !m_detectedId.isEmpty()) {
+            m_detectedId.clear();
+            emit detectedChanged();
+        }
+    });
+    forwardChoice(backend, m_selected);
 }
 
 void BackendSelection::detach()
 {
+    if (m_backend)
+        m_backend->disconnect(this);
     m_backend = nullptr;
+    if (!m_detectedId.isEmpty()) {
+        m_detectedId.clear();
+        emit detectedChanged();
+    }
 }
 
 QVariantList BackendSelection::choices() const
@@ -52,10 +117,17 @@ QVariantList BackendSelection::choices() const
 
 void BackendSelection::setSelected(const QString &id)
 {
-    if (m_selected != id) {
-        m_selected = id;
-        emit selectedChanged();
-    }
+    const QString choice = knownChoice(id);
+    if (m_selected == choice)
+        return;
+    m_selected = choice;
+    QSettings saved(settingsFile(m_settingsPath), QSettings::IniFormat);
+    saved.setValue(SettingsKey, m_selected);
+    forwardChoice(m_backend, m_selected);
+    emit selectedChanged();
+    // The warning depends on the choice too.
+    if (!m_detectedId.isEmpty())
+        emit detectedChanged();
 }
 
 int BackendSelection::selectedIndex() const
@@ -77,19 +149,39 @@ void BackendSelection::setSelectedIndex(int index)
 
 QString BackendSelection::detected() const
 {
-    return {};
+    if (m_detectedId.isEmpty())
+        return { };
+    const GrblDialect *dialect = grblDialect(m_detectedId);
+    return dialect ? dialect->displayName() : m_detectedId;
 }
 
 QString BackendSelection::mismatch() const
 {
-    return {};
+    if (m_detectedId.isEmpty() || m_selected == QLatin1StringView("auto")
+        || m_selected == m_detectedId) {
+        return { };
+    }
+    const auto choices = MachineBackendRegistry::choices();
+    return tr("The controller reports %1, but %2 is selected: QtGrbl follows %2.")
+            .arg(detected(), choices.value(selectedIndex()).displayName);
 }
 
 void BackendSelection::setSettingsPath(const QString &path)
 {
     m_settingsPath = path;
+    load();
 }
 
-void BackendSelection::load() { }
+// Reads the saved choice; the backend and QML follow a change.
+void BackendSelection::load()
+{
+    const QSettings saved(settingsFile(m_settingsPath), QSettings::IniFormat);
+    const QString choice = knownChoice(saved.value(SettingsKey).toString());
+    if (m_selected == choice)
+        return;
+    m_selected = choice;
+    forwardChoice(m_backend, m_selected);
+    emit selectedChanged();
+}
 
 } // namespace QtGrbl

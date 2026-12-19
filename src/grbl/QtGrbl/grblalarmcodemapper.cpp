@@ -22,72 +22,67 @@
  * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
  * DEALINGS IN THE SOFTWARE.
  */
+
 #include "grblalarmcodemapper.h"
+
+#include "grbllanguage.h"
+#include "machine/grblcodetexts.h"
 
 #include <QCoreApplication>
 
-namespace {
-struct AlarmCodeMapping
-{
-    std::string_view errorString;
-    std::string_view details;
-};
-
-// Marked for lupdate here, translated when read.
-// clang-format off: one code per entry, kept as a table.
-std::array AlarmCodeMappings = {
-    AlarmCodeMapping{QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Hard limit triggered"),
-                     QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Machine position is likely lost due to sudden and immediate halt. Re-homing is highly recommended.")},
-    AlarmCodeMapping{QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "G-code motion target exceeds machine travel"),
-                     QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Machine position safely retained. Alarm may be unlocked.")},
-    AlarmCodeMapping{QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Reset while in motion"),
-                     QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Grbl cannot guarantee position. Lost steps are likely. Re-homing is highly recommended.")},
-    AlarmCodeMapping{QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Probe fail"),
-                     QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "The probe is not in the expected initial state before starting probe cycle, where G38.2 and G38.3 is not triggered and G38.4 and G38.5 is triggered.")},
-    AlarmCodeMapping{QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Probe fail"),
-                     QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Probe did not contact the workpiece within the programmed travel for G38.2 and G38.4.")},
-    AlarmCodeMapping{QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Homing fail"),
-                     QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Reset during active homing cycle.")},
-    AlarmCodeMapping{QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Homing fail"),
-                     QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Safety door was opened during active homing cycle.")},
-    AlarmCodeMapping{QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Homing fail"),
-                     QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Cycle failed to clear limit switch when pulling off. Try increasing pull-off setting or check wiring.")},
-    AlarmCodeMapping{QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Homing fail"),
-                     QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Could not find limit switch within search distance. Defined as `1.5 * max_travel` on search and `5 * pulloff` on locate phases.")}
-};
-// clang-format on
-
-constexpr size_t ErrorCodeMax = AlarmCodeMappings.size();
-}
 GrblAlarmCodeMapper::GrblAlarmCodeMapper(QObject *parent) : QObject(parent)
 {
+    // The texts are translated when read.
+    connect(QtGrbl::GrblLanguage::instance(), &QtGrbl::GrblLanguage::languageChanged, this,
+            &GrblAlarmCodeMapper::changed);
+}
+
+std::optional<QtGrbl::CodeText> GrblAlarmCodeMapper::text(int code) const
+{
+    auto own = m_dialect ? m_dialect->alarmText(code) : QtGrbl::grblAlarmText(code);
+    if (own)
+        return own;
+    const auto described = m_descriptions.constFind(code);
+    if (described != m_descriptions.constEnd())
+        return *described;
+    return std::nullopt;
 }
 
 QString GrblAlarmCodeMapper::getString(int errorCode) const
 {
-    // Codes outside GRBL 1.1's table come from other firmware (e.g. grblHAL).
-    if (errorCode < 1 || size_t(errorCode) > ErrorCodeMax)
-        return QCoreApplication::translate("GrblAlarmCodeMapper", "Unknown alarm");
-    return QCoreApplication::translate("GrblAlarmCodeMapper",
-                                       AlarmCodeMappings[errorCode - 1].errorString.data());
+    if (const auto found = text(errorCode))
+        return found->message;
+    return QCoreApplication::translate("GrblAlarmCodeMapper", "Unknown alarm");
 }
 
 QString GrblAlarmCodeMapper::getDetails(int errorCode) const
 {
-    if (errorCode < 1 || size_t(errorCode) > ErrorCodeMax) {
-        return QCoreApplication::translate("GrblAlarmCodeMapper",
-                                           "Alarm %1 is not described by GRBL 1.1. See the "
-                                           "controller firmware documentation.")
-            .arg(errorCode);
-    }
+    if (const auto found = text(errorCode))
+        return found->details;
     return QCoreApplication::translate("GrblAlarmCodeMapper",
-                                       AlarmCodeMappings[errorCode - 1].details.data());
+                                       "Alarm %1 is not described by GRBL 1.1. See the "
+                                       "controller firmware documentation.")
+        .arg(errorCode);
 }
 
-// Wave 0 stubs (contract only).
+void GrblAlarmCodeMapper::setDialect(const QtGrbl::GrblDialect *dialect)
+{
+    if (m_dialect == dialect)
+        return;
+    m_dialect = dialect;
+    emit changed();
+}
 
-void GrblAlarmCodeMapper::setDialect(const QtGrbl::GrblDialect *) { }
+void GrblAlarmCodeMapper::setDescriptions(const QtGrbl::CodeDescriptions &descriptions)
+{
+    m_descriptions = descriptions;
+    emit changed();
+}
 
-void GrblAlarmCodeMapper::setDescriptions(const QtGrbl::CodeDescriptions &) { }
-
-void GrblAlarmCodeMapper::clearDescriptions() { }
+void GrblAlarmCodeMapper::clearDescriptions()
+{
+    if (m_descriptions.isEmpty())
+        return;
+    m_descriptions.clear();
+    emit changed();
+}
