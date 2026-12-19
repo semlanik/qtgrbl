@@ -30,8 +30,8 @@
 
 namespace QtGrbl {
 
-// What GrblController is running, for the Operation panel and the dialogs:
-// None while idle. Reported by GrblController::activityChanged() and shown by
+// What the backend is running, for the Operation panel and the dialogs:
+// None while idle. Reported by MachineBackend::activityChanged() and shown by
 // GrblEngine::activity (GrblEngine.busy is activity != None).
 namespace GrblActivity {
 Q_NAMESPACE

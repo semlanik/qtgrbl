@@ -83,7 +83,7 @@ private:
 };
 
 // What a G-code file asks of the machine, collected in one pass over its
-// lines. Commands are counted as GrblController streams them: comments,
+// lines. Commands are counted as the backend streams them: comments,
 // realtime bytes and empty lines removed (grblJobLineSkipped()). A line GRBL
 // refuses as a whole (a word without a number, an unsupported Gxx.x, a
 // negative F/N/P/S/T, T over 255) counts as a command and adds nothing else.
@@ -141,7 +141,7 @@ public:
     // Lines GRBL receives, $ lines included.
     qint64 commands = 0;
     qint64 systemCommands = 0;
-    // Lines GrblController refuses to stream (jobLineRefused()): too long
+    // Lines the backend refuses to stream (jobLineRefused()): too long
     // for the controller's line buffer, or holding a NUL byte. Start refuses the file.
     qint64 refusedLines = 0;
     // Lines the controller rejects with an error under the rules (on GRBL 1.1:
@@ -188,7 +188,7 @@ public:
     QString dialectName = QStringLiteral("GRBL 1.1");
     qint64 unmodelledLines = 0;
 
-    // More than GrblController streams in one job (size or lines).
+    // More than the backend streams in one job (size or lines).
     bool exceedsJobLimits() const;
     // Time of the rapids at the given rates (mm/min per axis), summed over
     // rapidGroups; 0 unless the list holds three positive rates.

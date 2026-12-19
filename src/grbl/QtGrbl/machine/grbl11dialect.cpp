@@ -148,7 +148,7 @@ public:
     }
 
     // Hold:0 is a completed hold, Door:0/1 a closed door or a finished retract; nothing moves
-    // in Check or Sleep (GrblController::receiveStopResponse()).
+    // in Check or Sleep (GrblFamilyBackend::receiveStopResponse()).
     bool stoppedForReset(QByteArrayView name, int subState) const override
     {
         if (name == "Hold")
