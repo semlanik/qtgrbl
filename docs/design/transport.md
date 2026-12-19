@@ -187,7 +187,7 @@ which completes the query and frees the transport. It does so only when the
 status is Idle, Alarm or Check: held, asleep or waiting for planner space GRBL
 still has the query and answers it later, and a newline would add an `ok` for
 the next command. `resync()` also sends nothing unless the active command is
-`$$`, `$G` or `$#`. A reset would also free it,
+`$$`, `$G`, `$#`, `$I` or one of grblHAL's `$EA/$EE/$EG/$ES`. A reset would also free it,
 but `gc_init()` clears the G92 work offset. While probing or streaming, the
 backend polls status, and any reply from GRBL restarts a 30 s silence
 watchdog. GRBL serves `?` while it runs, holds, dwells or waits for planner
@@ -241,9 +241,13 @@ While identifying, `requestSettings()` and `refreshModalState()` only record
 themselves in a waiting list (settings before modal state, each once) and are
 sent at `Back` when Done; once Done they keep `Front`. Settings read before the
 identification (connected while moving, or before a reboot) are read again
-with the descriptors. A refused `$I` identifies with no build info (dialect from
-the banner, choice or default; no retry). A queue drop, alarm or banner while
-`$I` or an enumeration is in flight puts the step back to Pending; only an
+with the descriptors. A refused `$I` (`error:`) identifies with no build info
+(dialect from the banner, choice or default; no retry); one failed by an alarm is
+asked again after the unlock. An identification query silent for 3 s (each query
+sent and each reply line restart it) with the transport still busy is resynced as
+a timed-out snapshot query: its `ok` then ends the step. A queue drop, alarm or
+banner while `$I` or an enumeration is in flight puts the step back to Pending and
+drops what the enumerations read so far; only an
 unexpected banner (`controllerRebooted`) re-identifies a Done connection, and
 grblHAL then re-reads its enumerations. A disconnect or `setDialectChoice()`
 (disconnected only) forgets identity, enumerations, descriptors, settings and
