@@ -28,7 +28,7 @@
 #include "grblheightmap.h"
 #include "grblheightmapstore.h"
 #include "grblmachinesnapshot.h"
-#include "grblprobesession.h"
+#include "grblprobetypes.h"
 #include "../machine/probesession.h"
 #include <QObject>
 #include <QPointF>
@@ -71,7 +71,7 @@ class GrblProbeController : public QObject
     Q_PROPERTY(bool zeroFound READ zeroFound NOTIFY zeroFoundChanged)
 public:
     using ZeroReference = ProbeZeroReference;
-    static constexpr double ZeroCheckTolerance = GrblProbeSession::ZeroCheckTolerance;
+    static constexpr double ZeroCheckTolerance = ProbeZeroCheckTolerance;
 
     explicit GrblProbeController(QObject *parent = nullptr);
     // Mirrors the session's state and sends it this controller's requests,

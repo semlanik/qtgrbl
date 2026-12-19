@@ -101,4 +101,8 @@ private:
     Numeric::Position m_g92Value{ };
     double m_tloValue = 0;
 };
+
+// Whether a map probed against mapContext applies to a machine in context:
+// the same coordinate system, report units and offsets.
+bool probeContextMatches(const MachineSnapshot &mapContext, const MachineSnapshot &context);
 } // namespace QtGrbl

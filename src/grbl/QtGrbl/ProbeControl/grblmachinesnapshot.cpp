@@ -29,6 +29,9 @@
 
 #include <QCoreApplication>
 
+#include <algorithm>
+#include <limits>
+
 namespace QtGrbl {
 bool MachineSnapshot::consume(const QByteArray &response, QString *error)
 {
@@ -205,6 +208,20 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
     }
     return true;
 }
+bool probeContextMatches(const MachineSnapshot &mapContext, const MachineSnapshot &context)
+{
+    if (!context.ready() || context.coordinateSystem != mapContext.coordinateSystem
+        || context.reportScale != mapContext.reportScale)
+        return false;
+    double scale = 1;
+    for (int i = 0; i < 3; ++i)
+        scale = std::max({ scale, std::abs(context.offset[i]), std::abs(mapContext.offset[i]) });
+    // Report quantization is for validating a probe hit, not permission to hide
+    // a changed work offset. Same-format parameter reports should match to ULPs.
+    return Numeric::close(context.offset, mapContext.offset,
+                          64 * std::numeric_limits<double>::epsilon() * scale);
+}
+
 bool MachineSnapshot::ready() const
 {
     return !m_invalid && m_reporting && m_modal && m_wcs && m_g92 && m_tlo && m_position && idle;
