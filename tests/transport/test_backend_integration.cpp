@@ -260,20 +260,18 @@ void TestBackendIntegration::grblIdentifiesWithoutBanner()
 void TestBackendIntegration::grblIdentifiesWithBanner()
 {
     m_fake->resetsOnOpen = true;
+    // $I stays unanswered until the handshake has asked too, so the banner's refresh cannot
+    // finish before the handshake's requests whatever the event loop's timing.
+    m_fake->heldReplies = { "$I" };
     QSignalSpy identified(m_backend, &MachineBackend::identified);
-    QSignalSpy responses(m_backend, &MachineBackend::responseReceived);
     CHECKED(openPort());
-    QTRY_VERIFY_WITH_TIMEOUT(
-            std::any_of(responses.cbegin(), responses.cend(),
-                        [](const QList<QVariant> &arguments) {
-                            return arguments.at(0).toByteArray().startsWith("Grbl 1.1h");
-                        }),
-            Timeout);
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$I"), Timeout);
     // The handshake asks before any status report: nothing goes ahead of $I.
     m_engine->identify();
     m_engine->requestSettings();
     m_engine->updateGCodeState();
     m_engine->subscribeStatusUpdate();
+    m_fake->releaseReplies();
     CHECKED(expectCommands(GrblHandshake));
     QCOMPARE(identified.size(), 1);
     const auto identity = lastArgument<MachineIdentity>(identified);
@@ -653,6 +651,11 @@ void TestBackendIntegration::grblHalMismatchNotedOncePerConnection()
 
 int main(int argc, char **argv)
 {
+    // The engine reads and writes the height map and saved positions under the user's
+    // data and config folders: keep them in a temporary one.
+    QTemporaryDir home;
+    qputenv("XDG_DATA_HOME", QFile::encodeName(home.filePath(QStringLiteral("data"))));
+    qputenv("XDG_CONFIG_HOME", QFile::encodeName(home.filePath(QStringLiteral("config"))));
     QGuiApplication application(argc, argv);
     TestBackendIntegration test;
     return QTest::qExec(&test, argc, argv);

@@ -270,7 +270,9 @@ void TestBackend::cleanup()
         m_engine->detach();
     GrblConnection::instance()->detach();
     BackendSelection::instance()->detach();
+    GrblErrorCodeMapper::instance()->setDialect(nullptr);
     GrblErrorCodeMapper::instance()->clearDescriptions();
+    GrblAlarmCodeMapper::instance()->setDialect(nullptr);
     GrblAlarmCodeMapper::instance()->clearDescriptions();
     m_engine.reset();
     m_backend.reset();
@@ -700,6 +702,23 @@ void TestBackend::engineMirrorsCodeDescriptions()
     emit m_backend->connectedChanged(false);
     QVERIFY(errors->getString(70) != QStringLiteral("Enumerated error"));
     QVERIFY(alarms->getString(20) != QStringLiteral("Enumerated alarm"));
+
+    // Identified as grblHAL, the mappers use grblHAL's table: error 18 is "Unknown" in
+    // GRBL 1.1's table but has no grblHAL text (grblHalDialectCodeTexts), so the
+    // enumerated text applies instead of GRBL 1.1's "Unknown".
+    CodeDescriptions halErrors;
+    halErrors.insert(18, { QStringLiteral("Enumerated 18"), QStringLiteral("Details 18") });
+    emit m_backend->connectedChanged(true);
+    emit m_backend->identified(halIdentity(QStringLiteral("grblhal")), MachineCapabilities{});
+    emit m_backend->codesDescribed(halErrors, CodeDescriptions{});
+    QCOMPARE(errors->getString(18), QStringLiteral("Enumerated 18"));
+    QCOMPARE(errors->getDetails(18), QStringLiteral("Details 18"));
+    // GRBL's codes keep their translated text.
+    QCOMPARE(errors->getString(1), QStringLiteral("Expected command letter"));
+
+    // A disconnect goes back to GRBL 1.1's table without descriptions.
+    emit m_backend->connectedChanged(false);
+    QVERIFY(errors->getString(18) != QStringLiteral("Enumerated 18"));
 }
 
 void TestBackend::engineDetachStopsRequests()
@@ -1207,6 +1226,11 @@ void TestBackend::backendSelectionMismatchOnForcedChoice()
     QVERIFY(!selection->mismatch().isEmpty());
     QCOMPARE(console->count(), records + 1);
 
+    // A re-identification on the same connection (a controller reset) notes nothing more.
+    emit backend.identified(halIdentity(QStringLiteral("grbl")), MachineCapabilities{});
+    QVERIFY(!selection->mismatch().isEmpty());
+    QCOMPARE(console->count(), records + 1);
+
     // Disconnected: nothing detected, no warning.
     emit backend.connectedChanged(false);
     QVERIFY(selection->detected().isEmpty());
@@ -1217,6 +1241,8 @@ void TestBackend::backendSelectionMismatchOnForcedChoice()
     emit backend.connectedChanged(true);
     emit backend.identified(halIdentity(QStringLiteral("grbl")), MachineCapabilities{});
     QVERIFY(!selection->mismatch().isEmpty());
+    QCOMPARE(console->count(), records + 2);
+    emit backend.identified(halIdentity(QStringLiteral("grbl")), MachineCapabilities{});
     QCOMPARE(console->count(), records + 2);
     emit backend.connectedChanged(false);
     selection->setSelected(QStringLiteral("auto"));

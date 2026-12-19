@@ -452,6 +452,7 @@ private slots:
     void handshakeIdentifyAfterStatus_data();
     void handshakeIdentifyAfterStatus();
     void handshakeIdentifyTimeout();
+    void handshakeAlreadyIdentified();
     void handshakeSkipsIdentify_data();
     void handshakeSkipsIdentify();
     void handshakeStatusFallback();
@@ -475,6 +476,7 @@ private slots:
     void settingsDescriptorUnknownIds();
     void settingsDescriptorBuiltInLimits();
     void settingsDescriptorChanges();
+    void settingsDescriptorSerialize();
     void settingsDescriptorDelegates();
 
 private:
@@ -2830,21 +2832,45 @@ void TestStateMachine::handshakeIdentifyAfterStatus()
 void TestStateMachine::handshakeIdentifyTimeout()
 {
     machine->setProperty("statusDelay", 500);
-    machine->setProperty("identifyDelay", 150);
+    machine->setProperty("identifyDelay", 250);
     driver.suppressIdentify = true;
     driver.reportedState = "Idle";
-    toggle();
-    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("identify"), 400);
+    // Started before the connection: identify waits its full delay after this point.
     QElapsedTimer waited;
     waited.start();
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("identify"), 400);
     QCOMPARE(driver.identifyCalls, 1);
+    // Still waiting well inside identifyDelay (QTRY_ polls in 50 ms steps).
+    QTest::qWait(60);
+    QCOMPARE(state(), QString("identify"));
+    QCOMPARE(driver.settingsRequests, 0);
     QTRY_COMPARE_WITH_TIMEOUT(driver.settingsRequests, 1, 1000);
-    QVERIFY2(waited.elapsed() >= 100, qPrintable(QString::number(waited.elapsed())));
+    QVERIFY2(waited.elapsed() >= 200, qPrintable(QString::number(waited.elapsed())));
     QVERIFY(!driver.identified());
     QTRY_COMPARE_WITH_TIMEOUT(driver.modalRequests, 1, 500);
     driver.modal.receive(true);
     QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
     QTRY_COMPARE_WITH_TIMEOUT(driver.identifyCalls, 2, 500);
+}
+// An AVR board resets when its port opens: the backend identifies it from the banner before
+// readStatus enters identify. identify must check the engine's identified at entry, not only
+// wait for identifiedChanged, or the connection stalls for identifyDelay.
+void TestStateMachine::handshakeAlreadyIdentified()
+{
+    machine->setProperty("statusDelay", 500);
+    machine->setProperty("identifyDelay", 1000);
+    driver.suppressIdentify = true;
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("readStatus"), 400);
+    driver.setIdentified(true);
+    driver.reportedState = "Idle";
+    // identify() emits nothing more (suppressed): only the entry check can advance.
+    QTRY_COMPARE_WITH_TIMEOUT(driver.settingsRequests, 1, 300);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.modalRequests, 1, 300);
+    QVERIFY(driver.identified());
+    driver.modal.receive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
 }
 void TestStateMachine::handshakeSkipsIdentify_data()
 {
@@ -3007,14 +3033,19 @@ void TestStateMachine::handshakeSettingsLoaded()
 void TestStateMachine::handshakeSettingsFallback()
 {
     machine->setProperty("statusDelay", 500);
-    machine->setProperty("settingsDelay", 150);
+    machine->setProperty("settingsDelay", 250);
     driver.reportedState = "Idle";
-    toggle();
-    QTRY_COMPARE_WITH_TIMEOUT(driver.settingsRequests, 1, 400);
+    // Started before the connection: readSettings waits its full delay after this point.
     QElapsedTimer waited;
     waited.start();
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(driver.settingsRequests, 1, 400);
+    // Still waiting well inside settingsDelay (QTRY_ polls in 50 ms steps).
+    QTest::qWait(60);
+    QCOMPARE(state(), QString("readSettings"));
+    QCOMPARE(driver.modalRequests, 0);
     QTRY_COMPARE_WITH_TIMEOUT(driver.modalRequests, 1, 1000);
-    QVERIFY2(waited.elapsed() >= 100, qPrintable(QString::number(waited.elapsed())));
+    QVERIFY2(waited.elapsed() >= 200, qPrintable(QString::number(waited.elapsed())));
     driver.modal.receive(true);
     QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
 }
@@ -3102,16 +3133,21 @@ void TestStateMachine::selectorFollowsSelection()
     QTRY_COMPARE(selector->property("currentIndex").toInt(), 0);
 }
 namespace {
-// Whether the item or one inside it is painted in color (fill, text or border).
+// Whether the item or one inside it is painted in color (fill, text, border, Blueprint's
+// strokeColor, or the palette's button text or text).
 bool paintedIn(QQuickItem *item, const QColor &color)
 {
     if (!item)
         return false;
     if (item->property("color").value<QColor>() == color)
         return true;
-    const QQmlProperty border(item, "border.color");
-    if (border.isValid() && border.read().value<QColor>() == color)
+    if (item->property("strokeColor").value<QColor>() == color)
         return true;
+    for (const char *name : { "border.color", "palette.buttonText", "palette.text" }) {
+        const QQmlProperty property(item, QString::fromLatin1(name), qmlContext(item));
+        if (property.isValid() && property.read().value<QColor>() == color)
+            return true;
+    }
     for (auto *child : item->childItems()) {
         if (paintedIn(child, color))
             return true;
@@ -3545,6 +3581,38 @@ void TestStateMachine::settingsDescriptorChanges()
     QCOMPARE(model.changes().size(), 2);
     model.resetChanges();
     QVERIFY(model.changes().isEmpty());
+}
+// .sgrbl export over descriptors: "$<id>=<raw value>" for every type, unknown ids and ids
+// above 255 included; rows without a value are not written (design §6 Settings).
+void TestStateMachine::settingsDescriptorSerialize()
+{
+    using Mode = QtGrbl::GrblSettingsModel::SerializeMode;
+    QtGrbl::GrblSettingsModel model;
+    auto unread = rateDescriptor();
+    unread.id = 111;
+    model.setDescriptors({ rateDescriptor(), unread, homingDescriptor(), hostDescriptor() },
+                         descriptorGroups());
+    model.applySetting({ 110, "500.000" });
+    model.applySetting({ 22, "1" });
+    model.applySetting({ 300, "cnc" });
+    model.applySetting({ 481, "7" }); // No descriptor: a String row.
+    const auto sorted = [](QList<QByteArray> lines) {
+        std::sort(lines.begin(), lines.end());
+        return lines;
+    };
+    const QList<QByteArray> saved{ "$110=500.000", "$22=1", "$300=cnc", "$481=7" };
+    QCOMPARE(sorted(model.serialize(Mode::Saved)), sorted(saved));
+    QCOMPARE(sorted(model.serialize(Mode::All)), sorted(saved));
+    QVERIFY(model.serialize(Mode::Changed).isEmpty());
+
+    QVERIFY(editSetting(model, 110, "750.5"));
+    QVERIFY(editSetting(model, 22, "5"));
+    QVERIFY(editSetting(model, 300, "router"));
+    QCOMPARE(sorted(model.serialize(Mode::Saved)), sorted(saved));
+    QCOMPARE(sorted(model.serialize(Mode::All)),
+             sorted({ "$110=750.500", "$22=5", "$300=router", "$481=7" }));
+    QCOMPARE(sorted(model.serialize(Mode::Changed)),
+             sorted({ "$110=750.500", "$22=5", "$300=router" }));
 }
 // Every descriptor type gets a delegate in the settings dialog; numeric ones take minimum,
 // maximum and decimals from the model.

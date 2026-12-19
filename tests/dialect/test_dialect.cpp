@@ -25,6 +25,8 @@
 
 #include "grblgcodestate.h"
 #include "grblmachinereference.h"
+#include "grblmachinesnapshot.h"
+#include "grblstatus.h"
 #include "machine/grbldialect.h"
 #include "machine/grbldialects.h"
 #include "machine/grbljobrules.h"
@@ -33,6 +35,7 @@
 
 #include <QFile>
 #include <QRegularExpression>
+#include <QSignalSpy>
 #include <QtTest>
 
 #include <cmath>
@@ -49,7 +52,7 @@ namespace {
 
 // A dialect with the states and ignored status fields / [GC:] words the design lists:
 // GRBL 1.1's states plus grblHAL's Tool (as Hold), GRBL's unused fields (Bf Ln Pn Ov) and
-// grblHAL's extra status fields and [GC:] words (research.md).
+// grblHAL's extra status fields and [GC:] words (research.md, verified from report.c).
 class LocalDialect final : public GrblDialect
 {
 public:
@@ -80,14 +83,18 @@ public:
     }
     bool ignoresStatusField(QByteArrayView key) const override
     {
-        static const QList<QByteArray> keys = { "Bf",  "Ln", "Pn", "Ov",  "MPG", "H",
-                                                "D",   "Sc", "TLR", "FW", "T" };
+        static const QList<QByteArray> keys = { "Bf", "Ln",  "DTG", "SP1", "S", "Pn",  "Ov",
+                                                "WCS", "Sc", "AR",  "MPG", "H", "D",  "T",
+                                                "P",  "TLR", "In",  "FW",  "$C" };
         return keys.contains(key.toByteArray());
     }
     bool ignoresModalWord(QByteArrayView word) const override
     {
-        static const QList<QByteArray> words = { "G40", "G91.1", "G92", "G43",  "G43.1",
-                                                 "G49", "G98",   "G99", "G50",  "G51" };
+        static const QList<QByteArray> words = {
+            "G40",   "G91.1", "G92", "G7",  "G8",  "G66", "G95", "G96",   "G97",
+            "G41",   "G42",   "G41.1", "G42.1", "G43", "G43.1", "G43.2", "G49", "G98",
+            "G99",   "G50",   "G51", "M60", "M6",  "M50", "M51", "M53",   "M56"
+        };
         return words.contains(word.toByteArray());
     }
     QList<SettingDescriptor> builtInSettings() const override { return {}; }
@@ -265,6 +272,21 @@ private slots:
     void axesExtraValues();
     void axesScale();
     void axesRejects();
+
+    // GUI models and MachineSnapshot over parsed reports (plan I1).
+    void parseApplyStatusMatchesParseRawData();
+    void parseApplyStatusSignalsEveryReport();
+    void parseApplyStatusInvalidState();
+    void parseApplyStatusClear();
+    void parseApplyStatusWco();
+    void parseApplyGCodeStateMatchesParseRawData();
+    void parseApplyGCodeStateSignalsEveryReport();
+    void parseApplyGCodeStateG59_1();
+    void parseSnapshotFourAxes();
+    void parseSnapshotFourAxesStrict();
+    void parseSnapshotG59_1();
+    void parseSnapshotTloList();
+    void parseSnapshotTloScalar();
 
     // GRBL 1.1 dialect.
     void grblDialectLookup();
@@ -1143,6 +1165,313 @@ void DialectTest::axesRejects()
     QVERIFY(positionIs(position, 9, 9, 9));
 }
 
+// --- GUI models and MachineSnapshot over parsed reports (plan I1) -----------------------
+
+namespace {
+
+Numeric::Position xyzOf(double x, double y, double z)
+{
+    return Numeric::Position{ x, y, z };
+}
+
+// What parseStatus() gives for
+// "<Run|MPos:1.000,2.500,-3.000|FS:500,8000|WCO:0.500,0.000,-1.000>".
+MachineStatus runStatus()
+{
+    MachineStatus status;
+    status.state = MachineState::Run;
+    status.stateName = "Run";
+    status.machinePosition = xyzOf(1, 2.5, -3);
+    status.workOffset = xyzOf(0.5, 0, -1);
+    status.feed = 500;
+    status.spindle = 8000;
+    return status;
+}
+
+MachineStatus idleAt(std::optional<Numeric::Position> machine,
+                     std::optional<Numeric::Position> work,
+                     std::optional<Numeric::Position> offset)
+{
+    MachineStatus status;
+    status.state = MachineState::Idle;
+    status.stateName = "Idle";
+    status.machinePosition = machine;
+    status.workPosition = work;
+    status.workOffset = offset;
+    return status;
+}
+
+bool coordinatesAre(const GrblCoordinates &coordinates, double x, double y, double z)
+{
+    return near(coordinates.x(), x) && near(coordinates.y(), y) && near(coordinates.z(), z);
+}
+
+// What parseModalState() gives for "[GC:G1 G55 G18 G20 G91 G93 M1 M4 M8 T3 F120.5 S1000]".
+ModalState modalState()
+{
+    ModalState state;
+    state.valid = true;
+    state.motionMode = GrblGCodeState::LinearInterpolation;
+    state.coordinateSystem = 55;
+    state.planeSelect = GrblGCodeState::ZXPlane;
+    state.unitsMode = GrblGCodeState::Inches;
+    state.distanceMode = GrblGCodeState::IncrementalProgramming;
+    state.feedRateMode = GrblGCodeState::InverseTime;
+    state.programMode = GrblGCodeState::OptionalStop;
+    state.spindleState = GrblGCodeState::SpindleOnCCW;
+    state.coolantState = GrblGCodeState::CoolantFlood;
+    state.toolNumber = 3;
+    state.feedRate = 120.5;
+    state.spindleSpeed = 1000;
+    return state;
+}
+
+// $13=0 and a modal report: what the [G..:] lines need first.
+bool snapshotModes(MachineSnapshot &snapshot, const QByteArray &wcs = "G54")
+{
+    return snapshot.consume("$13=0")
+            && snapshot.consume("[GC:G0 " + wcs + " G17 G21 G90 G94 M5 M9 T0 F0 S0]");
+}
+
+} // namespace
+
+void DialectTest::parseApplyStatusMatchesParseRawData()
+{
+    GrblStatus parsed;
+    parsed.parseRawData("<Run|MPos:1.000,2.500,-3.000|FS:500,8000|WCO:0.500,0.000,-1.000>");
+    QVERIFY(parsed.isValid()); // Today's parser.
+    GrblStatus applied;
+    applied.apply(runStatus());
+    QVERIFY(applied.isValid());
+    QCOMPARE(applied.grblState(), parsed.grblState());
+    QCOMPARE(applied.grblState(), GrblStatus::GrblState::Run);
+    QCOMPARE(applied.mPos(), parsed.mPos());
+    QCOMPARE(applied.wPos(), parsed.wPos());
+    QVERIFY(coordinatesAre(applied.wPos(), 0.5, 2.5, -2));
+    QCOMPARE(applied.mPosKnown(), parsed.mPosKnown());
+    QCOMPARE(applied.wPosKnown(), parsed.wPosKnown());
+    QCOMPARE(applied.feedSpeed(), parsed.feedSpeed());
+    QCOMPARE(applied.feedSpeed(), 500.0);
+}
+
+void DialectTest::parseApplyStatusSignalsEveryReport()
+{
+    // GrblStateMachine runs its live transitions on isValidChanged(): every applied report
+    // emits it, even an identical one with validity staying true (design §6 GUI models).
+    GrblStatus status;
+    QSignalSpy valid(&status, &GrblAbstractDataModel::isValidChanged);
+    status.apply(runStatus());
+    QCOMPARE(valid.size(), 1);
+    QVERIFY(status.isValid());
+    status.apply(runStatus());
+    QCOMPARE(valid.size(), 2);
+    QVERIFY(status.isValid());
+    status.apply(idleAt(xyzOf(0, 0, 0), std::nullopt, std::nullopt));
+    QCOMPARE(valid.size(), 3);
+    QCOMPARE(status.grblState(), GrblStatus::GrblState::Idle);
+}
+
+void DialectTest::parseApplyStatusInvalidState()
+{
+    // An unknown state name (MachineStatus{state = Invalid}) invalidates, as parseRawData()
+    // does today.
+    GrblStatus status;
+    status.apply(runStatus());
+    QVERIFY(status.isValid());
+    QSignalSpy valid(&status, &GrblAbstractDataModel::isValidChanged);
+    MachineStatus unknown;
+    unknown.stateName = "Bogus";
+    unknown.machinePosition = xyzOf(1, 2, 3);
+    status.apply(unknown);
+    QVERIFY(!status.isValid());
+    QCOMPARE(status.grblState(), GrblStatus::GrblState::Invalid);
+    QCOMPARE(valid.size(), 1);
+    QVERIFY(!status.mPosKnown());
+    // The next valid report makes it valid again.
+    status.apply(runStatus());
+    QVERIFY(status.isValid());
+    QCOMPARE(status.grblState(), GrblStatus::GrblState::Run);
+}
+
+void DialectTest::parseApplyStatusClear()
+{
+    GrblStatus status;
+    status.apply(runStatus());
+    QVERIFY(status.isValid());
+    QSignalSpy valid(&status, &GrblAbstractDataModel::isValidChanged);
+    // clear() emits only when the model was valid; the explicit flag decides, not the raw
+    // text (apply() leaves it empty).
+    status.clear();
+    QCOMPARE(valid.size(), 1);
+    QVERIFY(!status.isValid());
+    QCOMPARE(status.grblState(), GrblStatus::GrblState::Invalid);
+    QVERIFY(!status.mPosKnown());
+    QVERIFY(!status.wPosKnown());
+    status.clear();
+    QCOMPARE(valid.size(), 1);
+}
+
+void DialectTest::parseApplyStatusWco()
+{
+    GrblStatus status;
+    // No WCO yet: only the reported position is known.
+    status.apply(idleAt(xyzOf(10, 20, 30), std::nullopt, std::nullopt));
+    QVERIFY(status.isValid());
+    QVERIFY(status.mPosKnown());
+    QVERIFY(!status.wPosKnown());
+    // With WCO the work position is derived.
+    status.apply(idleAt(xyzOf(10, 20, 30), std::nullopt, xyzOf(1, 2, 3)));
+    QVERIFY(status.wPosKnown());
+    QVERIFY(coordinatesAre(status.wPos(), 9, 18, 27));
+    // GRBL sends WCO only every 10-30 reports: the last one stays in use.
+    status.apply(idleAt(xyzOf(11, 20, 30), std::nullopt, std::nullopt));
+    QVERIFY(status.wPosKnown());
+    QVERIFY(coordinatesAre(status.mPos(), 11, 20, 30));
+    QVERIFY(coordinatesAre(status.wPos(), 10, 18, 27));
+    // WPos reports: the machine position is derived.
+    status.apply(idleAt(std::nullopt, xyzOf(0, 0, 0), std::nullopt));
+    QVERIFY(status.mPosKnown());
+    QVERIFY(coordinatesAre(status.wPos(), 0, 0, 0));
+    QVERIFY(coordinatesAre(status.mPos(), 1, 2, 3));
+    // clear() forgets the WCO.
+    status.clear();
+    status.apply(idleAt(xyzOf(5, 5, 5), std::nullopt, std::nullopt));
+    QVERIFY(status.mPosKnown());
+    QVERIFY(!status.wPosKnown());
+}
+
+void DialectTest::parseApplyGCodeStateMatchesParseRawData()
+{
+    GrblGCodeState parsed;
+    parsed.parseRawData("[GC:G1 G55 G18 G20 G91 G93 M1 M4 M8 T3 F120.5 S1000]");
+    QVERIFY(parsed.isValid()); // Today's parser.
+    GrblGCodeState applied;
+    applied.apply(modalState());
+    QVERIFY(applied.isValid());
+    QCOMPARE(applied.motionMode(), parsed.motionMode());
+    QCOMPARE(applied.coordinateSystem(), parsed.coordinateSystem());
+    QCOMPARE(applied.coordinateSystem(), 55);
+    QCOMPARE(applied.planeSelect(), parsed.planeSelect());
+    QCOMPARE(applied.unitsMode(), parsed.unitsMode());
+    QCOMPARE(applied.distanceMode(), parsed.distanceMode());
+    QCOMPARE(applied.feedRateMode(), parsed.feedRateMode());
+    QCOMPARE(applied.programMode(), parsed.programMode());
+    QCOMPARE(applied.spindleState(), parsed.spindleState());
+    QCOMPARE(applied.coolantState(), parsed.coolantState());
+    QCOMPARE(applied.toolNumber(), parsed.toolNumber());
+    QCOMPARE(applied.feedRate(), parsed.feedRate());
+    QCOMPARE(applied.spindleSpeed(), parsed.spindleSpeed());
+}
+
+void DialectTest::parseApplyGCodeStateSignalsEveryReport()
+{
+    GrblGCodeState state;
+    QSignalSpy valid(&state, &GrblAbstractDataModel::isValidChanged);
+    state.apply(modalState());
+    QCOMPARE(valid.size(), 1);
+    QVERIFY(state.isValid());
+    state.apply(modalState());
+    QCOMPARE(valid.size(), 2);
+    QVERIFY(state.isValid());
+    state.clear();
+    QCOMPARE(valid.size(), 3);
+    QVERIFY(!state.isValid());
+    state.clear();
+    QCOMPARE(valid.size(), 3);
+}
+
+void DialectTest::parseApplyGCodeStateG59_1()
+{
+    // G59.1-G59.3 are 591-593 (design §5.3), applied and through parseRawData().
+    auto extended = modalState();
+    extended.coordinateSystem = 591;
+    GrblGCodeState applied;
+    applied.apply(extended);
+    QVERIFY(applied.isValid());
+    QCOMPARE(applied.coordinateSystem(), 591);
+    GrblGCodeState parsed;
+    parsed.parseRawData("[GC:G0 G59.3 G17 G21 G90 G94 M5 M9 T0 F0 S0]");
+    QVERIFY(parsed.isValid());
+    QCOMPARE(parsed.coordinateSystem(), 593);
+}
+
+void DialectTest::parseSnapshotFourAxes()
+{
+    // A 4-axis grblHAL: [G54:], [G92:] and the report carry four values; XYZ are used.
+    MachineSnapshot snapshot;
+    snapshot.axisCount = 4;
+    QVERIFY(snapshotModes(snapshot));
+    QVERIFY(snapshot.consume("[G54:1.000,2.000,3.000,4.000]"));
+    QVERIFY(snapshot.consume("[G92:0.000,0.000,0.500,0.000]"));
+    QVERIFY(snapshot.consume("[TLO:0.000]"));
+    QVERIFY(snapshot.consume("<Idle|MPos:11.000,12.000,13.500,14.000|FS:0,0>"));
+    QVERIFY(snapshot.ready());
+    QVERIFY(positionIs(snapshot.offset, 1, 2, 3.5));
+    QVERIFY(positionIs(snapshot.position, 10, 10, 10));
+}
+
+void DialectTest::parseSnapshotFourAxesStrict()
+{
+    // Exactly axisCount values: GRBL (3) refuses four, a 4-axis machine refuses three.
+    MachineSnapshot grbl;
+    QCOMPARE(grbl.axisCount, 3);
+    QVERIFY(snapshotModes(grbl));
+    QVERIFY(!grbl.consume("[G54:1.000,2.000,3.000,4.000]"));
+    QVERIFY(!grbl.ready());
+
+    MachineSnapshot hal;
+    hal.axisCount = 4;
+    QVERIFY(snapshotModes(hal));
+    QVERIFY(!hal.consume("[G54:1.000,2.000,3.000]"));
+    QVERIFY(!hal.ready());
+}
+
+void DialectTest::parseSnapshotG59_1()
+{
+    // [GC:] selects G59.1: its [G59.1:] line is the offset, not [G59:] or [G54:].
+    MachineSnapshot snapshot;
+    QVERIFY(snapshotModes(snapshot, "G59.1"));
+    QCOMPARE(snapshot.coordinateSystem, 591);
+    QVERIFY(snapshot.consume("[G54:9.000,9.000,9.000]"));
+    QVERIFY(snapshot.consume("[G59:8.000,8.000,8.000]"));
+    QVERIFY(snapshot.consume("[G59.1:1.000,2.000,3.000]"));
+    QVERIFY(snapshot.consume("[G92:0.000,0.000,0.000]"));
+    QVERIFY(snapshot.consume("[TLO:0.000]"));
+    QVERIFY(snapshot.consume("<Idle|MPos:1.000,2.000,3.000|FS:0,0>"));
+    QVERIFY(snapshot.ready());
+    QVERIFY(positionIs(snapshot.offset, 1, 2, 3));
+    QVERIFY(positionIs(snapshot.position, 0, 0, 0));
+}
+
+void DialectTest::parseSnapshotTloList()
+{
+    // grblHAL reports [TLO:] per axis: Z is the third value.
+    MachineSnapshot snapshot;
+    QVERIFY(snapshotModes(snapshot));
+    QVERIFY(snapshot.consume("[G54:0.000,0.000,0.000]"));
+    QVERIFY(snapshot.consume("[G92:0.000,0.000,0.000]"));
+    QVERIFY(snapshot.consume("[TLO:0.000,0.000,-1.500]"));
+    QVERIFY(snapshot.consume("<Idle|MPos:0.000,0.000,-1.500|FS:0,0>"));
+    QVERIFY(snapshot.ready());
+    QVERIFY(near(snapshot.toolLengthOffset, -1.5));
+    QVERIFY(positionIs(snapshot.offset, 0, 0, -1.5));
+    QVERIFY(positionIs(snapshot.position, 0, 0, 0));
+}
+
+void DialectTest::parseSnapshotTloScalar()
+{
+    // GRBL 1.1's scalar [TLO:] keeps working.
+    MachineSnapshot snapshot;
+    QVERIFY(snapshotModes(snapshot));
+    QVERIFY(snapshot.consume("[G54:0.000,0.000,0.000]"));
+    QVERIFY(snapshot.consume("[G92:0.000,0.000,0.000]"));
+    QVERIFY(snapshot.consume("[TLO:-1.500]"));
+    QVERIFY(snapshot.consume("<Idle|MPos:0.000,0.000,-1.500|FS:0,0>"));
+    QVERIFY(snapshot.ready());
+    QVERIFY(near(snapshot.toolLengthOffset, -1.5));
+    QVERIFY(positionIs(snapshot.offset, 0, 0, -1.5));
+}
+
 // --- GRBL 1.1 ---------------------------------------------------------------------------
 
 void DialectTest::grblDialectLookup()
@@ -1187,10 +1516,11 @@ void DialectTest::grblDialectIdentity()
     QVERIFY(identity.options.contains(QStringLiteral("V")));
     QCOMPARE(identity.axes, QStringLiteral("XYZ"));
 
-    // Forced GRBL on a grblHAL: the identity says what the board is.
+    // Forced GRBL on a grblHAL: still this dialect. Which firmware the build info belongs to
+    // is the backend's question (it asks every dialect's ownsBuildInfo()), so the detected id
+    // is not this dialect's to give: tests/transport grblHalForcedGrblDetectsGrblHal.
     const auto forced = grbl11Dialect().identity(transcript("buildinfo.txt"));
     QCOMPARE(forced.dialectId, QStringLiteral("grbl"));
-    QCOMPARE(forced.detectedDialectId, QStringLiteral("grblhal"));
 
     // $I answered with an error: no build info, still this dialect.
     const auto empty = grbl11Dialect().identity({});
@@ -1272,6 +1602,13 @@ void DialectTest::grblDialectIgnoredFields()
     QVERIFY(dialect.ignoresStatusField("Ln"));
     QVERIFY(dialect.ignoresStatusField("Pn"));
     QVERIFY(dialect.ignoresStatusField("Ov"));
+    // Used fields are not ignored.
+    for (const char *key : { "MPos", "WPos", "WCO", "FS", "F", "A" })
+        QVERIFY2(!dialect.ignoresStatusField(key), key);
+    // Modes GRBL has but GrblGCodeState does not show (grblgcodestate.cpp: cutter
+    // compensation off, incremental arc centres): silent, as today.
+    QVERIFY(dialect.ignoresModalWord("G40"));
+    QVERIFY(dialect.ignoresModalWord("G91.1"));
 }
 
 void DialectTest::grblDialectAlarmEffects()
@@ -1401,16 +1738,18 @@ void DialectTest::grblHalDialectIdentity()
 
 void DialectTest::grblHalDialectIdentityCompat()
 {
-    // Compatibility level >= 1 (no [FIRMWARE:]) detects as GRBL; forced grblHAL is used.
+    // Compatibility level >= 1 (no [FIRMWARE:]): forced grblHAL is used. The build info is
+    // not grblHAL's own, so the dialect does not claim it; which firmware it is the backend
+    // decides across the dialects (design §6), not this dialect.
     const auto compat = grblHalDialect().identity(transcript("buildinfo-compat.txt"));
     QCOMPARE(compat.dialectId, QStringLiteral("grblhal"));
-    QCOMPARE(compat.detectedDialectId, QStringLiteral("grbl"));
+    QVERIFY(compat.detectedDialectId != QStringLiteral("grblhal"));
     QCOMPARE(compat.version, QStringLiteral("1.1f"));
     QCOMPARE(compat.axes, QStringLiteral("XYZ"));
 
     const auto grbl = grblHalDialect().identity(transcript("grbl11-buildinfo.txt"));
     QCOMPARE(grbl.dialectId, QStringLiteral("grblhal"));
-    QCOMPARE(grbl.detectedDialectId, QStringLiteral("grbl"));
+    QVERIFY(grbl.detectedDialectId != QStringLiteral("grblhal"));
 }
 
 void DialectTest::grblHalDialectCapabilities()
@@ -1480,12 +1819,28 @@ void DialectTest::grblHalDialectStoppedForReset()
 void DialectTest::grblHalDialectIgnoredFieldsAndWords()
 {
     const auto &dialect = grblHalDialect();
-    // GRBL's unused fields and grblHAL's extra fields (research.md, report.c).
-    for (const char *key : { "Bf", "Ln", "Pn", "Ov", "MPG", "H", "Sc", "TLR" })
+    // Every status field grblHAL's report_realtime_status() (core report.c) can send that the
+    // app does not use; research.md "grblHAL status fields (verified)". SP<n> is one key per
+    // extra spindle (n >= 1); AR may come without a value.
+    for (const char *key : { "Bf", "Ln", "DTG", "SP1", "SP2", "S", "Pn", "Ov", "WCS", "Sc",
+                             "AR", "MPG", "H", "D", "T", "P", "TLR", "In", "FW", "$C" }) {
         QVERIFY2(dialect.ignoresStatusField(key), key);
-    // Extra [GC:] words at compatibility level < 10 (research.md).
-    for (const char *word : { "G92", "G43", "G43.1", "G49", "G98", "G99", "G50", "G51" })
+    }
+    // The fields the app uses.
+    for (const char *key : { "MPos", "WPos", "WCO", "FS", "F", "A" })
+        QVERIFY2(!dialect.ignoresStatusField(key), key);
+    // Every [GC:] word grblHAL's report_gcode_modes() (report.c) can send beyond what
+    // GrblGCodeState shows; research.md "grblHAL [GC:] words (verified)".
+    for (const char *word : { "G92", "G7", "G8", "G66", "G95", "G96", "G97", "G40", "G41",
+                              "G42", "G41.1", "G42.1", "G43", "G43.1", "G43.2", "G49", "G98",
+                              "G99", "G50", "G51", "M60", "M6", "M50", "M51", "M53", "M56" }) {
         QVERIFY2(dialect.ignoresModalWord(word), word);
+    }
+    // Words GrblGCodeState shows are not ignored.
+    for (const char *word : { "G0", "G38.2", "G54", "G59.1", "G17", "G21", "G90", "G94", "M3",
+                              "M8" }) {
+        QVERIFY2(!dialect.ignoresModalWord(word), word);
+    }
 }
 
 void DialectTest::grblHalDialectAlarmEffects()
