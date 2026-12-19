@@ -21,7 +21,7 @@ The backend side (`grblcontroller.*`, now `machine/grblfamilybackend.*`; `grblse
 | `JogControl/grblpositiontravel.cpp` | wrote `$J=G21G53Z…F…` | I1, I7 | Done: Travel-kind `JogRequest`s |
 | `grblconnection.{h,cpp}` | included `grblserial.h`; `attach(GrblSerial *)`, `GrblSerial::Status` | I7 | Done: `attach(MachineBackend *)`, `Status` equal to `TransportStatus` |
 | `grblconsole.cpp` | classified `?` and `<…>` itself | I7 | Done: the backend passes `isStatus`; Status records keep their direction |
-| `src/grbl/main.cpp` | `GrblSerial::instance()`, wired serial ↔ console/engine | I7 | Done: `MachineBackendHost`; no serial singleton |
+| `src/grbl/main.cpp` | the `GrblSerial` singleton (`instance()`), wired serial ↔ console/engine | I7 | Done: `MachineBackendHost`; no serial singleton |
 | `JobControl/grblgcodestatistics.cpp`, `ProbeControl/grblgcodecompensator.cpp` | `grblJobLineRefused()`, `GrblLineBufferChars`, GRBL G/M whitelist | I3 | Done: `JobRules`, `GrblParsers::jobLineRefused()`; `grblJobLineRefused()` stays as the GRBL-rules wrapper (`tests/jobfile`); `GrblLineBufferChars` stays the GRBL 1.1 rules' value and the statistics' default |
 | `ProbeControl/grblheightmapstore.cpp` | WCS 54-59 only | I3 | Done: 54-59 and 591-593 through `Numeric::wcsWord()` |
 | `grblstatus.cpp`, `grblgcodestate.cpp` | parsed `<…>` and `[GC:]` text | I1 | Done: `GrblParsers` + `apply()`; `parseRawData()` kept for tests |
@@ -34,7 +34,7 @@ The backend side (`grblcontroller.*`, now `machine/grblfamilybackend.*`; `grblse
 | `GrblStatusIndicator.qml`, `Main.qml`, `ProbeDialog.qml`, `GrblStateMachine.qml`, `GrblMessagePopup.qml` | QML singleton `GrblSerial` | stays | QML name of `GrblConnection`, kept (AGENTS.md: preserve QML names) |
 | `grblactivity.h`, `PositionsView.qml`, `JobControl/grblgcodestatistics.{h,cpp}`, `qtgrblcommon.h`, `machine/grbl11dialect.cpp` | comments naming `GrblController` | I8 | Done: reworded. Left: `machine/grbldialect.h` (Wave 0 contract) and test comments still name `grblcontroller.cpp`/`GrblController` historically |
 | `tests/statemachine` `jobRunTimeRow`, `tests/transport` `jogToRefusesGroupedNumber` | settings lines drove max rates/limits | T5, T4 | Done: also `setParameters()` |
-| `tests/transport/test_probing_integration.cpp` | `GrblSerial::instance()`, `controller()` | I7 | Done: `TestSupport::serial(host)`, `TestSupport::familyBackend(host)` |
+| `tests/transport/test_probing_integration.cpp` | the `GrblSerial` singleton, `controller()` | I7 | Done: `TestSupport::serial(host)`, `TestSupport::familyBackend(host)` |
 | `tests/review/test_review.cpp` (untracked) | private members of controller/serial | orchestrator | updated in the main tree at the gates |
 
 Protocol knowledge that stays outside the backend by design: `qtgrblcommon.h` (line
