@@ -25,7 +25,7 @@
 
 #include "grblparsers.h"
 
-#include "grbldialects.h"
+#include "grbldialect.h"
 #include "qtgrblcommon.h"
 
 #include <QDebug>
@@ -38,55 +38,6 @@ Q_STATIC_LOGGING_CATEGORY(ParserTrace, "qtgrbl.parsers", QtWarningMsg)
 namespace QtGrbl::GrblParsers {
 
 namespace {
-
-// Until I2a: the GRBL 1.1 dialect is still a stub that knows no state and ignores nothing, so
-// the app's GRBL path (parseRawData()) answers from GRBL 1.1's own tables here. Any other
-// dialect is asked.
-bool isGrbl11Stub(const GrblDialect &dialect)
-{
-    return &dialect == &grbl11Dialect();
-}
-
-// Until I2a: GRBL 1.1's states (report.c report_realtime_status()).
-MachineState stateOf(QByteArrayView name, const GrblDialect &dialect)
-{
-    if (!isGrbl11Stub(dialect))
-        return dialect.state(name);
-    struct Entry
-    {
-        const char *name;
-        MachineState state;
-    };
-    static constexpr Entry States[] = {
-        { "Idle", MachineState::Idle },   { "Run", MachineState::Run },
-        { "Hold", MachineState::Hold },   { "Jog", MachineState::Jog },
-        { "Alarm", MachineState::Alarm }, { "Door", MachineState::Door },
-        { "Check", MachineState::Check }, { "Home", MachineState::Home },
-        { "Sleep", MachineState::Sleep },
-    };
-    for (const auto &entry : States) {
-        if (name == QByteArrayView(entry.name))
-            return entry.state;
-    }
-    return MachineState::Invalid;
-}
-
-// Until I2a: GRBL 1.1's fields the app does not use (buffer, line number, pins, overrides).
-bool ignoresStatusField(QByteArrayView key, const GrblDialect &dialect)
-{
-    if (!isGrbl11Stub(dialect))
-        return dialect.ignoresStatusField(key);
-    return key == "Bf" || key == "Ln" || key == "Pn" || key == "Ov";
-}
-
-// Until I2a: the only modes GRBL has (cutter compensation off, incremental arc centres):
-// GRBL 1.1 does not report them, other firmware may.
-bool ignoresModalWord(QByteArrayView word, const GrblDialect &dialect)
-{
-    if (!isGrbl11Stub(dialect))
-        return dialect.ignoresModalWord(word);
-    return word == "G40" || word == "G91.1";
-}
 
 // "[<prefix>...]" without the prefix and the closing bracket; nullopt for another line or
 // one cut short.
@@ -200,7 +151,7 @@ void parseStatusField(QByteArrayView field, const GrblDialect &dialect, MachineS
             }
         }
         status.accessories = accessories;
-    } else if (ignoresStatusField(key, dialect)) {
+    } else if (dialect.ignoresStatusField(key)) {
         qCDebug(ParserTrace) << "Ignored status field" << key;
     } else {
         qWarning() << "Unhandled status field: " << key;
@@ -368,7 +319,7 @@ MachineStatus parseStatus(QByteArrayView line, const GrblDialect &dialect)
     status.stateName = name.toByteArray();
     if (colon >= 0)
         status.subState = integer(stateField.sliced(colon + 1)).value_or(-1);
-    status.state = stateOf(name, dialect);
+    status.state = dialect.state(name);
     // The machine state decides whether the report is usable: none of its fields apply.
     if (status.state == MachineState::Invalid) {
         qWarning() << "Invalid grbl state: " << stateField;
@@ -428,7 +379,7 @@ std::optional<ModalState> parseModalState(QByteArrayView line, const GrblDialect
         const auto code = colon < 0 ? word : word.first(colon);
         const auto *known = findWord(code);
         if (!known) {
-            if (!ignoresModalWord(code, dialect))
+            if (!dialect.ignoresModalWord(code))
                 qWarning() << "Unknown token in G-code state report" << word;
             continue;
         }
