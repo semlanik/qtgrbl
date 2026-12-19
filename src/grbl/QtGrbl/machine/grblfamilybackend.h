@@ -187,6 +187,7 @@ private:
     void finishEnumerations();
     // Drops what an abandoned or a finished enumeration read, so a later
     // identification starts from nothing.
+    void setIdentifyStep(IdentifyStep step);
     void clearEnumerations();
     // Records a query until the identification is Done, then sends the recorded ones.
     void waitFor(Query query);

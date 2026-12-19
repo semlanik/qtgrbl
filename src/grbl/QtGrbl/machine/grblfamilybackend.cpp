@@ -192,7 +192,7 @@ GrblFamilyBackend::GrblFamilyBackend(QObject *parent)
     // A reboot may bring other firmware: identify again, ahead of the banner's refresh
     // (receiveReply()). A reset of ours or an alarm's keeps the firmware and the identity.
     connect(serial, &GrblSerial::controllerRebooted, this,
-            [this] { m_identifyStep = IdentifyStep::Pending; });
+            [this] { setIdentifyStep(IdentifyStep::Pending); });
     connect(serial, &GrblSerial::commandFinished, this, &GrblFamilyBackend::commandFinished);
     connect(serial, &GrblSerial::isConnectedChanged, this, [this] {
         if (!connected()) {
@@ -217,7 +217,7 @@ GrblFamilyBackend::GrblFamilyBackend(QObject *parent)
         // the next Idle or Alarm report.
         if (m_identifyStep == IdentifyStep::BuildInfo
             || m_identifyStep == IdentifyStep::Enumerations) {
-            m_identifyStep = IdentifyStep::Pending;
+            setIdentifyStep(IdentifyStep::Pending);
             clearEnumerations();
         }
     });
@@ -502,7 +502,7 @@ void GrblFamilyBackend::commandFinished(const QByteArray &command, bool success)
         if (command.trimmed() == "$I" && !interrupted)
             finishIdentify();
         else if (!success)
-            m_identifyStep = IdentifyStep::Pending;
+            setIdentifyStep(IdentifyStep::Pending);
     } else if (m_identifyStep == IdentifyStep::Enumerations) {
         // A refused enumeration ends them with what was read; any other failure discarded
         // them from the queue. An alarm fails the one it interrupts: all of them are read
@@ -515,7 +515,7 @@ void GrblFamilyBackend::commandFinished(const QByteArray &command, bool success)
             if (!success || m_enumerations.isEmpty())
                 finishEnumerations();
         } else if (!success) {
-            m_identifyStep = IdentifyStep::Pending;
+            setIdentifyStep(IdentifyStep::Pending);
             clearEnumerations();
         }
     }
@@ -992,7 +992,7 @@ void GrblFamilyBackend::receiveReply(const GrblResponse &reply)
         // (controllerRebooted, after this) identifies again in any case.
         if (m_identifyStep == IdentifyStep::BuildInfo
             || m_identifyStep == IdentifyStep::Enumerations) {
-            m_identifyStep = IdentifyStep::Pending;
+            setIdentifyStep(IdentifyStep::Pending);
             clearEnumerations();
         }
         // A reset restores GRBL's default modal state. GrblSerial clears its
@@ -1249,7 +1249,7 @@ void GrblFamilyBackend::setDialectChoice(const QString &choice)
 // them.
 void GrblFamilyBackend::forgetConnection()
 {
-    m_identifyStep = IdentifyStep::None;
+    setIdentifyStep(IdentifyStep::None);
     m_buildInfo.clear();
     m_banner.clear();
     clearEnumerations();
@@ -1284,7 +1284,7 @@ void GrblFamilyBackend::identify()
 {
     if (!connected() || m_identifyStep != IdentifyStep::None)
         return;
-    m_identifyStep = IdentifyStep::Pending;
+    setIdentifyStep(IdentifyStep::Pending);
     sendIdentify();
 }
 
@@ -1299,7 +1299,7 @@ void GrblFamilyBackend::sendIdentify()
         && state != MachineState::Alarm) {
         return;
     }
-    m_identifyStep = IdentifyStep::BuildInfo;
+    setIdentifyStep(IdentifyStep::BuildInfo);
     m_buildInfo.clear();
     send(QByteArray("$I"), CommandPriority::Back);
 }
@@ -1356,7 +1356,7 @@ void GrblFamilyBackend::finishIdentify()
         finishEnumerations();
         return;
     }
-    m_identifyStep = IdentifyStep::Enumerations;
+    setIdentifyStep(IdentifyStep::Enumerations);
     for (const auto &command : std::as_const(m_enumerations))
         send(command, CommandPriority::Back);
 }
@@ -1375,7 +1375,7 @@ void GrblFamilyBackend::receiveEnumeration(QByteArrayView line)
 
 void GrblFamilyBackend::finishEnumerations()
 {
-    m_identifyStep = IdentifyStep::Done;
+    setIdentifyStep(IdentifyStep::Done);
     m_enumerations.clear();
     const auto errors = std::exchange(m_errorTexts, { });
     const auto alarms = std::exchange(m_alarmTexts, { });
@@ -1387,6 +1387,15 @@ void GrblFamilyBackend::finishEnumerations()
     if (!settings.isEmpty())
         emit settingsDescribed(settings, groups);
     sendWaitingQueries();
+}
+
+void GrblFamilyBackend::setIdentifyStep(IdentifyStep step)
+{
+    m_identifyStep = step;
+    // The deadline belongs to an answer awaited in BuildInfo or Enumerations: left over from
+    // an earlier identification it would resync an unrelated query.
+    if (step != IdentifyStep::BuildInfo && step != IdentifyStep::Enumerations)
+        m_identifyTimeout.stop();
 }
 
 void GrblFamilyBackend::clearEnumerations()
