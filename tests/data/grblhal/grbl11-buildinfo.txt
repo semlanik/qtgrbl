@@ -1,0 +1,3 @@
+[VER:1.1h.20190825:Shop mill]
+[OPT:VL,15,128]
+ok
