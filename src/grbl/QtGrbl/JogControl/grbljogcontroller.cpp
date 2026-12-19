@@ -26,7 +26,6 @@
 #include "grbljogcontroller.h"
 
 #include "grblengine.h"
-#include "grblsettingsmodel.h"
 #include "grblstatus.h"
 #include "qtgrblcommon.h"
 
@@ -38,17 +37,6 @@
 Q_STATIC_LOGGING_CATEGORY(JogTraces, "qtgbl.jog.traces")
 
 namespace {
-inline QByteArray valueToGCode(QLatin1StringView gCodeTemplate, double value)
-{
-    return QString(gCodeTemplate).arg(value, 0, 'f', 3).toLatin1();
-}
-
-// GRBL applies the modal units to jog targets. Limits and feed are millimetres,
-// so select G21 for the jog itself; GRBL restores the modal state afterwards.
-constexpr QByteArrayView jogGCode("$J=G21G53");
-// The jog buttons move relative to where the machine is: before homing its
-// machine coordinates are only where it was powered up (MPos 0).
-constexpr QByteArrayView relativeJogGCode("$J=G21G91");
 // A button jog runs until released. Unknown travel: a bounded step.
 constexpr double UnknownTravelStep = 10.0;
 // Jog feed until $25 (homing seek rate) is known.
@@ -59,68 +47,41 @@ double envelopeMargin(double travel)
 {
     return std::min(1.0, travel / 4);
 }
-constexpr QLatin1StringView xGCode(" X%1");
-constexpr QLatin1StringView yGCode(" Y%1");
-constexpr QLatin1StringView zGCode(" Z%1");
-constexpr QLatin1StringView feedGCode(" F%1");
 } // namespace
 
 namespace QtGrbl {
 
-GrblJogController::GrblJogController(GrblSettingsModel *settings, GrblEngine *engine,
-                                     QObject *parent)
+GrblJogController::GrblJogController(GrblEngine *engine, QObject *parent)
     : QObject(parent), m_engine(engine)
 {
-    Q_ASSERT(settings != nullptr);
-    Q_ASSERT(engine != nullptr);
     // Whether the machine is homed is GrblPositionTracker's to say, and when
     // a jog may go out GrblJogSequencer's: both beside the transport.
-    connect(settings, &GrblSettingsModel::settingUpdated, this, [settings, this](int code) {
-        decltype(&GrblJogController::setXLimits) setter = nullptr;
-        switch (code) {
-        case 130:
-            setter = &GrblJogController::setXLimits;
-            break;
-        case 131:
-            setter = &GrblJogController::setYLimits;
-            break;
-        case 132:
-            setter = &GrblJogController::setZLimits;
-            break;
-        case 25: {
-            // Unknown (after a disconnect) or 0: GRBL rejects a jog at F0.
-            const auto feed = settings->value(code).value_or(0);
-            setFeedRate(feed > 0 ? feed : DefaultFeedRate);
-            return;
-        }
-        case 13:
-        case 20: {
-            const bool value = settings->value(code).value_or(0) != 0;
-            if (code == 20) {
-                m_softLimits = value;
-            } else if (m_reportInches != value) {
-                m_reportInches = value;
-                emit reportInchesChanged();
-            }
-            return;
-        }
-        default:
-            return;
-        }
+    Q_ASSERT(engine != nullptr);
+}
 
-        if (setter) {
-            qDebug() << "settingUpdated" << code;
-            const auto travel = settings->value(code).value_or(0);
-            // No travel ($13x=0, or unknown) is no envelope, not a 1 mm one.
-            // Stay 1 mm off the home switch, or half a shorter travel: the
-            // envelope is never empty or inverted.
-            if (!(travel > 0)) {
-                (this->*setter)(0.0, 0.0);
-            } else {
-                (this->*setter)(-travel, -envelopeMargin(travel));
-            }
-        }
-    });
+void GrblJogController::setParameters(const MachineParameters &parameters)
+{
+    const auto previous = std::exchange(m_parameters, parameters);
+    // No travel (0, or unknown) is no envelope, not a 1 mm one. Stay 1 mm
+    // off the home switch, or half a shorter travel: the envelope is never
+    // empty or inverted.
+    const auto limits = [](double travel) {
+        return travel > 0 ? std::pair(-travel, -envelopeMargin(travel)) : std::pair(0.0, 0.0);
+    };
+    const auto x = limits(parameters.maxTravel[0]);
+    const auto y = limits(parameters.maxTravel[1]);
+    const auto z = limits(parameters.maxTravel[2]);
+    setXLimits(x.first, x.second);
+    setYLimits(y.first, y.second);
+    setZLimits(z.first, z.second);
+    // A feed typed meanwhile stays until the seek rate changes. Unknown
+    // (after a disconnect) or 0: GRBL rejects a jog at F0.
+    if (previous.homingSeekRate != parameters.homingSeekRate) {
+        const double feed = parameters.homingSeekRate;
+        setFeedRate(feed > 0 ? feed : DefaultFeedRate);
+    }
+    if (previous.reportInches != parameters.reportInches)
+        emit reportInchesChanged();
 }
 
 bool GrblJogController::jog(QString x, QString y, QString z)
@@ -139,7 +100,11 @@ bool GrblJogController::jog(QString x, QString y, QString z)
         qWarning() << "Refusing a jog to an invalid target" << x << y << z;
         return false;
     }
-    return jogImpl(targetX, targetY, targetZ);
+    JogRequest request;
+    request.mode = JogRequest::Mode::MachineAbsolute;
+    request.axes = { targetX, targetY, targetZ };
+    request.feed = m_feedRate;
+    return jogImpl(request);
 }
 
 bool GrblJogController::jog(JogDirections directions)
@@ -158,63 +123,52 @@ bool GrblJogController::jog(JogDirections directions)
     // left inside GRBL's envelope [-travel, 0] when homed, or whenever soft
     // limits are on: GRBL then refuses any jog target outside it, homed or
     // not (jog.c). MPos is reported in inches when $13 is set.
-    const bool envelope = m_softLimits || (m_engine->homingEnabled() && m_engine->homed());
+    const bool envelope = m_parameters.softLimits
+            || (m_engine->homingEnabled() && m_engine->homed());
     const auto distance = [&](double upperLimit, double position, double sign) {
         const double travel = -upperLimit;
         if (!(travel > 0))
             return UnknownTravelStep;
         if (!envelope || !status->mPosKnown())
             return travel;
-        const double mm = m_reportInches ? position * 25.4 : position;
+        const double mm = m_parameters.reportInches ? position * 25.4 : position;
         const double margin = envelopeMargin(travel);
         const double room = sign > 0 ? -margin - mm : mm + travel - margin;
         return std::min(travel, room);
     };
-    QByteArray gcode(relativeJogGCode);
+    JogRequest request; // Interactive, incremental.
     bool moves = false;
-    const auto axis = [&](QLatin1StringView word, double upperLimit, double position,
-                          double sign) {
+    const auto axis = [&](int index, double upperLimit, double position, double sign) {
         const double d = distance(upperLimit, position, sign);
         if (d < 0.001)
             return; // At the edge of the envelope already.
-        gcode.append(valueToGCode(word, sign * d));
+        request.axes[size_t(index)] = sign * d;
         moves = true;
     };
     if (directions.testFlag(JogDirection::Left))
-        axis(xGCode, m_xUpperLimit, mPos.x(), -1);
+        axis(0, m_xUpperLimit, mPos.x(), -1);
     else if (directions.testFlag(JogDirection::Right))
-        axis(xGCode, m_xUpperLimit, mPos.x(), 1);
+        axis(0, m_xUpperLimit, mPos.x(), 1);
 
     // Back (the up arrow) moves toward +Y, as the work-envelope view draws Y+ up.
     if (directions.testFlag(JogDirection::Back))
-        axis(yGCode, m_yUpperLimit, mPos.y(), 1);
+        axis(1, m_yUpperLimit, mPos.y(), 1);
     else if (directions.testFlag(JogDirection::Front))
-        axis(yGCode, m_yUpperLimit, mPos.y(), -1);
+        axis(1, m_yUpperLimit, mPos.y(), -1);
 
     if (directions.testFlag(JogDirection::Down))
-        axis(zGCode, m_zUpperLimit, mPos.z(), -1);
+        axis(2, m_zUpperLimit, mPos.z(), -1);
     else if (directions.testFlag(JogDirection::Up))
-        axis(zGCode, m_zUpperLimit, mPos.z(), 1);
+        axis(2, m_zUpperLimit, mPos.z(), 1);
     if (!moves)
         return false;
 
-    // Use hald of Homing seek rate by now. If setting is not received from machine fall back to 250 mm/min.
-    gcode.append(valueToGCode(feedGCode, m_feedRate));
-
-    return jogImpl(gcode);
+    // The homing seek rate until changed; 250 mm/min while it is unknown.
+    request.feed = m_feedRate;
+    return jogImpl(request);
 }
 
-bool GrblJogController::jogImpl(qreal x, qreal y, qreal z)
-{
-    QByteArray gcode(jogGCode);
-    gcode.append(valueToGCode(xGCode, x));
-    gcode.append(valueToGCode(yGCode, y));
-    gcode.append(valueToGCode(zGCode, z));
-    gcode.append(valueToGCode(feedGCode, m_feedRate));
-    return jogImpl(gcode);
-}
-
-bool GrblJogController::jogImpl(const QByteArray &command)
+bool GrblJogController::jogImpl(const JogRequest &request)
 {
     // Refused unless GRBL jogs or idles, as last shown; the controller checks
     // again with the state it has when the request arrives.
@@ -224,7 +178,7 @@ bool GrblJogController::jogImpl(const QByteArray &command)
         return false;
     }
     qCDebug(JogTraces) << "Start jogging in " << state << " state";
-    m_engine->sendJog(command);
+    m_engine->sendJog(request);
     return true;
 }
 

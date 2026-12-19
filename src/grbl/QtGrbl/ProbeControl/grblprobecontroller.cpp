@@ -32,23 +32,29 @@
 namespace QtGrbl {
 GrblProbeController::GrblProbeController(QObject *parent) : QObject(parent) { }
 
-void GrblProbeController::attach(GrblProbeSession *session)
+void GrblProbeController::attach(ProbeSession *session)
 {
-    connect(session, &GrblProbeSession::busyChanged, this, &GrblProbeController::sessionChanged);
-    connect(session, &GrblProbeSession::samplesChanged, this, &GrblProbeController::setSamples);
-    connect(session, &GrblProbeSession::errorChanged, this, &GrblProbeController::setError);
-    connect(session, &GrblProbeSession::scanStarted, this, &GrblProbeController::scanStarted);
-    connect(session, &GrblProbeSession::scanCompleted, this, &GrblProbeController::scanCompleted);
-    connect(session, &GrblProbeSession::zeroReferenceChanged, this,
+    if (m_session) {
+        m_session->disconnect(this);
+        disconnect(this, nullptr, m_session, nullptr);
+    }
+    m_session = session;
+    if (!session)
+        return;
+    connect(session, &ProbeSession::busyChanged, this, &GrblProbeController::sessionChanged);
+    connect(session, &ProbeSession::samplesChanged, this, &GrblProbeController::setSamples);
+    connect(session, &ProbeSession::errorChanged, this, &GrblProbeController::setError);
+    connect(session, &ProbeSession::scanStarted, this, &GrblProbeController::scanStarted);
+    connect(session, &ProbeSession::scanCompleted, this, &GrblProbeController::scanCompleted);
+    connect(session, &ProbeSession::zeroReferenceChanged, this,
             &GrblProbeController::zeroReferenceChanged);
-    connect(session, &GrblProbeSession::compensationChanged, this,
+    connect(session, &ProbeSession::compensationChanged, this,
             &GrblProbeController::compensationChanged);
     connect(this, &GrblProbeController::compensationRequested, session,
-            &GrblProbeSession::setCompensation);
+            &ProbeSession::setCompensation);
     connect(this, &GrblProbeController::zeroReferenceRequested, session,
-            &GrblProbeSession::setZeroReference);
-    connect(this, &GrblProbeController::forgetZeroRequested, session,
-            &GrblProbeSession::forgetZero);
+            &ProbeSession::setZeroReference);
+    connect(this, &GrblProbeController::forgetZeroRequested, session, &ProbeSession::forgetZero);
 }
 
 void GrblProbeController::setError(const QString &error)
@@ -278,8 +284,4 @@ bool GrblProbeController::load(const QUrl &url)
     // Loaded maps require explicit enablement, and a fresh frame match before use.
     return true;
 }
-// Wave 0 stubs (contract only).
-
-void GrblProbeController::attach(ProbeSession *) { }
-
 } // namespace QtGrbl

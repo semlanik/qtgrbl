@@ -28,6 +28,8 @@
 #include <QDateTime>
 #include <QSaveFile>
 
+#include <cctype>
+
 using namespace QtGrbl;
 
 GrblConsole::GrblConsole(QObject *parent)
@@ -65,7 +67,7 @@ QHash<int, QByteArray> GrblConsole::roleNames() const
 // Keeps the newest MaxRecords records: with status reports shown a session
 // would otherwise grow the log without limit. A deque drops the oldest
 // TrimRecords without moving the rest.
-void GrblConsole::addRecord(GrblConsoleRecord::Type type, const QByteArray &buffer)
+void GrblConsole::addRecord(GrblConsoleRecord::Type type, const QString &log)
 {
     if (m_records.size() >= MaxRecords) {
         beginRemoveRows(QModelIndex(), 0, TrimRecords - 1);
@@ -74,28 +76,26 @@ void GrblConsole::addRecord(GrblConsoleRecord::Type type, const QByteArray &buff
     }
     const int row = count();
     beginInsertRows(QModelIndex(), row, row);
-    m_records.push_back({ type, QDateTime::currentDateTime(), QString::fromLatin1(buffer) });
+    m_records.push_back({ type, QDateTime::currentDateTime(), log });
     endInsertRows();
     emit countChanged();
 }
 
-void GrblConsole::writeCommand(const QByteArray &buffer)
+// Serial bytes are kept as Latin-1, so serialize() gets them back unchanged.
+void GrblConsole::writeCommand(const QByteArray &command, bool isStatus)
 {
-    if (buffer == "?")
+    if (isStatus && m_noStatus)
         return;
-    addRecord(GrblConsoleRecord::Command, buffer);
+    addRecord(isStatus ? GrblConsoleRecord::Status : GrblConsoleRecord::Command,
+              QString::fromLatin1(command));
 }
 
-void GrblConsole::writeResponse(const QByteArray &buffer)
+void GrblConsole::writeResponse(const QByteArray &response, bool isStatus)
 {
-    auto type = GrblConsoleRecord::Response;
-    if (buffer.startsWith(QtGrbl::GrblStatusPrefix)) {
-        if (m_noStatus) {
-            return;
-        }
-        type = GrblConsoleRecord::Status;
-    }
-    addRecord(type, buffer);
+    if (isStatus && m_noStatus)
+        return;
+    addRecord(isStatus ? GrblConsoleRecord::Status : GrblConsoleRecord::Response,
+              QString::fromLatin1(response));
 }
 
 void GrblConsole::clear()
@@ -115,14 +115,26 @@ QByteArray GrblConsole::serialize() const
         out += record.type == GrblConsoleRecord::Command ? " > " : " < ";
         // Records hold the serial bytes as Latin-1. Realtime commands (0x18,
         // 0x85...) and stray CRs would break the one-record-per-line format,
-        // so every byte outside printable ASCII is written as \xNN.
-        for (const char c : record.log.toLatin1().trimmed()) {
-            const auto byte = static_cast<unsigned char>(c);
-            if (byte >= 0x20 && byte < 0x7f) {
-                out += c;
-            } else {
+        // so every byte outside printable ASCII is written as \xNN. Only the
+        // app's notes (translated text) hold characters beyond Latin-1: UTF-8.
+        // ASCII whitespace only: QString::trimmed() would also drop 0x85 (NEL).
+        const auto codes = record.log.toUcs4();
+        const auto blank = [](uint code) { return code <= 0x7f && std::isspace(int(code)); };
+        auto begin = codes.cbegin();
+        auto end = codes.cend();
+        while (begin != end && blank(*begin))
+            ++begin;
+        while (end != begin && blank(*(end - 1)))
+            --end;
+        for (auto it = begin; it != end; ++it) {
+            const char32_t code = *it;
+            if (code >= 0x20 && code < 0x7f) {
+                out += char(code);
+            } else if (code <= 0xff) {
                 out += "\\x";
-                out += QByteArray::number(byte, 16).rightJustified(2, '0').toUpper();
+                out += QByteArray::number(uint(code), 16).rightJustified(2, '0').toUpper();
+            } else {
+                out += QString::fromUcs4(&code, 1).toUtf8();
             }
         }
         out += '\n';
@@ -159,15 +171,13 @@ void GrblConsole::sendCommand(const QString &command)
         m_inputHistory.pop_front();
     m_inputHistoryPointer = m_inputHistory.end();
 
-    // GRBL's realtime commands typed on their own go out as realtime bytes:
-    // inside a line they are removed (see grblLine).
-    const auto trimmed = command.trimmed();
-    if (trimmed == u"?" || trimmed == u"!" || trimmed == u"~") {
-        emit sendCommand(trimmed, QtGrbl::CommandPriority::Realtime);
-        return;
+    // Typed lines go first; the backend sends the controller's realtime
+    // characters typed on their own as such.
+    if (m_backend) {
+        QMetaObject::invokeMethod(m_backend.data(), [backend = m_backend.data(), command] {
+            backend->sendConsoleCommand(command, CommandPriority::Front);
+        });
     }
-    //For user command default priority is Front
-    emit sendCommand(command, QtGrbl::CommandPriority::Front);
 }
 
 QString GrblConsole::moveHistoryUp()
@@ -213,22 +223,25 @@ void GrblConsole::setNoStatus(bool value)
     emit noStatusChanged(m_noStatus);
 }
 
-// Wave 0 stubs (contract only).
+void GrblConsole::attach(MachineBackend *backend)
+{
+    detach();
+    m_backend = backend;
+    if (!backend)
+        return;
+    connect(backend, &MachineBackend::commandSent, this, &GrblConsole::writeCommand);
+    connect(backend, &MachineBackend::responseReceived, this, &GrblConsole::writeResponse);
+}
 
-void GrblConsole::attach(MachineBackend *) { }
-
-void GrblConsole::detach() { }
-
-void GrblConsole::writeCommand(const QByteArray &, bool) { }
-
-void GrblConsole::writeResponse(const QByteArray &, bool) { }
+void GrblConsole::detach()
+{
+    if (m_backend)
+        m_backend->disconnect(this);
+    m_backend = nullptr;
+}
 
 // Shown as a received line: nothing goes to the controller, and noStatus does not hide it.
-// addRecord() keeps serial bytes as Latin-1, so the (translated) text replaces the log after.
 void GrblConsole::writeNote(const QString &text)
 {
-    addRecord(GrblConsoleRecord::Response, { });
-    const int row = count() - 1;
-    m_records.back().log = text;
-    emit dataChanged(index(row), index(row), { LogRole });
+    addRecord(GrblConsoleRecord::Response, text);
 }

@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include <QPointer>
 #include <QTimer>
 
 #include <functional>
@@ -37,7 +38,6 @@
 #include "JogControl/grblpositionlist.h"
 #include "JogControl/grblpositiontravel.h"
 #include "ProbeControl/grblprobecontroller.h"
-#include "machine/grblfamilybackend.h"
 #include "machine/machinebackend.h"
 #include "grblgcodestate.h"
 #include "grblsettingsmodel.h"
@@ -47,12 +47,11 @@
 
 namespace QtGrbl {
 
-class GrblSerial;
-
 // The machine for QML: its models (status, modal state, settings), the jog
 // and probe controllers, the selected file and the running operation. All
-// talking to GRBL is GrblFamilyBackend's, which may run in another thread: the
-// engine asks it through queued invocations and shows what it reports.
+// talking to the controller is the MachineBackend's, which may run in another
+// thread: the engine asks it through queued invocations and shows what it
+// reports.
 class GrblEngine : public QObject
 {
     Q_OBJECT
@@ -74,11 +73,11 @@ class GrblEngine : public QObject
     Q_PROPERTY(QtGrbl::GrblJogController *jog READ jog CONSTANT)
     Q_PROPERTY(QtGrbl::GrblPositionList *positions READ positions CONSTANT)
     Q_PROPERTY(bool homed READ homed NOTIFY homedChanged)
-    // $110-$112, mm/min; 0 while unknown.
+    // The X, Y and Z max rates, mm/min; 0 while unknown.
     Q_PROPERTY(QList<double> maxRates READ maxRates NOTIFY maxRatesChanged)
     // Changes whenever travelError() may answer differently: bind to it.
     Q_PROPERTY(int travelRevision READ travelRevision NOTIFY travelInputsChanged)
-    // The connected controller identified itself ($I); its firmware's display name.
+    // The connected controller identified itself; its firmware's display name.
     Q_PROPERTY(bool identified READ identified NOTIFY identifiedChanged)
     Q_PROPERTY(QString firmware READ firmware NOTIFY identifiedChanged)
     // The settings read of this connection was acknowledged.
@@ -93,26 +92,23 @@ public:
         return &instance;
     }
 
-    // Sends the engine's plain lines to the controller's transport
-    // (controller()->serial()). Call before the controller moves to another
-    // thread.
-    void attach(GrblSerial *serialEngine);
-    // Wave 0 stubs (plan I7): the engine through the MachineBackend interface.
+    // Asks backend from now on and shows what it reports; its probing
+    // session goes to the probe controller. Call before backend moves to
+    // another thread. Detached, requests are dropped.
     void attach(QtGrbl::MachineBackend *backend);
     void detach();
     Q_INVOKABLE void identify();
     bool identified() const { return m_identified; }
     QString firmware() const { return m_firmware; }
     bool settingsLoaded() const { return m_settingsLoaded; }
+    // The backend's MachineParameters: max rates, travel inputs, jog limits and feed.
     void setParameters(const QtGrbl::MachineParameters &parameters);
-    // Talks to GRBL; may be moved to the transport's thread.
-    GrblFamilyBackend *controller() const { return m_controller.get(); }
     Q_INVOKABLE void start();
     Q_INVOKABLE void startProbing();
     // Probes down at the current XY and sets the active WCS's Z zero there
     // (GrblProbeSession::beginFindZero()).
     Q_INVOKABLE void findZero();
-    // Saves the reported machine position (mm, whatever $13 says) as a new
+    // Saves the reported machine position (mm, whatever the report units) as a new
     // entry of positions. Homed, idle and not busy only: a moving machine's
     // report is already behind. Returns the new row, or -1 with the reason
     // in error.
@@ -174,21 +170,21 @@ public:
 
     QtGrbl::GrblPositionList *positions() const { return m_positions.get(); }
 
-    // As GrblPositionTracker last reported: a $H was acknowledged and nothing
-    // since lost the position; $22 enables homing.
+    // As the backend last reported: homing completed and nothing since lost
+    // the position; homing is enabled.
     bool homed() const { return m_homed; }
     bool homingEnabled() const { return m_homingEnabled; }
 
     Q_INVOKABLE void resetState();
-    // Before the application quits: hold a machine that may be moving and
-    // close the port once the '!' is written (GrblFamilyBackend::shutdown()).
-    // Waits for the controller when it runs in another thread.
+    // Before the application quits: the backend leaves a moving machine safe
+    // and closes the port (MachineBackend::shutdown()). Waits for it when it
+    // runs in another thread.
     void shutdown();
 
     Q_INVOKABLE void applySettings();
     Q_INVOKABLE void saveSettings(const QUrl &fileUrl) const;
-    // GrblJogController's jog lines and button releases.
-    void sendJog(const QByteArray &command);
+    // GrblJogController's jogs and button releases.
+    void sendJog(const QtGrbl::JogRequest &request);
     void cancelJog();
 
 signals:
@@ -204,20 +200,27 @@ signals:
     void identifiedChanged();
     void settingsLoadedChanged();
 
-    void sendCommand(const QByteArray &command, QtGrbl::CommandPriority prio);
-    void sendCommand(const QByteArrayList &command, QtGrbl::CommandPriority prio);
-
 private:
-    // Runs request in the controller's thread: at once when it is this one.
+    // Calls request(backend) in the backend's thread: at once when it is
+    // this one. Dropped while detached.
     template<typename Request>
-    void toController(Request &&request)
+    void toBackend(Request &&request)
     {
-        QMetaObject::invokeMethod(m_controller.get(), std::forward<Request>(request));
+        if (!m_backend)
+            return;
+        QMetaObject::invokeMethod(m_backend.data(),
+                                  [backend = m_backend.data(),
+                                   request = std::forward<Request>(request)] { request(backend); });
     }
-    void receiveReport(const GrblResponse &reply);
+    void setActivity(GrblActivity::Activity activity);
+    void setIdentity(const QtGrbl::MachineIdentity &identity);
+    // Disconnected: no identity, loaded settings or connection code texts.
+    void forgetConnection();
+    void setSettingsLoaded(bool loaded);
+    void newTravelRevision();
     void setError(const QString &error);
     QString automaticMapPath() const;
-    // mm per reported unit ($13).
+    // mm per reported unit.
     double reportScale() const;
     // ProbeSettings::ceilingZ for Find Z 0's retract: NaN unless homed.
     double retractCeiling() const;
@@ -239,12 +242,12 @@ private:
     // Elapsed minus the time in Hold or Door.
     qint64 runMs() const;
 
-    std::unique_ptr<GrblFamilyBackend> m_controller;
-    bool m_attached = false;
+    QPointer<MachineBackend> m_backend;
+    MachineParameters m_parameters;
     GrblActivity::Activity m_activity = GrblActivity::None;
     QString m_error;
     double m_jobProgress = 0;
-    // GrblFamilyBackend::jobEstimateChanged().
+    // MachineBackend::jobEstimateChanged().
     double m_jobDoneSeconds = 0;
     double m_jobTotalSeconds = 0;
     std::function<qint64()> m_clock;
@@ -266,7 +269,6 @@ private:
     std::unique_ptr<GrblSettingsModel> m_settings;
     std::unique_ptr<QtGrbl::GrblJogController> m_jog;
     std::unique_ptr<GrblPositionList> m_positions;
-    // Wave 0 stub state (plan I7).
     bool m_identified = false;
     QString m_firmware;
     bool m_settingsLoaded = false;

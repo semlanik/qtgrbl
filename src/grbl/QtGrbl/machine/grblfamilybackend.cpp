@@ -266,24 +266,6 @@ void GrblFamilyBackend::shutdown()
         m_serial->flushAndDisconnect(500);
 }
 
-void GrblFamilyBackend::applySettings(const QByteArrayList &settings)
-{
-    // GRBL writes settings to EEPROM only while idle (or locked): it refuses
-    // them in motion (error:8), and $$ is not answered while held.
-    const auto state = machineState();
-    if (busy() || stopping() || (state != MachineState::Idle && state != MachineState::Alarm)) {
-        setError(tr("Settings can only be applied while the machine is idle"));
-        return;
-    }
-    for (const auto &setting : settings)
-        send(setting, CommandPriority::Back);
-    // Read back what GRBL stored. An error discards the queue, this $$ too:
-    // commandFinished() asks again then.
-    m_settingsPending = true;
-    send(QByteArray("$$"), CommandPriority::Back);
-    qDebug() << "Apply settings: " << settings;
-}
-
 // The parameters are kept only once nothing else runs: a refused start must
 // not change those of the operation in progress.
 void GrblFamilyBackend::startFile(const QString &path, double maximumSegmentLength)
@@ -311,18 +293,19 @@ void GrblFamilyBackend::findZero(const ProbeSettings &settings)
     beginOperation(Operation::StartZero);
 }
 
-void GrblFamilyBackend::travel(const QByteArrayList &lines, const QList<Numeric::Position> &targets)
+void GrblFamilyBackend::travel(const QList<JogRequest> &steps,
+                               const QList<Numeric::Position> &targets)
 {
     if (!mayBeginOperation())
         return;
-    if (lines.size() != TravelSteps || targets.size() != TravelSteps) {
+    if (steps.size() != TravelSteps || targets.size() != TravelSteps) {
         setError(tr("The travel could not be planned"));
         return;
     }
     m_travelLines.clear();
     // Acknowledgements are matched against the lines as sent.
-    for (const auto &line : lines)
-        m_travelLines.append(grblLine(line));
+    for (const auto &step : steps)
+        m_travelLines.append(grblLine(GrblParsers::formatJog(step)));
     m_travelTargets = targets;
     beginOperation(Operation::StartTravel);
 }
@@ -969,7 +952,6 @@ void GrblFamilyBackend::receiveReply(const GrblResponse &reply)
                 Qt::QueuedConnection);
         break;
     case Kind::Status: {
-        emit reportReceived(reply);
         emit statusReported(GrblParsers::parseStatus(reply.line(), *m_dialect));
         const auto state = reply.stateName();
         if (state != m_state)
@@ -982,12 +964,10 @@ void GrblFamilyBackend::receiveReply(const GrblResponse &reply)
         break;
     }
     case Kind::GCodeState:
-        emit reportReceived(reply);
         if (const auto state = GrblParsers::parseModalState(reply.line(), *m_dialect))
             emit modalStateReported(*state);
         break;
     case Kind::Setting:
-        emit reportReceived(reply);
         if (const auto setting = GrblParsers::parseSetting(reply.line()))
             receiveSetting(*setting);
         break;
@@ -1113,20 +1093,6 @@ void GrblFamilyBackend::requestSettings()
 {
     m_settingsPending = true;
     send(QByteArray("$$"), CommandPriority::Front);
-}
-
-void GrblFamilyBackend::jog(const QByteArray &command)
-{
-    // Refuse while disconnected, owned by a session/stop, or not accepting
-    // queued lines: otherwise GrblSerial silently drops the line and leaves
-    // the sequencer stuck in AwaitingAck.
-    if (!connected() || busy() || stopping() || m_serial->isOwned()
-        || (m_serial->status() != GrblSerial::Status::Idle
-            && m_serial->status() != GrblSerial::Status::Busy)) {
-        return;
-    }
-    m_jog.jog(command, m_state);
-    updatePolling();
 }
 
 void GrblFamilyBackend::cancelJog()
@@ -1274,24 +1240,37 @@ void GrblFamilyBackend::unlock()
 
 void GrblFamilyBackend::applySettings(const QList<SettingValue> &changes)
 {
+    // GRBL writes settings to EEPROM only while idle (or locked): it refuses
+    // them in motion (error:8), and $$ is not answered while held.
+    const auto state = machineState();
+    if (busy() || stopping() || (state != MachineState::Idle && state != MachineState::Alarm)) {
+        setError(tr("Settings can only be applied while the machine is idle"));
+        return;
+    }
     QByteArrayList lines;
-    for (const auto &setting : m_dialect->writeOrder(changes))
+    for (const auto &setting : m_dialect->writeOrder(changes)) {
         lines.append('$' + QByteArray::number(setting.id) + '=' + setting.value.toUtf8());
-    applySettings(lines);
+        send(lines.last(), CommandPriority::Back);
+    }
+    // Read back what GRBL stored. An error discards the queue, this $$ too:
+    // commandFinished() asks again then.
+    m_settingsPending = true;
+    send(QByteArray("$$"), CommandPriority::Back);
+    qDebug() << "Apply settings: " << lines;
 }
 
 void GrblFamilyBackend::jog(const JogRequest &request)
 {
-    jog(GrblParsers::formatJog(request));
-}
-
-void GrblFamilyBackend::travel(const QList<JogRequest> &steps,
-                               const QList<Numeric::Position> &targets)
-{
-    QByteArrayList lines;
-    for (const auto &step : steps)
-        lines.append(GrblParsers::formatJog(step));
-    travel(lines, targets);
+    // Refuse while disconnected, owned by a session/stop, or not accepting
+    // queued lines: otherwise GrblSerial silently drops the line and leaves
+    // the sequencer stuck in AwaitingAck.
+    if (!connected() || busy() || stopping() || m_serial->isOwned()
+        || (m_serial->status() != GrblSerial::Status::Idle
+            && m_serial->status() != GrblSerial::Status::Busy)) {
+        return;
+    }
+    m_jog.jog(GrblParsers::formatJog(request), m_state);
+    updatePolling();
 }
 
 GrblSerial *GrblFamilyBackend::serial() const

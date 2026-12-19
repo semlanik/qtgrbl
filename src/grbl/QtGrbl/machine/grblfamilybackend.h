@@ -85,6 +85,10 @@ public:
     // Probes down at the current XY and sets the active WCS's Z zero there
     // (GrblProbeSession::beginFindZero()).
     void findZero(const QtGrbl::ProbeSettings &settings) override;
+    // Travel to a saved position (planPositionTravel()): one jog and its
+    // machine target (mm) per step, Z up to the top, then XY. Each step ends
+    // on an Idle report at its target; a cancel or stop sends the jog cancel
+    // (0x85), with no hold and no reset.
     void travel(const QList<QtGrbl::JogRequest> &steps,
                 const QList<QtGrbl::Numeric::Position> &targets) override;
     void cancelOperation() override;
@@ -107,23 +111,6 @@ public:
     bool busy() const { return m_operation != Operation::None; }
     bool stopping() const { return m_stopState != StopState::None; }
     QString error() const { return m_error; }
-
-    // Wave 2a bridge: GrblEngine's entry points until it holds a MachineBackend
-    // (plan I7). Travel to a saved position (planPositionTravel()): one
-    // $J= line and its machine target (mm) per step, Z up to the top, then XY.
-    // Each step ends on an Idle report at its target; a cancel or stop sends
-    // the jog cancel (0x85), with no hold and no reset.
-    void travel(const QByteArrayList &lines, const QList<QtGrbl::Numeric::Position> &targets);
-    // Wave 2a bridge. The changed settings as $N=value lines, then a $$ to
-    // read them back.
-    void applySettings(const QByteArrayList &settings);
-    // Wave 2a bridge. A $J= line from GrblJogController.
-    void jog(const QByteArray &command);
-
-signals:
-    // Wave 2a bridge. Status reports, $G and $$ lines, for the models
-    // GrblEngine shows.
-    void reportReceived(const QtGrbl::GrblResponse &reply);
 
 private:
     enum class Operation {

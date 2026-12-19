@@ -25,11 +25,13 @@
 
 #pragma once
 
+#include "../machine/machinetypes.h"
 #include "grblnumeric.h"
 
 #include <QByteArray>
 #include <QString>
 #include <array>
+#include <optional>
 
 namespace QtGrbl {
 struct TravelInputs
@@ -52,8 +54,9 @@ struct TravelInputs
 struct TravelPlan
 {
     QString error; // empty when valid
-    QByteArray raise; // "$J=G21G53Z<top>F<zRate>"
-    QByteArray move; // "$J=G21G53X..Y..F<xyRate>"
+    // Travel jogs in machine coordinates; empty when refused.
+    std::optional<JogRequest> raise; // Z to the top at the Z rate
+    std::optional<JogRequest> move; // XY there at the slower XY rate
     Numeric::Position raiseTarget{};
     Numeric::Position moveTarget{};
     double approachZ = 0; // machine Z where Find Z 0 starts

@@ -26,12 +26,15 @@
 #include "../support/simulatedgrbl.h"
 #include "../testsupport.h"
 #include "ProbeControl/grblheightmapsurface.h"
+#include "backendselection.h"
 #include "grblalarmcodemapper.h"
 #include "grblconnection.h"
 #include "grblengine.h"
 #include "grblerrorcodemapper.h"
+#include "grblfamilybackend.h"
 #include "grblmachinereference.h"
 #include "grblserial.h"
+#include "machinebackendhost.h"
 #include <QFile>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -152,6 +155,8 @@ private:
         TestSupport::foundZero(*m_engine->probe(), QtGrbl::Numeric::Position{ 10, -20, 30 });
         m_engine->startProbing();
     }
+    // The host's backend, which drives m_engine.
+    GrblFamilyBackend *backend() const { return TestSupport::familyBackend(*m_host); }
     // A one-line job left running at its closing G4 P0, on the test clock.
     void startHeldJob();
     void jogLeft();
@@ -163,6 +168,7 @@ private:
                        bool inches = false);
     std::unique_ptr<SimulatedGrbl> m_fake;
     std::unique_ptr<GrblEngine> m_engine;
+    std::unique_ptr<MachineBackendHost> m_host; // Not threaded; its backend drives m_engine.
     GrblSerial *m_serial = nullptr;
     QTemporaryDir m_directory;
     qint64 m_now = 0; // The engine's clock, ms.
@@ -172,12 +178,16 @@ void TestProbingIntegration::init()
     m_fake = std::make_unique<SimulatedGrbl>();
     QVERIFY2(!m_fake->portName.isEmpty(), "Unable to create local PTY simulator");
     m_engine = std::make_unique<GrblEngine>();
-    m_serial = m_engine->controller()->serial();
+    // Auto, whatever the user's saved firmware choice.
+    BackendSelection::instance()->setSettingsPath(m_directory.filePath("appearance.ini"));
+    m_host = std::make_unique<MachineBackendHost>();
+    m_host->setFacades(m_engine.get(), nullptr, nullptr);
+    m_host->start(std::make_unique<GrblFamilyBackend>(), false);
+    m_serial = TestSupport::serial(*m_host);
     testSerial = m_serial;
     QVERIFY(m_serial->connectPortName(m_fake->portName));
     m_now = 0;
     m_engine->setClockForTest([this] { return m_now; });
-    m_engine->attach(m_serial);
     m_engine->probe()->clear();
     QVERIFY(m_engine->probe()->configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
 }
@@ -187,6 +197,7 @@ void TestProbingIntegration::cleanup()
         m_engine->cancelOperation();
     if (m_serial)
         m_serial->disconnectPort();
+    m_host.reset();
     m_engine.reset();
     m_serial = nullptr;
     testSerial = nullptr;
@@ -219,7 +230,7 @@ void TestProbingIntegration::probeStoreCompensate()
     file.close();
     m_engine->setFilePath(QUrl::fromLocalFile(filePath).toString());
     const auto previous = m_fake->commands.size();
-    QSignalSpy estimate(m_engine->controller(), &GrblFamilyBackend::jobEstimateChanged);
+    QSignalSpy estimate(backend(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 2, 5000);
     QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
@@ -742,7 +753,7 @@ void TestProbingIntegration::refusedStartKeepsActiveJob()
     m_engine->setFilePath(QUrl::fromLocalFile(first).toString());
     m_engine->start();
     QVERIFY(m_engine->busy());
-    m_engine->controller()->startFile(second, 1.0);
+    backend()->startFile(second, 1.0);
     QCOMPARE(m_engine->error(), QString("An operation is already active"));
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
     QVERIFY(m_fake->commands.contains("G1X2Y1F120"));
@@ -765,7 +776,7 @@ void TestProbingIntegration::jobProgressWeightedByTime()
     file.write(program);
     file.close();
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    QSignalSpy estimate(m_engine->controller(), &GrblFamilyBackend::jobEstimateChanged);
+    QSignalSpy estimate(backend(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
@@ -793,7 +804,7 @@ void TestProbingIntegration::shortJobProgressReachesOne()
     file.write("G21 G90 G94 F600\nG1 X1\nG1 X2\nG1 X3\nG1 X4\n");
     file.close();
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    QSignalSpy estimate(m_engine->controller(), &GrblFamilyBackend::jobEstimateChanged);
+    QSignalSpy estimate(backend(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
@@ -816,7 +827,7 @@ void TestProbingIntegration::jobEstimateTimesRapids()
     file.write("G21 G90\nG0 X10\nG0 X0\n");
     file.close();
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    QSignalSpy estimate(m_engine->controller(), &GrblFamilyBackend::jobEstimateChanged);
+    QSignalSpy estimate(backend(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
@@ -836,7 +847,7 @@ void TestProbingIntegration::hugeEstimateKeepsProgressFinite()
     file.write("G21\n" + dwell.repeated(40));
     file.close();
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    QSignalSpy estimate(m_engine->controller(), &GrblFamilyBackend::jobEstimateChanged);
+    QSignalSpy estimate(backend(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
@@ -922,7 +933,7 @@ void TestProbingIntegration::elapsedRunsWithActivity()
 void TestProbingIntegration::remainingFromMeasuredSpeed()
 {
     startHeldJob();
-    emit m_engine->controller()->jobEstimateChanged(10, 100);
+    emit backend()->jobEstimateChanged(10, 100);
     m_now += 40000;
     QVERIFY(qAbs(m_engine->remainingSeconds() - 360) < 1e-6);
 }
@@ -932,16 +943,16 @@ void TestProbingIntegration::remainingFromMeasuredSpeed()
 void TestProbingIntegration::remainingWaitsForMeasuredTime()
 {
     startHeldJob();
-    emit m_engine->controller()->jobEstimateChanged(0, 100);
+    emit backend()->jobEstimateChanged(0, 100);
     m_now += 60000;
     QCOMPARE(m_engine->remainingSeconds(), -1.0);
-    emit m_engine->controller()->jobEstimateChanged(1, 100);
+    emit backend()->jobEstimateChanged(1, 100);
     QCOMPARE(m_engine->remainingSeconds(), -1.0);
     m_fake->releaseBarrier();
     QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(), 5000);
     m_fake->barriers = 0;
     startHeldJob();
-    emit m_engine->controller()->jobEstimateChanged(10, 100);
+    emit backend()->jobEstimateChanged(10, 100);
     m_now += 20000;
     QCOMPARE(m_engine->remainingSeconds(), -1.0);
 }
@@ -950,7 +961,7 @@ void TestProbingIntegration::remainingWaitsForMeasuredTime()
 void TestProbingIntegration::holdTimeExcludedFromFactor()
 {
     startHeldJob();
-    emit m_engine->controller()->jobEstimateChanged(10, 100);
+    emit backend()->jobEstimateChanged(10, 100);
     m_now += 40000;
     m_engine->hold();
     QTRY_COMPARE_WITH_TIMEOUT(m_engine->grblStatus()->grblState(), GrblStatus::GrblState::Hold,
@@ -1015,7 +1026,7 @@ void TestProbingIntegration::noExtraJogAfterHoldStopReset()
         m_engine->stop();
         report("<Idle|MPos:0,0,0|FS:0,0>\r\n");
         QTRY_COMPARE_WITH_TIMEOUT(banners, 1, 2000);
-        QTRY_VERIFY_WITH_TIMEOUT(!m_engine->controller()->stopping(), 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend()->stopping(), 2000);
     } else {
         m_engine->reset();
         QTRY_COMPARE_WITH_TIMEOUT(banners, 1, 2000);
@@ -1636,12 +1647,12 @@ void TestProbingIntegration::jogKeepsHomingThroughOwnReset()
 void TestProbingIntegration::runsInHardwareThread()
 {
     QThread hardware;
-    auto *controller = m_engine->controller();
+    auto *controller = backend();
     auto *serial = m_serial;
     // As main.cpp: the GUI side reads the transport's state while both share
     // a thread.
     auto *port = GrblConnection::instance();
-    port->attach(serial);
+    port->attach(controller);
     controller->moveToThread(&hardware);
     hardware.start();
     bool joined = false;
@@ -1716,13 +1727,13 @@ void TestProbingIntegration::cancelledConnectNotAnnounced()
 {
     m_serial->disconnectPort();
     auto *port = GrblConnection::instance();
-    port->attach(m_serial);
+    port->attach(backend());
     QVERIFY(!port->isConnected());
     // The engine's controller follows the transport: both move, as in
     // main.cpp, or the controller would read the port from this thread.
     QThread hardware;
     auto *serial = m_serial;
-    auto *controller = m_engine->controller();
+    auto *controller = backend();
     controller->moveToThread(&hardware);
     hardware.start();
     const auto join = qScopeGuard([&] {
