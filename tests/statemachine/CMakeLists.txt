@@ -1,6 +1,7 @@
 find_package(Qt6 COMPONENTS Gui Quick REQUIRED)
-add_executable(test_statemachine test_statemachine.cpp)
-target_include_directories(test_statemachine PRIVATE "${CMAKE_SOURCE_DIR}/src/policystatemachine")
+add_executable(test_statemachine test_statemachine.cpp ../support/fakebackend.h)
+target_include_directories(test_statemachine PRIVATE "${CMAKE_SOURCE_DIR}/src/policystatemachine"
+    "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(test_statemachine PRIVATE QtGrbl QtGrblCommon PolicyStateMachine Qt6::Test Qt6::Quick)
 add_test(NAME statemachine COMMAND test_statemachine)
 set_tests_properties(statemachine PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
