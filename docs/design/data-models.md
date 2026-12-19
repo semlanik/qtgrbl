@@ -98,13 +98,17 @@ to the controller's value is no edit, and a readback equal to the edit clears it
 `GrblFamilyBackend::applySettings()` writes them in the dialect's `writeOrder()`
 (`$22` before `$20`: GRBL refuses `$20=1` while homing is off, and that error
 would drop the rest of the batch), then `$$`. A malformed readback changes
-nothing. On disconnect `clear()` drops the received values, staged edits and
-undescribed rows and emits `settingUpdated` for every code. Known gaps:
-`groupName`/`rebootRequired` are not shown in the view; `serialize()` still
-orders `$22` before `$20` itself.
+nothing. On every disconnect (`GrblEngine::forgetConnection()`, also a cancelled
+handshake) `clear()` drops the received values, staged edits and undescribed rows
+and emits `settingUpdated` for every code. String, Password and IPv4 text that is
+not printable ASCII or that `grblLine()` would change (comments, `;`, `?`, `!`,
+`~`, surrounding blanks) is no edit: the transport would send another value.
+Known gap: `groupName`/`rebootRequired` are not shown in the view.
 
 `serialize(All)` combines edits with saved values; `Changed` emits edits only;
-`Saved` emits only the controller's values. Values are stored without their
+`Saved` emits only the controller's values, all in the dialect's `writeOrder()`
+(`setDialect()`, set by the engine on identification and disconnect; GRBL 1.1's
+otherwise). Values are stored without their
 line ending. A row's `data` is the setting with any edited value in place, so a
 redrawn delegate keeps its name and unit. `GrblEngine::applySettings()` hands the backend
 the changes, then `$$` to reread (asked again if a line is refused, since the
@@ -137,8 +141,9 @@ The backend classifies its records (`commandSent`/`responseReceived` with
 them, shown they are `Status` records that keep their direction. `writeNote()`
 adds the app's own records (the firmware mismatch warning), never sent. `save()` writes the records it holds (so at most the
 newest 5000) through `QSaveFile`, one line each: timestamp, `>` sent or `<`
-received, trimmed text with bytes outside printable ASCII (realtime commands,
-stray CRs) written as `\xNN`, and characters beyond Latin-1 (notes) as UTF-8. There is no continuous log file.
+received, trimmed text. Serial records write bytes outside printable ASCII
+(realtime commands, stray CRs) as `\xNN`; notes (`Record::serial` false) write
+their printable characters, Latin-1 letters included, as UTF-8. There is no continuous log file.
 
 `ConsoleOutput.qml` reads the roles `type`, `timestamp` and `log`, and compares
 `type` with the `GrblConsoleRecord.Command`/`Response`/`Status` enum (a QML

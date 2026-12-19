@@ -380,9 +380,9 @@ void GrblSerial::resync()
     // GRBL answers an empty line with "ok", and a newline also ends a line
     // whose own newline was lost. Either way the awaited reply arrives.
     // Only for a query: a newline after a user's line could add a second ok.
-    const auto active = m_activeCommand.trimmed();
-    if (m_status == Status::Busy
-        && (active == "$$" || active == "$G" || active == "$#"))
+    // The snapshot's queries, and the identification's ($I, grblHAL's $E*).
+    static const QByteArrayList Queries{ "$$", "$G", "$#", "$I", "$EA", "$EE", "$EG", "$ES" };
+    if (m_status == Status::Busy && Queries.contains(m_activeCommand.trimmed()))
         write("\n");
 }
 

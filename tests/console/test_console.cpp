@@ -94,6 +94,20 @@ private slots:
         QVERIFY(QString::fromUtf8(console->serialize()).trimmed().endsWith(u" < "_s + note));
     }
 
+    // Latin-1 letters of a note (German umlauts) are text, written as UTF-8; the same code
+    // points received from the controller are bytes, written as \xNN. A note's control
+    // characters stay escaped: one record per line.
+    void notesWriteLatin1LettersAsUtf8()
+    {
+        auto *console = GrblConsole::instance();
+        console->writeNote(u"Grbl prüft: Maß\x85 ok"_s);
+        console->writeResponse("Ma\xDF", false);
+        const auto lines = QString::fromUtf8(console->serialize()).split(u'\n');
+        QVERIFY(lines.size() >= 2);
+        QVERIFY2(lines[0].endsWith(u" < Grbl prüft: Maß\\x85 ok"_s), qPrintable(lines[0]));
+        QVERIFY2(lines[1].endsWith(u" < Ma\\xDF"_s), qPrintable(lines[1]));
+    }
+
     // The saved log marks the status poll as sent and its report as received.
     void savedLogKeepsStatusDirection()
     {

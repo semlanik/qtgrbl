@@ -107,10 +107,12 @@ private:
     {
         GrblConsoleRecord::Type type;
         bool sent; // To the controller: a Status record can be either way.
+        // Serial bytes (as Latin-1), else an app's note (translated text).
+        bool serial;
         QDateTime timestamp;
         QString log;
     };
-    void addRecord(GrblConsoleRecord::Type type, bool sent, const QString &log);
+    void addRecord(GrblConsoleRecord::Type type, bool sent, bool serial, const QString &log);
     std::deque<Record> m_records;
     std::list<QString> m_inputHistory;
     std::list<QString>::const_iterator m_inputHistoryPointer;

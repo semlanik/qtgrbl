@@ -34,6 +34,7 @@
 #include "grblconsole.h"
 #include "grblengine.h"
 #include "grblerrorcodemapper.h"
+#include "grbllanguage.h"
 #include "machinebackendhost.h"
 #include "support/fakebackend.h"
 #include "testsupport.h"
@@ -231,6 +232,7 @@ private slots:
     void backendSelectionPersistsAndForwards();
     void backendSelectionMismatchOnForcedChoice();
     void backendSelectionNoMismatchForAutoOrSame();
+    void backendSelectionMismatchFollowsLanguage();
 
     // No GRBL transport or text left in the engine.
     void engineLeakScan();
@@ -1277,6 +1279,31 @@ void TestBackend::backendSelectionNoMismatchForAutoOrSame()
     QCOMPARE(selection->detected(), QStringLiteral("grblHAL"));
     QVERIFY(selection->mismatch().isEmpty());
     QCOMPARE(console->count(), records);
+    emit backend.connectedChanged(false);
+    selection->setSelected(QStringLiteral("auto"));
+    selection->detach();
+}
+
+// The mismatch warning is translated: a language change announces it again (the tooltip
+// rebinds), and only while something is detected.
+void TestBackend::backendSelectionMismatchFollowsLanguage()
+{
+    auto *selection = BackendSelection::instance();
+    selection->setSettingsPath(freshPath(QStringLiteral("selection")));
+    FakeBackend backend;
+    selection->attach(&backend);
+    selection->setSelected(QStringLiteral("grbl"));
+    QSignalSpy detected(selection, &BackendSelection::detectedChanged);
+    emit GrblLanguage::instance()->languageChanged();
+    QCOMPARE(detected.size(), 0);
+
+    emit backend.connectedChanged(true);
+    emit backend.identified(halIdentity(QStringLiteral("grbl")), MachineCapabilities{});
+    QVERIFY(!selection->mismatch().isEmpty());
+    detected.clear();
+    emit GrblLanguage::instance()->languageChanged();
+    QCOMPARE(detected.size(), 1);
+
     emit backend.connectedChanged(false);
     selection->setSelected(QStringLiteral("auto"));
     selection->detach();

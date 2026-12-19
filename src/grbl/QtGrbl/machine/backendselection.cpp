@@ -66,6 +66,11 @@ void forwardChoice(MachineBackend *backend, const QString &choice)
 BackendSelection::BackendSelection()
 {
     load();
+    // The mismatch warning is translated text: shown again in the new language.
+    connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this, [this] {
+        if (!m_detectedId.isEmpty())
+            emit detectedChanged();
+    });
 }
 
 void BackendSelection::attach(MachineBackend *backend)

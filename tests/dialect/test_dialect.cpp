@@ -319,6 +319,11 @@ private slots:
     void grblHalDialectParameters();
     void grblHalDialectWriteOrder();
     void grblHalDialectCodeTexts();
+
+    // Both dialects (grblHAL delegates).
+    void homingDirectionMaskBounded_data();
+    void homingDirectionMaskBounded();
+    void bannerOwnershipTrimmed();
 };
 
 // --- Parsers ---------------------------------------------------------------------------
@@ -1927,6 +1932,47 @@ void DialectTest::grblHalDialectCodeTexts()
     QCOMPARE(alarm->message, QStringLiteral("Hard limit triggered"));
     QVERIFY(!dialect.alarmText(10));
     QVERIFY(!dialect.alarmText(18));
+}
+
+// $23 is a byte of axis bits: a malformed report (too large, negative, fractional, text)
+// reads as no axis, never an out-of-range conversion.
+void DialectTest::homingDirectionMaskBounded_data()
+{
+    QTest::addColumn<QString>("dialect");
+    QTest::addColumn<QString>("value");
+    QTest::addColumn<int>("mask");
+    for (const char *id : { "grbl", "grblhal" }) {
+        const auto row = [id](const char *value, int mask) {
+            QTest::addRow("%s %s", id, value)
+                    << QString::fromLatin1(id) << QString::fromLatin1(value) << mask;
+        };
+        row("3", 3);
+        row("255", 255);
+        row("1e100", 0);
+        row("-1", 0);
+        row("2.5", 0);
+        row("256", 0);
+        row("abc", 0);
+    }
+}
+
+void DialectTest::homingDirectionMaskBounded()
+{
+    QFETCH(QString, dialect);
+    QFETCH(QString, value);
+    QFETCH(int, mask);
+    const auto *found = grblDialect(dialect);
+    QVERIFY(found);
+    QCOMPARE(found->parameters({ { 23, value } }).homingDirectionMask, mask);
+}
+
+// A raw banner line with surrounding whitespace or CR belongs to the same dialect as the
+// trimmed one, in both dialects.
+void DialectTest::bannerOwnershipTrimmed()
+{
+    QVERIFY(grblHalDialect().ownsBanner("\r GrblHAL 1.1f ['$' or '$HELP' for help]\r\n"));
+    QVERIFY(grbl11Dialect().ownsBanner("\r Grbl 1.1h ['$' for help]\r\n"));
+    QVERIFY(!grblHalDialect().ownsBanner("\r Grbl 1.1h ['$' for help]\r\n"));
 }
 
 QTEST_GUILESS_MAIN(DialectTest)

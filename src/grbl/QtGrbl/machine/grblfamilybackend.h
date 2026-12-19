@@ -185,6 +185,9 @@ private:
     void finishIdentify();
     void receiveEnumeration(QByteArrayView line);
     void finishEnumerations();
+    // Drops what an abandoned or a finished enumeration read, so a later
+    // identification starts from nothing.
+    void clearEnumerations();
     // Records a query until the identification is Done, then sends the recorded ones.
     void waitFor(Query query);
     void sendWaitingQueries();
@@ -246,6 +249,8 @@ private:
     QTimer m_operationTimeout;
     // Running sessions: a silence watchdog fed by every reply.
     QTimer m_silenceTimeout;
+    // An identification query's reply deadline, restarted by each line of it.
+    QTimer m_identifyTimeout;
     // GRBL answers status requests while it runs, holds, dwells or waits for
     // planner space (protocol_execute_realtime() in its loops), so a running
     // session hears from it every StatusUpdateInterval. Silence this long
@@ -254,7 +259,7 @@ private:
     int m_lineTimeout = 300000;
     bool m_homing = false;
     StopState m_stopState = StopState::None;
-    bool m_resyncing = false; // After a snapshot query timed out.
+    bool m_resyncing = false; // After a snapshot or an identification query timed out.
     bool m_pollingRequested = false; // subscribeStatusUpdate() (the UI).
     bool m_settingsPending = false; // requestSettings() not yet acknowledged.
     QTimer m_stopTimeout;

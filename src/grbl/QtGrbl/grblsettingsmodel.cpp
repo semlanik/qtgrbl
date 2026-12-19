@@ -27,13 +27,14 @@
 #include "machine/grblparsers.h"
 
 #include "machine/grblbuiltinsettings.h"
+#include "machine/grbldialects.h"
+#include "qtgrblcommon.h"
 
 #include <QLocale>
 #include <QRegularExpression>
 
 #include <algorithm>
 #include <cmath>
-#include <numeric>
 
 namespace {
 using QtGrbl::SettingDescriptor;
@@ -153,6 +154,19 @@ bool isIPv4(const QString &text)
     return true;
 }
 
+// Text the transport sends as typed: printable ASCII that grblLine() leaves alone. It
+// would cut a comment or ';' off and drop realtime characters ('?', '!', '~'), and the
+// controller would store another value than the one shown.
+bool transmittable(const QString &text)
+{
+    for (const QChar c : text) {
+        if (c.unicode() < 0x20 || c.unicode() >= 0x7f)
+            return false;
+    }
+    const auto bytes = text.toLatin1();
+    return QtGrbl::grblLine(bytes) == bytes;
+}
+
 // Whether the controller accepts the canonical text: the descriptor's limits (GRBL: $0 at
 // least 3, bytes at most 255), a radio button's index, a string's length, an address.
 bool acceptable(const SettingDescriptor &setting, const QString &text)
@@ -162,9 +176,10 @@ bool acceptable(const SettingDescriptor &setting, const QString &text)
         return true;
     case Type::String:
     case Type::Password:
-        return setting.maximumLength <= 0 || text.size() <= setting.maximumLength;
+        return transmittable(text)
+                && (setting.maximumLength <= 0 || text.size() <= setting.maximumLength);
     case Type::IPv4:
-        return isIPv4(text);
+        return transmittable(text) && isIPv4(text);
     default:
         break;
     }
@@ -202,10 +217,6 @@ struct SettingRow
             return text && canonical(descriptor, *text) == u"1";
         return text.value_or(QString());
     }
-    QByteArray line(const QString &text) const
-    {
-        return QStringLiteral("$%1=%2").arg(descriptor.id).arg(text).toUtf8();
-    }
 };
 
 struct SettingsRawData
@@ -215,6 +226,8 @@ struct SettingsRawData
     QHash<int, QString> groupNames;
     // Rows from descriptors come first; the rows after them are reported ids without one.
     int described = 0;
+    // The controller's dialect orders the writes. Immutable and shared: read in this thread.
+    const GrblDialect *dialect = &grbl11Dialect();
 
     int append(const SettingDescriptor &descriptor)
     {
@@ -314,46 +327,36 @@ std::optional<double> GrblSettingsModel::value(int id) const
     return number;
 }
 
-QList<int> GrblSettingsModel::writeOrder() const
+void GrblSettingsModel::setDialect(const GrblDialect *dialect)
 {
-    QList<int> order(m_data->rows.size());
-    std::iota(order.begin(), order.end(), 0);
-    // $22 (homing) goes right before $20 (soft limits). GRBL refuses $20=1 while homing is
-    // off (error:10, settings.c), and that error drops the rest of the batch, so enabling
-    // both in one Apply needs homing first. $22=0 also turns soft limits off there, so
-    // homing first is right either way.
-    const int softLimits = m_data->rowOf.value(20, -1);
-    const int homing = m_data->rowOf.value(22, -1);
-    if (softLimits >= 0 && homing > softLimits) {
-        order.removeAt(homing);
-        order.insert(softLimits, homing);
-    }
-    return order;
+    m_data->dialect = dialect ? dialect : &grbl11Dialect();
 }
 
 QList<QByteArray> GrblSettingsModel::serialize(SerializeMode mode) const
 {
-    QList<QByteArray> result;
-    result.reserve(m_data->rows.size());
-    for (const int row : writeOrder()) {
-        const auto &setting = m_data->rows.at(row);
+    QList<SettingValue> values;
+    values.reserve(m_data->rows.size());
+    for (const auto &setting : std::as_const(m_data->rows)) {
+        std::optional<QString> text;
         switch (mode) {
         case SerializeMode::All:
-            if (setting.edit)
-                result.append(setting.line(*setting.edit));
-            else if (setting.reported)
-                result.append(setting.line(*setting.reported));
+            text = setting.edit ? setting.edit : setting.reported;
             break;
         case SerializeMode::Saved:
-            if (setting.reported)
-                result.append(setting.line(*setting.reported));
+            text = setting.reported;
             break;
         case SerializeMode::Changed:
-            if (setting.edit)
-                result.append(setting.line(*setting.edit));
+            text = setting.edit;
             break;
         }
+        if (text)
+            values.append({ setting.descriptor.id, *text });
     }
+    // In the order a write must take, as Apply sends them (GRBL: $22 before $20).
+    QList<QByteArray> result;
+    result.reserve(values.size());
+    for (const auto &value : m_data->dialect->writeOrder(std::move(values)))
+        result.append(QStringLiteral("$%1=%2").arg(value.id).arg(value.value).toUtf8());
     return result;
 }
 

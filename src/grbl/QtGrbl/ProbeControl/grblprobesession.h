@@ -42,10 +42,6 @@
 
 namespace QtGrbl {
 
-// Whether a map probed against mapContext applies to a machine in context:
-// the same coordinate system, report units and offsets.
-bool probeContextMatches(const MachineSnapshot &mapContext, const MachineSnapshot &context);
-
 // Runs probing against GRBL: the grid scan (which checks the found zero
 // first) and Find Z 0, one command at a time, with their deadlines. It also
 // holds what those runs leave that later commands depend on: the found Z
@@ -56,9 +52,7 @@ class GrblProbeSession : public ProbeSession
 {
     Q_OBJECT
 public:
-    // The scan re-probes the Find Z 0 spot first and aborts if it reads
-    // further than this (plus report and step rounding) from work Z 0.
-    static constexpr double ZeroCheckTolerance = 0.1;
+    static constexpr double ZeroCheckTolerance = ProbeZeroCheckTolerance;
 
     explicit GrblProbeSession(QObject *parent = nullptr);
 

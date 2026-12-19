@@ -33,6 +33,10 @@
 
 namespace QtGrbl {
 
+// The scan re-probes the Find Z 0 spot first and aborts if it reads further
+// than this (plus report and step rounding) from work Z 0.
+constexpr double ProbeZeroCheckTolerance = 0.1;
+
 // What a successful Find Z 0 left, in machine coordinates (mm): the active
 // coordinate system, the machine Z of the new work Z 0 (contact minus plate
 // thickness, with G92 Z at 0) and the contact's XY.

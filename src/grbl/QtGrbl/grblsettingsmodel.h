@@ -82,6 +82,7 @@ private:
 };
 
 struct SettingsRawData;
+class GrblDialect;
 class GrblSettingsModel : public QAbstractListModel
 {
     Q_OBJECT
@@ -124,7 +125,10 @@ public:
     // read, or after clear()) or not a number.
     std::optional<double> value(int id) const;
 
+    // "$<id>=<value>" lines in the dialect's write order.
     QList<QByteArray> serialize(SerializeMode mode = SerializeMode::All) const;
+    // The connected controller's dialect; nullptr: GRBL 1.1's.
+    void setDialect(const QtGrbl::GrblDialect *dialect);
 
     // A "$<id>=<value>" line, applied as applySetting(); false when it is malformed.
     bool parseItemData(const QByteArray &data);
@@ -153,7 +157,6 @@ signals:
 
 private:
     bool store(const QtGrbl::SettingValue &value);
-    QList<int> writeOrder() const;
 
     std::unique_ptr<SettingsRawData> m_data;
 };

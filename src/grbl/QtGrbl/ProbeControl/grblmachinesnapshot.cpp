@@ -25,7 +25,12 @@
 
 #include "grblmachinesnapshot.h"
 
+#include "machine/grblparsers.h"
+
 #include <QCoreApplication>
+
+#include <algorithm>
+#include <limits>
 
 namespace QtGrbl {
 bool MachineSnapshot::consume(const QByteArray &response, QString *error)
@@ -37,34 +42,38 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
             *error = QCoreApplication::translate("MachineSnapshot", message);
         return false;
     };
-    if (line.startsWith("$13=")) {
-        if (line != "$13=0" && line != "$13=1")
+    const auto setting = line.startsWith('$') ? GrblParsers::parseSetting(line) : std::nullopt;
+    // The settings the snapshot needs; the values must be complete, as before.
+    const auto number = [&](double &target, bool (*valid)(double)) {
+        bool ok = false;
+        const double value = setting->value.toDouble(&ok);
+        if (!ok || !std::isfinite(value) || !valid(value))
+            return false;
+        target = value;
+        return true;
+    };
+    const int id = setting ? setting->id : -1;
+    if (id == 13) {
+        if (setting->value != u"0" && setting->value != u"1")
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid $13 report-units setting"));
-        reportScale = line == "$13=1" ? 25.4 : 1;
+        reportScale = setting->value == u"1" ? 25.4 : 1;
         m_reporting = true;
-    } else if (line.startsWith("$100=") || line.startsWith("$101=") || line.startsWith("$102=")) {
-        bool ok = false;
-        const double steps = line.mid(5).toDouble(&ok);
-        if (!ok || !std::isfinite(steps) || steps <= 0)
+    } else if (id >= 100 && id <= 102) {
+        if (!number(stepsPerMm[id - 100], [](double value) { return value > 0; }))
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid steps per millimetre"));
-        stepsPerMm[line.at(3) - '0'] = steps;
-    } else if (line.startsWith("$20=")) {
-        if (line != "$20=0" && line != "$20=1")
+    } else if (id == 20) {
+        if (setting->value != u"0" && setting->value != u"1")
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid $20 soft-limits setting"));
-        softLimits = line == "$20=1";
-    } else if (line.startsWith("$130=") || line.startsWith("$131=") || line.startsWith("$132=")) {
-        bool ok = false;
-        const double travel = line.mid(5).toDouble(&ok);
-        if (!ok || !std::isfinite(travel) || travel < 0)
+        softLimits = setting->value == u"1";
+    } else if (id >= 130 && id <= 132) {
+        if (!number(maxTravel[id - 130], [](double value) { return value >= 0; }))
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid maximum travel"));
-        maxTravel[line.at(3) - '0'] = travel;
-    } else if (line.startsWith("$110=") || line.startsWith("$111=") || line.startsWith("$112=")) {
-        bool ok = false;
-        const double rate = line.mid(5).toDouble(&ok);
-        if (!ok || !std::isfinite(rate) || rate < 0)
+    } else if (id >= 110 && id <= 112) {
+        if (!number(maxRate[id - 110], [](double value) { return value >= 0; }))
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid maximum rate"));
-        maxRate[line.at(3) - '0'] = rate;
     } else if (line.startsWith("[GC:")) {
+        // Not GrblParsers::parseModalState(): it fills absent words with defaults, and a
+        // restore needs each group reported.
         if (!line.endsWith(']'))
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Malformed modal report"));
         m_wcs = false;
@@ -173,6 +182,8 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
                 return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Nonfinite work offset"));
         }
     } else if (line.startsWith('<')) {
+        // Not GrblParsers::parseStatus(): it takes XYZ from any count of values, the
+        // snapshot exactly axisCount.
         if (!m_wcs || !m_g92 || !m_tlo || !line.endsWith('>'))
             return true;
         const auto fields = line.mid(1, line.size() - 2).split('|');
@@ -197,6 +208,20 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
     }
     return true;
 }
+bool probeContextMatches(const MachineSnapshot &mapContext, const MachineSnapshot &context)
+{
+    if (!context.ready() || context.coordinateSystem != mapContext.coordinateSystem
+        || context.reportScale != mapContext.reportScale)
+        return false;
+    double scale = 1;
+    for (int i = 0; i < 3; ++i)
+        scale = std::max({ scale, std::abs(context.offset[i]), std::abs(mapContext.offset[i]) });
+    // Report quantization is for validating a probe hit, not permission to hide
+    // a changed work offset. Same-format parameter reports should match to ULPs.
+    return Numeric::close(context.offset, mapContext.offset,
+                          64 * std::numeric_limits<double>::epsilon() * scale);
+}
+
 bool MachineSnapshot::ready() const
 {
     return !m_invalid && m_reporting && m_modal && m_wcs && m_g92 && m_tlo && m_position && idle;

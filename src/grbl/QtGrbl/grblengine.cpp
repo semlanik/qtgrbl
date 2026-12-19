@@ -637,10 +637,14 @@ void GrblEngine::setActivity(GrblActivity::Activity activity)
 void GrblEngine::setIdentity(const MachineIdentity &identity)
 {
     // Both mappers follow the identified dialect: its own texts, then the
-    // connection's enumerated ones.
+    // connection's enumerated ones, which come after this (codesDescribed). An
+    // identification again (a reboot) may bring firmware without them.
     const auto *dialect = grblDialect(identity.dialectId);
     GrblErrorCodeMapper::instance()->setDialect(dialect);
+    GrblErrorCodeMapper::instance()->clearDescriptions();
     GrblAlarmCodeMapper::instance()->setDialect(dialect);
+    GrblAlarmCodeMapper::instance()->clearDescriptions();
+    m_settings->setDialect(dialect);
     m_identified = true;
     m_firmware = QStringList{ identity.firmware, identity.version }.join(u' ').trimmed();
     emit identifiedChanged();
@@ -652,6 +656,11 @@ void GrblEngine::forgetConnection()
     GrblErrorCodeMapper::instance()->clearDescriptions();
     GrblAlarmCodeMapper::instance()->setDialect(nullptr);
     GrblAlarmCodeMapper::instance()->clearDescriptions();
+    m_settings->setDialect(nullptr);
+    // No value of that connection survives, whichever state the handshake was in (the
+    // state machine clears them only when leaving connected). After the backend's
+    // offline descriptors, which keep the values of ids still listed.
+    m_settings->clear();
     setSettingsLoaded(false);
     if (m_identified || !m_firmware.isEmpty()) {
         m_identified = false;
