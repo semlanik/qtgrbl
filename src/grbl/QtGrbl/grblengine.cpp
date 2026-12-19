@@ -25,8 +25,10 @@
 
 #include "grblengine.h"
 
+#include "grblalarmcodemapper.h"
+#include "grblerrorcodemapper.h"
 #include "grbllanguage.h"
-#include "grblserial.h"
+#include "machine/grbldialects.h"
 
 #include <QDebug>
 #include <QDir>
@@ -43,13 +45,12 @@
 using namespace QtGrbl;
 
 GrblEngine::GrblEngine(QObject *parent)
-    : QObject(parent), m_controller(std::make_unique<GrblFamilyBackend>()),
-      m_probe(std::make_unique<GrblProbeController>()),
+    : QObject(parent), m_probe(std::make_unique<GrblProbeController>()),
       m_job(std::make_unique<GrblJobFile>()),
       m_gcodeState(std::make_unique<GrblGCodeState>()),
       m_grblStatus(std::make_unique<GrblStatus>()),
       m_settings(std::make_unique<GrblSettingsModel>()),
-      m_jog(std::make_unique<GrblJogController>(m_settings.get(), this)),
+      m_jog(std::make_unique<GrblJogController>(this)),
       m_positions(std::make_unique<GrblPositionList>())
 {
     m_clock = [] {
@@ -64,24 +65,17 @@ GrblEngine::GrblEngine(QObject *parent)
     connect(m_probe.get(), &GrblProbeController::progressChanged, this,
             &GrblEngine::elapsedChanged);
     connect(m_probe.get(), &GrblProbeController::busyChanged, this, &GrblEngine::elapsedChanged);
-    connect(m_settings.get(), &GrblSettingsModel::settingUpdated, this, [this](int code) {
-        if (code >= 110 && code <= 112)
-            emit maxRatesChanged();
-    });
     m_positions->setSettingsPath(GrblLanguage::settingsPath());
-    // planTravel()'s inputs, for travelError(): homing, the settings ($23,
-    // $110-$112, $130-$132; the jog limits follow them first, connected in
-    // the jog controller's constructor), the jog feed, the probe distance,
-    // plate and clearance, and the language of the message.
-    const auto newTravelRevision = [this] {
-        ++m_travelRevision;
-        emit travelInputsChanged();
-    };
-    connect(this, &GrblEngine::homedChanged, this, newTravelRevision);
-    connect(m_settings.get(), &GrblSettingsModel::settingUpdated, this, newTravelRevision);
-    connect(m_jog.get(), &GrblJogController::feedRateChanged, this, newTravelRevision);
-    connect(m_probe.get(), &GrblProbeController::configurationChanged, this, newTravelRevision);
-    connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this, newTravelRevision);
+    // planTravel()'s inputs, for travelError(): homing, the parameters
+    // (setParameters()), the jog feed, the probe distance, plate and
+    // clearance, and the language of the message.
+    connect(this, &GrblEngine::homedChanged, this, &GrblEngine::newTravelRevision);
+    connect(m_jog.get(), &GrblJogController::feedRateChanged, this,
+            &GrblEngine::newTravelRevision);
+    connect(m_probe.get(), &GrblProbeController::configurationChanged, this,
+            &GrblEngine::newTravelRevision);
+    connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this,
+            &GrblEngine::newTravelRevision);
     // Model text is translated when read: re-announce it in the new language.
     connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this, [this] {
         m_gcodeState->retranslate();
@@ -93,43 +87,7 @@ GrblEngine::GrblEngine(QObject *parent)
     // Each selection, the same file again included, is scanned afresh.
     connect(this, &GrblEngine::filePathChanged, this, [this] { m_job->load(m_filePath); });
 
-    // What the controller reports. Queued when it runs in another thread, in
-    // the order it was emitted.
-    auto *controller = m_controller.get();
-    connect(controller, &GrblFamilyBackend::activityChanged, this,
-            [this](GrblActivity::Activity activity) {
-        const auto previous = std::exchange(m_activity, activity);
-        if (previous == GrblActivity::None && activity != GrblActivity::None)
-            startClock();
-        else if (previous != GrblActivity::None && activity == GrblActivity::None)
-            stopClock();
-        emit busyChanged();
-    });
-    connect(controller, &GrblFamilyBackend::errorChanged, this, &GrblEngine::setError);
-    connect(controller, &GrblFamilyBackend::jobProgressChanged, this, [this](double progress) {
-        m_jobProgress = progress;
-        emit jobProgressChanged();
-    });
-    connect(controller, &GrblFamilyBackend::jobEstimateChanged, this,
-            [this](double doneSeconds, double totalSeconds) {
-        m_jobDoneSeconds = doneSeconds;
-        m_jobTotalSeconds = totalSeconds;
-        emit elapsedChanged();
-    });
-    connect(controller, &GrblFamilyBackend::operationCompleted, this,
-            &GrblEngine::operationCompleted);
-    connect(controller, &GrblFamilyBackend::referenceChanged, this,
-            [this](bool homed, bool homingEnabled) {
-                m_homingEnabled = homingEnabled;
-                if (m_homed != homed) {
-                    m_homed = homed;
-                    emit homedChanged();
-                }
-            });
-    connect(controller, &GrblFamilyBackend::reportReceived, this, &GrblEngine::receiveReport);
-
-    m_probe->attach(controller->probeSession());
-    // A scan's map is here (mapProbed) before the controller ends the
+    // A scan's map is here (mapProbed) before the backend ends the
     // operation.
     connect(m_probe.get(), &GrblProbeController::mapProbed, this, [this] {
         const auto path = automaticMapPath();
@@ -235,49 +193,15 @@ double GrblEngine::remainingSeconds() const
     return std::isfinite(remaining) ? remaining : -1;
 }
 
-void GrblEngine::attach(GrblSerial *serialEngine)
-{
-    if (m_attached) {
-        qCritical() << "Already attached to serial engine";
-        return;
-    }
-    // The controller owns the transport the engine's lines go to.
-    Q_ASSERT(serialEngine == m_controller->serial());
-    m_attached = true;
-    connect(this, qOverload<const QByteArray &, QtGrbl::CommandPriority>(&GrblEngine::sendCommand),
-            serialEngine,
-            qOverload<const QByteArray &, QtGrbl::CommandPriority>(&GrblSerial::sendCommand));
-    connect(this,
-            qOverload<const QByteArrayList &, QtGrbl::CommandPriority>(&GrblEngine::sendCommand),
-            serialEngine,
-            qOverload<QByteArrayList, QtGrbl::CommandPriority>(&GrblSerial::sendCommand));
-}
-
-void GrblEngine::receiveReport(const GrblResponse &reply)
-{
-    switch (reply.kind()) {
-    case GrblResponse::Kind::GCodeState:
-        m_gcodeState->parseRawData(reply.raw());
-        break;
-    case GrblResponse::Kind::Status:
-        m_grblStatus->parseRawData(reply.raw());
-        break;
-    case GrblResponse::Kind::Setting:
-        if (!m_settings->parseItemData(reply.raw()))
-            qDebug() << "Unknown setting received" << reply.raw();
-        break;
-    default:
-        break;
-    }
-}
-
 void GrblEngine::shutdown()
 {
-    auto *controller = m_controller.get();
-    // The controller holds a moving machine and closes the port; the event
+    if (!m_backend)
+        return;
+    auto *backend = m_backend.data();
+    // The backend leaves the machine safe and closes the port; the event
     // loop is about to end, so wait for it.
-    QMetaObject::invokeMethod(controller, [controller] { controller->shutdown(); },
-                              controller->thread() == QThread::currentThread()
+    QMetaObject::invokeMethod(backend, [backend] { backend->shutdown(); },
+                              backend->thread() == QThread::currentThread()
                                       ? Qt::DirectConnection
                                       : Qt::BlockingQueuedConnection);
 }
@@ -321,14 +245,14 @@ void GrblEngine::setFilePath(const QString &fileUrl)
     emit filePathChanged();
 }
 
-void GrblEngine::sendJog(const QByteArray &command)
+void GrblEngine::sendJog(const JogRequest &request)
 {
-    toController([controller = m_controller.get(), command] { controller->jog(command); });
+    toBackend([request](MachineBackend *backend) { backend->jog(request); });
 }
 
 void GrblEngine::cancelJog()
 {
-    toController([controller = m_controller.get()] { controller->cancelJog(); });
+    toBackend([](MachineBackend *backend) { backend->cancelJog(); });
 }
 
 void GrblEngine::resetState()
@@ -339,11 +263,11 @@ void GrblEngine::resetState()
 
 void GrblEngine::applySettings()
 {
-    // The controller refuses them unless GRBL is idle; the changes stay
-    // shown until the $$ read-back replaces them.
-    const auto settings = m_settings->serialize(QtGrbl::GrblSettingsModel::SerializeMode::Changed);
-    toController([controller = m_controller.get(), settings] {
-        controller->applySettings(settings);
+    // The backend refuses them unless the machine is idle, and writes them
+    // in the dialect's order; the changes stay shown until the read-back
+    // replaces them.
+    toBackend([changes = m_settings->changes()](MachineBackend *backend) {
+        backend->applySettings(changes);
     });
 }
 
@@ -369,33 +293,33 @@ void GrblEngine::saveSettings(const QUrl &fileUrl) const
 
 void GrblEngine::start()
 {
-    toController([controller = m_controller.get(), path = m_filePath,
-                  segment = m_probe->maximumSegmentLength()] {
-        controller->startFile(path, segment);
+    toBackend([path = m_filePath,
+               segment = m_probe->maximumSegmentLength()](MachineBackend *backend) {
+        backend->startFile(path, segment);
     });
 }
 void GrblEngine::startProbing()
 {
-    toController([controller = m_controller.get(), settings = m_probe->settings()] {
-        controller->startProbing(settings);
+    toBackend([settings = m_probe->settings()](MachineBackend *backend) {
+        backend->startProbing(settings);
     });
 }
 void GrblEngine::findZero()
 {
     auto settings = m_probe->settings();
     settings.ceilingZ = retractCeiling();
-    toController([controller = m_controller.get(), settings] { controller->findZero(settings); });
+    toBackend([settings](MachineBackend *backend) { backend->findZero(settings); });
 }
 double GrblEngine::retractCeiling() const
 {
-    // Homed with $130-$132 known: the jog envelope's top, off the Z-top
+    // Homed with the travel known: the jog envelope's top, off the Z-top
     // switch (zLowerLimit: GrblJogController names limits by magnitude).
     return m_homed && m_jog->limitsKnown() ? double(m_jog->zLowerLimit()) : qQNaN();
 }
 double GrblEngine::reportScale() const
 {
-    // Reported in inches with $13=1; saved positions and settings are mm.
-    return m_jog->reportInches() ? 25.4 : 1;
+    // Reported in inches when so set; saved positions and settings are mm.
+    return m_parameters.reportInches ? 25.4 : 1;
 }
 Numeric::Position GrblEngine::machinePosition() const
 {
@@ -405,14 +329,10 @@ Numeric::Position GrblEngine::machinePosition() const
 }
 QList<double> GrblEngine::maxRates() const
 {
-    QList<double> rates;
-    for (int code = 110; code <= 112; ++code)
-        rates.append(m_settings->value(code).value_or(0));
-    return rates;
+    return { m_parameters.maxRate.cbegin(), m_parameters.maxRate.cend() };
 }
 TravelPlan GrblEngine::planTravel(const SavedPosition &position) const
 {
-    const auto setting = [this](int code) { return m_settings->value(code).value_or(0); };
     TravelInputs inputs;
     inputs.target = position.machine;
     inputs.current = machinePosition();
@@ -420,16 +340,15 @@ TravelPlan GrblEngine::planTravel(const SavedPosition &position) const
     // limits are named by magnitude, so this is zLowerLimit (zUpperLimit is
     // -$132, the bottom).
     inputs.topZ = m_jog->zLowerLimit();
-    inputs.maxTravel = { setting(130), setting(131), setting(132) };
+    inputs.maxTravel = m_parameters.maxTravel;
     inputs.limitsKnown = m_jog->limitsKnown();
     inputs.homed = m_homed;
-    // $23 bit 2: Z homes toward its negative end. A mask is 0-255.
-    const double homingMask = setting(23);
-    inputs.zHomesDown = homingMask >= 0 && homingMask < 256 && (int(homingMask) & 4) != 0;
-    const double xRate = setting(110);
-    const double yRate = setting(111);
+    // Homing direction bit 2: Z homes toward its negative end.
+    inputs.zHomesDown = (m_parameters.homingDirectionMask & 4) != 0;
+    const double xRate = m_parameters.maxRate[0];
+    const double yRate = m_parameters.maxRate[1];
     inputs.xyRate = xRate > 0 && yRate > 0 ? std::min(xRate, yRate) : 0;
-    inputs.zRate = setting(112);
+    inputs.zRate = m_parameters.maxRate[2];
     inputs.jogFeed = m_jog->feedRate();
     inputs.zeroDistance = m_probe->zeroDistance();
     inputs.plateThickness = m_probe->plateThickness();
@@ -492,11 +411,9 @@ bool GrblEngine::goToPosition(int row)
     const auto plan = positionPlan(row, tr("No saved position to travel to"));
     if (!plan)
         return false;
-    const QByteArrayList lines{ plan->raise, plan->move };
+    const QList<JogRequest> steps{ *plan->raise, *plan->move };
     const QList<Numeric::Position> targets{ plan->raiseTarget, plan->moveTarget };
-    toController([controller = m_controller.get(), lines, targets] {
-        controller->travel(lines, targets);
-    });
+    toBackend([steps, targets](MachineBackend *backend) { backend->travel(steps, targets); });
     return true;
 }
 bool GrblEngine::findZeroAtPosition(int row)
@@ -511,11 +428,11 @@ bool GrblEngine::findZeroAtPosition(int row)
     }
     // goToPosition() left the tool at the top above the entry. Anywhere else
     // (jogged since), descending would probe somewhere else. The tolerance
-    // is the probe session's: report rounding plus half a step ($100-$102).
+    // is the probe session's: report rounding plus half a step.
     const double scale = reportScale();
     const auto current = machinePosition();
     for (int axis = 0; axis < 3; ++axis) {
-        const double steps = m_settings->value(100 + axis).value_or(0);
+        const double steps = m_parameters.stepsPerMm[size_t(axis)];
         if (!(std::abs(current[axis] - plan->moveTarget[axis])
               <= MachineSnapshot::positionTolerance(scale, steps))) {
             setError(tr("Go to the saved position first: the tool is not at the top above it"));
@@ -529,12 +446,12 @@ bool GrblEngine::findZeroAtPosition(int row)
     settings.bottomZ = plan->bottomZ;
     settings.approachFeed = plan->approachFeed;
     // No ceilingZ: the session retracts no higher than this top anyway.
-    toController([controller = m_controller.get(), settings] { controller->findZero(settings); });
+    toBackend([settings](MachineBackend *backend) { backend->findZero(settings); });
     return true;
 }
 void GrblEngine::cancelOperation()
 {
-    toController([controller = m_controller.get()] { controller->cancelOperation(); });
+    toBackend([](MachineBackend *backend) { backend->cancelOperation(); });
 }
 void GrblEngine::setError(const QString &error)
 {
@@ -550,60 +467,37 @@ QString GrblEngine::automaticMapPath() const
 
 void GrblEngine::home()
 {
-    if (!m_attached) {
-        qCritical() << "Unable to home, serial engine is null";
-        return;
-    }
-    emit sendCommand(QByteArray("$H"), CommandPriority::Back);
+    toBackend([](MachineBackend *backend) { backend->home(); });
 }
 
 void GrblEngine::resetToZero()
 {
-    if (!m_attached) {
-        qCritical() << "Unable to reset the current position to zero, serial engine is null";
-        return;
-    }
-
     // A changed Z offset is caught by the next scan's snapshot (begin()).
-    emit sendCommand(QByteArray("G92 X0 Y0 Z0"), CommandPriority::Back);
+    toBackend([](MachineBackend *backend) {
+        backend->sendLines({ "G92 X0 Y0 Z0" }, CommandPriority::Back);
+    });
 }
 
 void GrblEngine::hold()
 {
-    if (!m_attached) {
-        qCritical() << "Unable to hold, serial engine is null";
-        return;
-    }
-    toController([controller = m_controller.get()] { controller->hold(); });
+    toBackend([](MachineBackend *backend) { backend->hold(); });
 }
 
 void GrblEngine::resume()
 {
-    if (!m_attached) {
-        qCritical() << "Unable to resume, serial engine is null";
-        return;
-    }
-    toController([controller = m_controller.get()] { controller->resume(); });
+    toBackend([](MachineBackend *backend) { backend->resume(); });
 }
 
 void GrblEngine::stop()
 {
-    if (!m_attached) {
-        qCritical() << "Unable to stop, serial engine is null";
-        return;
-    }
-    toController([controller = m_controller.get()] { controller->stop(); });
+    toBackend([](MachineBackend *backend) { backend->stop(); });
 }
 
 void GrblEngine::returnToZero()
 {
-    if (!m_attached) {
-        qCritical() << "Unable to return to zero, serial engine is null";
-        return;
-    }
     // Lift by 5 mm whatever the modal units: in G20 "G0 Z5" would be 5 inches
     // (127 mm) and could hit the Z limit. G21/G90 are modal, so put back the
-    // units and distance mode in effect before, when the $G report is known.
+    // units and distance mode in effect before, when the modal state is known.
     QByteArrayList commands{ "G21 G90", "G0 Z5", "G0 Y0 X0", "G0 Z0" };
     if (m_gcodeState->isValid()) {
         QByteArrayList restore;
@@ -614,38 +508,42 @@ void GrblEngine::returnToZero()
         if (!restore.isEmpty())
             commands << restore.join(' ');
     }
-    emit sendCommand(commands, CommandPriority::Front);
+    toBackend([commands](MachineBackend *backend) {
+        backend->sendLines(commands, CommandPriority::Front);
+    });
 }
 
 void GrblEngine::reset()
 {
-    toController([controller = m_controller.get()] { controller->reset(); });
+    toBackend([](MachineBackend *backend) { backend->reset(); });
 }
 
 void GrblEngine::resetAlarm()
 {
-    emit sendCommand(QByteArray("$X"), CommandPriority::Front);
+    toBackend([](MachineBackend *backend) { backend->unlock(); });
 }
 
 void GrblEngine::updateGCodeState()
 {
     m_gcodeState->clear();
-    emit sendCommand(QByteArray("$G"), CommandPriority::Front);
+    toBackend([](MachineBackend *backend) { backend->refreshModalState(); });
 }
 
 void GrblEngine::subscribeStatusUpdate()
 {
-    toController([controller = m_controller.get()] { controller->subscribeStatusUpdate(); });
+    toBackend([](MachineBackend *backend) { backend->subscribeStatusUpdate(); });
 }
 
 void GrblEngine::unsubscribeStatusUpdate()
 {
-    toController([controller = m_controller.get()] { controller->unsubscribeStatusUpdate(); });
+    toBackend([](MachineBackend *backend) { backend->unsubscribeStatusUpdate(); });
 }
 
 void GrblEngine::requestSettings()
 {
-    toController([controller = m_controller.get()] { controller->requestSettings(); });
+    // A new read: loaded again once the backend says so.
+    setSettingsLoaded(false);
+    toBackend([](MachineBackend *backend) { backend->requestSettings(); });
 }
 
 void GrblEngine::clearSettings()
@@ -653,12 +551,134 @@ void GrblEngine::clearSettings()
     m_settings->clear();
 }
 
-// Wave 0 stubs (contract only).
+void GrblEngine::identify()
+{
+    toBackend([](MachineBackend *backend) { backend->identify(); });
+}
 
-void GrblEngine::attach(MachineBackend *) { }
+void GrblEngine::attach(MachineBackend *backend)
+{
+    detach();
+    m_backend = backend;
+    if (!backend)
+        return;
+    // What the backend reports. Queued when it runs in another thread, in
+    // the order it was emitted.
+    connect(backend, &MachineBackend::activityChanged, this, &GrblEngine::setActivity);
+    connect(backend, &MachineBackend::errorChanged, this, &GrblEngine::setError);
+    connect(backend, &MachineBackend::jobProgressChanged, this, [this](double progress) {
+        m_jobProgress = progress;
+        emit jobProgressChanged();
+    });
+    connect(backend, &MachineBackend::jobEstimateChanged, this,
+            [this](double doneSeconds, double totalSeconds) {
+        m_jobDoneSeconds = doneSeconds;
+        m_jobTotalSeconds = totalSeconds;
+        emit elapsedChanged();
+    });
+    connect(backend, &MachineBackend::operationCompleted, this, &GrblEngine::operationCompleted);
+    connect(backend, &MachineBackend::referenceChanged, this,
+            [this](bool homed, bool homingEnabled) {
+                m_homingEnabled = homingEnabled;
+                if (m_homed != homed) {
+                    m_homed = homed;
+                    emit homedChanged();
+                }
+            });
+    connect(backend, &MachineBackend::statusReported, m_grblStatus.get(), &GrblStatus::apply);
+    connect(backend, &MachineBackend::modalStateReported, m_gcodeState.get(),
+            &GrblGCodeState::apply);
+    connect(backend, &MachineBackend::settingsDescribed, m_settings.get(),
+            &GrblSettingsModel::setDescriptors);
+    connect(backend, &MachineBackend::settingReported, m_settings.get(),
+            &GrblSettingsModel::applySetting);
+    connect(backend, &MachineBackend::settingsLoaded, this, [this] { setSettingsLoaded(true); });
+    connect(backend, &MachineBackend::parametersChanged, this, &GrblEngine::setParameters);
+    connect(backend, &MachineBackend::capabilitiesChanged, this,
+            [this](const MachineCapabilities &capabilities) {
+                m_job->setJobRules(capabilities.job);
+            });
+    // The code mappers are QML singletons: used in this thread only.
+    connect(backend, &MachineBackend::codesDescribed, this,
+            [](const CodeDescriptions &errors, const CodeDescriptions &alarms) {
+                GrblErrorCodeMapper::instance()->setDescriptions(errors);
+                GrblAlarmCodeMapper::instance()->setDescriptions(alarms);
+            });
+    connect(backend, &MachineBackend::identified, this, &GrblEngine::setIdentity);
+    connect(backend, &MachineBackend::connectedChanged, this, [this](bool connected) {
+        if (!connected)
+            forgetConnection();
+    });
+    m_probe->attach(backend->probeSession());
+}
 
-void GrblEngine::detach() { }
+void GrblEngine::detach()
+{
+    if (!m_backend)
+        return;
+    m_backend->disconnect(this);
+    m_backend->disconnect(m_grblStatus.get());
+    m_backend->disconnect(m_gcodeState.get());
+    m_backend->disconnect(m_settings.get());
+    m_probe->attach(nullptr);
+    m_backend = nullptr;
+}
 
-void GrblEngine::identify() { }
+void GrblEngine::setActivity(GrblActivity::Activity activity)
+{
+    const auto previous = std::exchange(m_activity, activity);
+    if (previous == GrblActivity::None && activity != GrblActivity::None)
+        startClock();
+    else if (previous != GrblActivity::None && activity == GrblActivity::None)
+        stopClock();
+    emit busyChanged();
+}
 
-void GrblEngine::setParameters(const MachineParameters &) { }
+void GrblEngine::setIdentity(const MachineIdentity &identity)
+{
+    // Both mappers follow the identified dialect: its own texts, then the
+    // connection's enumerated ones.
+    const auto *dialect = grblDialect(identity.dialectId);
+    GrblErrorCodeMapper::instance()->setDialect(dialect);
+    GrblAlarmCodeMapper::instance()->setDialect(dialect);
+    m_identified = true;
+    m_firmware = QStringList{ identity.firmware, identity.version }.join(u' ').trimmed();
+    emit identifiedChanged();
+}
+
+void GrblEngine::forgetConnection()
+{
+    GrblErrorCodeMapper::instance()->setDialect(nullptr);
+    GrblErrorCodeMapper::instance()->clearDescriptions();
+    GrblAlarmCodeMapper::instance()->setDialect(nullptr);
+    GrblAlarmCodeMapper::instance()->clearDescriptions();
+    setSettingsLoaded(false);
+    if (m_identified || !m_firmware.isEmpty()) {
+        m_identified = false;
+        m_firmware.clear();
+        emit identifiedChanged();
+    }
+}
+
+void GrblEngine::setSettingsLoaded(bool loaded)
+{
+    if (std::exchange(m_settingsLoaded, loaded) != loaded)
+        emit settingsLoadedChanged();
+}
+
+void GrblEngine::setParameters(const MachineParameters &parameters)
+{
+    const bool ratesChanged = m_parameters.maxRate != parameters.maxRate;
+    m_parameters = parameters;
+    // The jog limits first: the travel inputs read them.
+    m_jog->setParameters(parameters);
+    if (ratesChanged)
+        emit maxRatesChanged();
+    newTravelRevision();
+}
+
+void GrblEngine::newTravelRevision()
+{
+    ++m_travelRevision;
+    emit travelInputsChanged();
+}

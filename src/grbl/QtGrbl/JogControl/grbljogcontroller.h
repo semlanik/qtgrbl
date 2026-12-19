@@ -25,6 +25,8 @@
 
 #pragma once
 
+#include "../machine/machinetypes.h"
+
 #include <QObject>
 #include <QtQmlIntegration>
 
@@ -32,7 +34,6 @@
 
 namespace QtGrbl {
 
-class GrblSettingsModel;
 class GrblEngine;
 
 class GrblJogController : public QObject
@@ -71,9 +72,14 @@ public:
     Q_DECLARE_FLAGS(JogDirections, JogDirection)
     Q_FLAG(JogDirections)
 
-    GrblJogController(GrblSettingsModel *settings, GrblEngine *engine, QObject *parent = nullptr);
+    explicit GrblJogController(GrblEngine *engine, QObject *parent = nullptr);
 
-    // True when a jog line was built and handed to the controller. The
+    // The machine's parameters as the backend reads them: the travel gives
+    // the limits, the homing seek rate the jog feed (when it changes), and
+    // soft limits and inch reports what jog() may ask for.
+    void setParameters(const QtGrbl::MachineParameters &parameters);
+
+    // True when a jog was built and handed to the controller. The
     // controller decides in the hardware thread, after this returns, whether
     // it goes out: it ignores a press while a jog is still being cancelled
     // and refuses one while the transport is busy, owned or in error.
@@ -97,7 +103,7 @@ public:
     void setZLimits(qreal upper, qreal lower);
 
     qreal feedRate() const;
-    bool reportInches() const { return m_reportInches; }
+    bool reportInches() const { return m_parameters.reportInches; }
     bool limitsKnown() const
     {
         return m_xUpperLimit != m_xLowerLimit && m_yUpperLimit != m_yLowerLimit
@@ -120,8 +126,7 @@ signals:
     void limitsKnownChanged();
 
 private:
-    bool jogImpl(qreal x, qreal y, qreal z);
-    bool jogImpl(const QByteArray &command);
+    bool jogImpl(const QtGrbl::JogRequest &request);
 
     qreal m_xUpperLimit = 0.0;
     qreal m_xLowerLimit = 0.0;
@@ -131,10 +136,10 @@ private:
     qreal m_zLowerLimit = 0.0;
     qreal m_feedRate = 250.0; // DefaultFeedRate in the .cpp
     GrblEngine *m_engine = nullptr;
-    // $20: GRBL refuses (error:15) a jog whose target leaves [-travel, 0],
-    // homed or not.
-    bool m_softLimits = false;
-    bool m_reportInches = false; // $13: status positions are in inches.
+    // softLimits: GRBL refuses (error:15) a jog whose target leaves
+    // [-travel, 0], homed or not. reportInches: status positions are in
+    // inches. homingSeekRate: the jog feed it last gave.
+    MachineParameters m_parameters;
 };
 
 } // namespace QtGrbl

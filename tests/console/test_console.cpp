@@ -42,18 +42,18 @@ private slots:
         GrblConsole::instance()->setNoStatus(true);
     }
 
-    // Sent lines are marked ">", received ones "<", status reports included
-    // only when shown, and the realtime "?" never.
+    // Sent lines are marked ">", received ones "<", status polls and reports
+    // (as the backend classifies them) included only when shown.
     void serializesRecordsInOrder()
     {
         auto *console = GrblConsole::instance();
         console->setNoStatus(true);
-        console->writeCommand("G0 X1\n");
-        console->writeCommand("?");
-        console->writeResponse("<Idle|MPos:0.000,0.000,0.000>");
-        console->writeResponse("ok\r\n");
+        console->writeCommand("G0 X1\n", false);
+        console->writeCommand("?", true);
+        console->writeResponse("<Idle|MPos:0.000,0.000,0.000>", true);
+        console->writeResponse("ok\r\n", false);
         console->setNoStatus(false);
-        console->writeResponse("<Run|MPos:1.000,0.000,0.000>");
+        console->writeResponse("<Run|MPos:1.000,0.000,0.000>", true);
 
         const auto lines = QString::fromUtf8(console->serialize()).split(u'\n');
         QCOMPARE(lines.size(), 4); // trailing newline
@@ -71,9 +71,9 @@ private slots:
     void escapesControlBytes()
     {
         auto *console = GrblConsole::instance();
-        console->writeCommand(QByteArray(1, '\x18'));
-        console->writeCommand(QByteArray(1, '\x85'));
-        console->writeResponse("ok\rok\r\n");
+        console->writeCommand(QByteArray(1, '\x18'), false);
+        console->writeCommand(QByteArray(1, '\x85'), false);
+        console->writeResponse("ok\rok\r\n", false);
 
         const auto lines = QString::fromUtf8(console->serialize()).split(u'\n');
         QCOMPARE(lines.size(), 4);
@@ -82,13 +82,25 @@ private slots:
         QVERIFY2(lines[2].endsWith(u" < ok\\x0Dok"_s), qPrintable(lines[2]));
     }
 
+    // The app's notes are translated text: kept as written, and saved as UTF-8.
+    void notesKeepTranslatedText()
+    {
+        auto *console = GrblConsole::instance();
+        const auto note = u"Контроллер сообщает grblHAL"_s;
+        console->writeNote(note);
+        QCOMPARE(console->index(0).data(GrblConsole::LogRole).toString(), note);
+        QCOMPARE(console->index(0).data(GrblConsole::TypeRole).toInt(),
+                 int(GrblConsoleRecord::Response));
+        QVERIFY(QString::fromUtf8(console->serialize()).trimmed().endsWith(u" < "_s + note));
+    }
+
     // The QML delegate reads the roles type, timestamp and log.
     void exposesRecordsAsRoles()
     {
         auto *console = GrblConsole::instance();
         QSignalSpy countSpy(console, &GrblConsole::countChanged);
-        console->writeCommand("G0 X1\n");
-        console->writeResponse("ok\r\n");
+        console->writeCommand("G0 X1\n", false);
+        console->writeResponse("ok\r\n", false);
         QCOMPARE(console->rowCount(), 2);
         QCOMPARE(console->count(), 2);
         QCOMPARE(countSpy.count(), 2);
@@ -116,10 +128,10 @@ private slots:
     {
         auto *console = GrblConsole::instance();
         for (int i = 0; i < 5000; ++i)
-            console->writeResponse("ok " + QByteArray::number(i));
+            console->writeResponse("ok " + QByteArray::number(i), false);
         QCOMPARE(console->rowCount(), 5000);
         QSignalSpy removed(console, &QAbstractItemModel::rowsRemoved);
-        console->writeResponse("ok 5000");
+        console->writeResponse("ok 5000", false);
         QCOMPARE(removed.count(), 1);
         QCOMPARE(removed.first().at(1).toInt(), 0);
         QCOMPARE(removed.first().at(2).toInt(), 499);
@@ -150,7 +162,7 @@ private slots:
             QVERIFY(old.open(QIODevice::WriteOnly));
             old.write("a much longer previous log that must not survive\n");
         }
-        GrblConsole::instance()->writeCommand("$X");
+        GrblConsole::instance()->writeCommand("$X", false);
         QVERIFY(GrblConsole::instance()->save(QUrl::fromLocalFile(path)));
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
@@ -160,8 +172,8 @@ private slots:
     void savesToLocalFile()
     {
         auto *console = GrblConsole::instance();
-        console->writeCommand("$X");
-        console->writeResponse("ok");
+        console->writeCommand("$X", false);
+        console->writeResponse("ok", false);
 
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -176,7 +188,7 @@ private slots:
     void refusesRemoteAndUnwritableTargets()
     {
         auto *console = GrblConsole::instance();
-        console->writeCommand("$X");
+        console->writeCommand("$X", false);
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression(u"Only local files"_s));
         QVERIFY(!console->save(QUrl(u"https://example.invalid/work.log"_s)));
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression(u"Only local files"_s));
@@ -213,7 +225,7 @@ private slots:
             QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
             QSKIP("Running with permissions that ignore a read-only directory");
         }
-        GrblConsole::instance()->writeCommand("$X");
+        GrblConsole::instance()->writeCommand("$X", false);
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression(u"Unable to save"_s));
         const bool saved = GrblConsole::instance()->save(QUrl::fromLocalFile(path));
         QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);

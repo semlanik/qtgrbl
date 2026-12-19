@@ -32,6 +32,7 @@
 #include "../machine/probesession.h"
 #include <QObject>
 #include <QPointF>
+#include <QPointer>
 #include <QUrl>
 #include <QtQmlIntegration>
 
@@ -73,10 +74,9 @@ public:
     static constexpr double ZeroCheckTolerance = GrblProbeSession::ZeroCheckTolerance;
 
     explicit GrblProbeController(QObject *parent = nullptr);
-    // Mirrors the session's state and sends it this controller's requests.
-    // Either may live in another thread.
-    void attach(GrblProbeSession *session);
-    // Wave 0 stub (plan I7): any backend's probing session, or nullptr.
+    // Mirrors the session's state and sends it this controller's requests,
+    // instead of the previous session's. Either may live in another thread.
+    // nullptr: the backend cannot probe; nothing is heard or asked.
     void attach(QtGrbl::ProbeSession *session);
 
     QRectF dimentions() const { return m_settings.rect; }
@@ -175,5 +175,6 @@ private:
     ZeroReference m_zeroReference;
     int m_samples = 0;
     QString m_error;
+    QPointer<ProbeSession> m_session;
 };
 } // namespace QtGrbl

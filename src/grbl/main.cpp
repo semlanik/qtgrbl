@@ -27,14 +27,13 @@
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
-#include <QThread>
 
 #include "grblconnection.h"
 #include "grblconsole.h"
 #include "grblengine.h"
 #include "grbllanguage.h"
-#include "grblserial.h"
-
+#include "machine/machinebackendhost.h"
+#include "machine/machinebackendregistry.h"
 
 int main(int argc, char *argv[])
 {
@@ -51,43 +50,20 @@ int main(int argc, char *argv[])
                                           + QLatin1StringView(font));
     // Blueprint drawing style; controls it does not define fall back to Basic.
     QQuickStyle::setStyle(QStringLiteral("Blueprint"));
-    // All talking to GRBL runs in its own thread: the transport and the
-    // controller driving it (jobs, probing, stops, polling), so a busy GUI
-    // never delays a stop or a deadline. The GUI side follows them through
-    // queued signals: the engine, the port for QML and the console.
-    auto *grbl = QtGrbl::GrblEngine::instance();
-    auto *controller = grbl->controller();
-    // The transport is the controller's child: it moves with it.
-    auto *serial = controller->serial();
-    grbl->attach(serial);
-    QtGrbl::GrblConnection::instance()->attach(serial);
-    QObject::connect(QtGrbl::GrblConsole::instance(),
-                     qOverload<const QString &,
-                               QtGrbl::CommandPriority>(&QtGrbl::GrblConsole::sendCommand),
-                     serial,
-                     qOverload<const QString &,
-                               QtGrbl::CommandPriority>(&QtGrbl::GrblSerial::sendCommand));
-    QObject::connect(serial, &QtGrbl::GrblSerial::commandSent, QtGrbl::GrblConsole::instance(),
-                     qOverload<const QByteArray &>(&QtGrbl::GrblConsole::writeCommand));
-    QObject::connect(serial, &QtGrbl::GrblSerial::responseReceived,
-                     QtGrbl::GrblConsole::instance(),
-                     qOverload<const QByteArray &>(&QtGrbl::GrblConsole::writeResponse));
-    QThread hardware;
-    hardware.setObjectName(QStringLiteral("grbl"));
-    controller->moveToThread(&hardware);
-    hardware.start();
+    // All talking to the controller runs in its own thread: the backend and
+    // its transport (jobs, probing, stops, polling), so a busy GUI never
+    // delays a stop or a deadline. The GUI side follows it through queued
+    // signals: the engine, the port for QML, the console and the firmware
+    // choice (the host attaches them all).
+    QtGrbl::registerMachineTypes();
+    QtGrbl::MachineBackendHost host;
+    host.setFacades(QtGrbl::GrblEngine::instance(), QtGrbl::GrblConnection::instance(),
+                    QtGrbl::GrblConsole::instance());
+    host.start(QtGrbl::MachineBackendRegistry::create(QStringLiteral("grbl-family")));
     // Static destructors run after the event loop, too late to send anything:
-    // hold a moving machine and close the port now, then bring the controller
-    // back to this thread, whose static destructors delete it.
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&] {
-        grbl->shutdown();
-        auto *main = QThread::currentThread();
-        QMetaObject::invokeMethod(
-                controller, [controller, main] { controller->moveToThread(main); },
-                Qt::BlockingQueuedConnection);
-        hardware.quit();
-        hardware.wait();
-    });
+    // leave a moving machine safe and close the port now, then join the thread.
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &host,
+                     &QtGrbl::MachineBackendHost::shutdown);
     app.setFont(QFont("IBM Plex Mono", 10));
 
     // The saved language, else the system's; switchable at runtime.

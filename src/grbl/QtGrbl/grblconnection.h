@@ -30,15 +30,14 @@
 #include <QStringList>
 #include <QtQmlIntegration>
 
-#include "grblserial.h"
 #include "machine/machinebackend.h"
 #include "qmlsingletonebase.h"
 
 namespace QtGrbl {
 
 // The serial port as QML sees it (the GrblSerial singleton): the ports to
-// choose from, connecting and the transport's status, error and alarm.
-// GrblSerial may run in another thread: this mirrors what it reports and
+// choose from, connecting and the transport's status, error and alarm. The
+// MachineBackend may run in another thread: this mirrors what it reports and
 // passes requests to it with queued invocations.
 class GrblConnection : public QObject
 {
@@ -50,13 +49,13 @@ class GrblConnection : public QObject
     Q_PROPERTY(int errorCode READ errorCode NOTIFY errorCodeChanged)
     Q_PROPERTY(int alarmCode READ alarmCode NOTIFY alarmCodeChanged)
 public:
-    // As GrblSerial::Status, for QML.
+    // As TransportStatus, for QML.
     enum class Status : uint8_t {
-        Unknown = uint8_t(GrblSerial::Status::Unknown), //! Not connected
-        Idle = uint8_t(GrblSerial::Status::Idle), //! No command is sent, no response awaiting
-        Busy = uint8_t(GrblSerial::Status::Busy), //! Command is sent, awating for response
-        Error = uint8_t(GrblSerial::Status::Error), //! Error occured, clear error is required
-        Alarm = uint8_t(GrblSerial::Status::Alarm) //! Alarm message is received, soft reset is required
+        Unknown = uint8_t(TransportStatus::Unknown), //! Not connected
+        Idle = uint8_t(TransportStatus::Idle), //! No command is sent, no response awaiting
+        Busy = uint8_t(TransportStatus::Busy), //! Command is sent, awating for response
+        Error = uint8_t(TransportStatus::Error), //! Error occured, clear error is required
+        Alarm = uint8_t(TransportStatus::Alarm) //! An alarm is reported, a reset is required
     };
     Q_ENUM(Status)
 
@@ -66,9 +65,8 @@ public:
         return &instance;
     }
 
-    // Follows serial from now on. Call before it moves to another thread.
-    void attach(GrblSerial *serial);
-    // Wave 0 stubs (plan I7): the transport through a MachineBackend.
+    // Follows backend's transport from now on, starting from its current
+    // state. Call before it moves to another thread.
     void attach(QtGrbl::MachineBackend *backend);
     void detach();
 
@@ -99,22 +97,30 @@ signals:
 
 private:
     GrblConnection();
-    // Runs request in the transport's thread: at once when it is this one.
+    // Calls request(backend) in the backend's thread: at once when it is
+    // this one.
     template<typename Request>
-    void toSerial(Request &&request)
+    void toBackend(Request &&request)
     {
-        if (m_serial)
-            QMetaObject::invokeMethod(m_serial.data(), std::forward<Request>(request));
+        if (m_backend) {
+            QMetaObject::invokeMethod(m_backend.data(),
+                                      [backend = m_backend.data(),
+                                       request = std::forward<Request>(request)] {
+                                          request(backend);
+                                      });
+        }
     }
 
-    // Runs a connect or disconnect in the transport's thread, then reports the
+    // Runs a connect or disconnect in the backend's thread, then reports the
     // port's state back with portRequestDone().
     template<typename Request>
     void requestPort(Request &&request, bool attempt);
     void portRequestDone(bool connected, bool attempt);
+    void setErrorCode(int code);
+    void setAlarmCode(int code);
 
-    QPointer<GrblSerial> m_serial;
-    // Connects and disconnects not yet done in the transport's thread. Until
+    QPointer<MachineBackend> m_backend;
+    // Connects and disconnects not yet done in the backend's thread. Until
     // the last is done, the transport's connection changes are those of
     // requests already superseded (Connect, Cancel, Connect): not announced.
     int m_portRequests = 0;

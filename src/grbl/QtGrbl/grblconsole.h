@@ -27,6 +27,7 @@
 
 #include <QAbstractListModel>
 #include <QDateTime>
+#include <QPointer>
 #include <QUrl>
 
 #include <deque>
@@ -71,11 +72,11 @@ public:
     Q_INVOKABLE void clear();
     Q_INVOKABLE void sendCommand(const QString &command);
 
-    void writeCommand(const QByteArray &buffer);
-    void writeResponse(const QByteArray &buffer);
-    // Wave 0 stubs (plan I7): records from a MachineBackend, which classifies them.
+    // Sends the input to backend and records its traffic from now on.
     void attach(QtGrbl::MachineBackend *backend);
     void detach();
+    // Records as the backend classifies them: isStatus is a status poll or
+    // report, shown only when noStatus is off.
     void writeCommand(const QByteArray &command, bool isStatus);
     void writeResponse(const QByteArray &response, bool isStatus);
     // A record of the app's own (the dialect mismatch warning), not sent to the controller.
@@ -93,9 +94,6 @@ public slots:
     void setNoStatus(bool noStatus);
 
 signals:
-    //! Do not use this method directly
-    void sendCommand(const QString &command, QtGrbl::CommandPriority prio);
-
     void countChanged();
     void recentInputChanged(QString recentInput);
 
@@ -111,12 +109,13 @@ private:
         QDateTime timestamp;
         QString log;
     };
-    void addRecord(GrblConsoleRecord::Type type, const QByteArray &buffer);
+    void addRecord(GrblConsoleRecord::Type type, const QString &log);
     std::deque<Record> m_records;
     std::list<QString> m_inputHistory;
     std::list<QString>::const_iterator m_inputHistoryPointer;
     QString m_recentInput;
     bool m_noStatus = true;
+    QPointer<MachineBackend> m_backend;
 };
 
 class QmlGrblConsole : public QmlSingletoneBase<GrblConsole>

@@ -38,44 +38,60 @@ GrblConnection::GrblConnection() : QObject()
     updatePortList();
 }
 
-void GrblConnection::attach(GrblSerial *serial)
+void GrblConnection::attach(MachineBackend *backend)
 {
-    if (m_serial)
-        disconnect(m_serial, nullptr, this, nullptr);
-    m_serial = serial;
-    m_status = Status(serial->status());
-    m_connected = serial->isConnected();
-    m_errorCode = serial->errorCode();
-    m_alarmCode = serial->alarmCode();
-    connect(serial, &GrblSerial::statusChanged, this, [this](GrblSerial::Status status) {
+    detach();
+    m_backend = backend;
+    if (!backend)
+        return;
+    // Its state now; changes are announced from here on.
+    m_status = Status(backend->transportStatus());
+    m_connected = backend->isConnected();
+    m_errorCode = backend->errorCode();
+    m_alarmCode = backend->alarmCode();
+    const auto setStatus = [this](TransportStatus status) {
         if (std::exchange(m_status, Status(status)) != Status(status))
             emit statusChanged();
-    });
+    };
+    connect(backend, &MachineBackend::transportStatusChanged, this, setStatus);
     // A change of our own requests is announced when the last one is done
     // (portRequestDone()); others (a lost port) at once.
-    connect(serial, &GrblSerial::isConnectedChanged, this, [this](bool connected) {
+    connect(backend, &MachineBackend::connectedChanged, this, [this](bool connected) {
         if (m_portRequests > 0)
             return;
         m_connected = connected;
         emit isConnectedChanged();
     });
-    // The code mappers are QML singletons: use them in this thread only.
-    connect(serial, &GrblSerial::errorCodeChanged, this, [this](int code) {
-        if (code != 0) {
-            qCritical("%s. %s", qPrintable(GrblErrorCodeMapper::instance()->getString(code)),
-                      qPrintable(GrblErrorCodeMapper::instance()->getDetails(code)));
-        }
-        if (std::exchange(m_errorCode, code) != code)
-            emit errorCodeChanged();
-    });
-    connect(serial, &GrblSerial::alarmCodeChanged, this, [this](int code) {
-        if (code != 0) {
-            qCritical("%s. %s", qPrintable(GrblAlarmCodeMapper::instance()->getString(code)),
-                      qPrintable(GrblAlarmCodeMapper::instance()->getDetails(code)));
-        }
-        if (std::exchange(m_alarmCode, code) != code)
-            emit alarmCodeChanged();
-    });
+    connect(backend, &MachineBackend::errorCodeChanged, this, &GrblConnection::setErrorCode);
+    connect(backend, &MachineBackend::alarmCodeChanged, this, &GrblConnection::setAlarmCode);
+}
+
+void GrblConnection::detach()
+{
+    if (m_backend)
+        m_backend->disconnect(this);
+    m_backend = nullptr;
+}
+
+// The code mappers are QML singletons: use them in this thread only.
+void GrblConnection::setErrorCode(int code)
+{
+    if (code != 0) {
+        qCritical("%s. %s", qPrintable(GrblErrorCodeMapper::instance()->getString(code)),
+                  qPrintable(GrblErrorCodeMapper::instance()->getDetails(code)));
+    }
+    if (std::exchange(m_errorCode, code) != code)
+        emit errorCodeChanged();
+}
+
+void GrblConnection::setAlarmCode(int code)
+{
+    if (code != 0) {
+        qCritical("%s. %s", qPrintable(GrblAlarmCodeMapper::instance()->getString(code)),
+                  qPrintable(GrblAlarmCodeMapper::instance()->getDetails(code)));
+    }
+    if (std::exchange(m_alarmCode, code) != code)
+        emit alarmCodeChanged();
 }
 
 void GrblConnection::updatePortList()
@@ -115,30 +131,30 @@ void GrblConnection::connectPortName(const QString &name)
         emit isConnectedChanged();
         return;
     }
-    requestPort([name](GrblSerial *serial) { serial->connectPortName(name); }, true);
+    requestPort([name](MachineBackend *backend) { backend->connectPort(name); }, true);
 }
 
 void GrblConnection::disconnectPort()
 {
-    requestPort([](GrblSerial *serial) { serial->disconnectPort(); }, false);
+    requestPort([](MachineBackend *backend) { backend->disconnectPort(); }, false);
 }
 
 template<typename Request>
 void GrblConnection::requestPort(Request &&request, bool attempt)
 {
-    if (!m_serial) {
+    if (!m_backend) {
         if (attempt)
             emit isConnectedChanged();
         return;
     }
     ++m_portRequests;
-    // The answer is queued after the transport's own signals for the request.
-    QMetaObject::invokeMethod(m_serial.data(),
-                              [this, serial = m_serial.data(), request, attempt] {
-                                  request(serial);
+    // The answer is queued after the backend's own signals for the request.
+    QMetaObject::invokeMethod(m_backend.data(),
+                              [this, backend = m_backend.data(), request, attempt] {
+                                  request(backend);
                                   QMetaObject::invokeMethod(
                                           this,
-                                          [this, connected = serial->isConnected(), attempt] {
+                                          [this, connected = backend->isConnected(), attempt] {
                                               portRequestDone(connected, attempt);
                                           });
                               });
@@ -156,12 +172,12 @@ void GrblConnection::portRequestDone(bool connected, bool attempt)
 
 void GrblConnection::clearError()
 {
-    toSerial([serial = m_serial.data()] { serial->clearError(); });
+    toBackend([](MachineBackend *backend) { backend->clearError(); });
 }
 
 void GrblConnection::clearAlarm()
 {
-    toSerial([serial = m_serial.data()] { serial->clearAlarm(); });
+    toBackend([](MachineBackend *backend) { backend->clearAlarm(); });
 }
 
 void GrblConnection::setSelectedPort(int selectedPort)
@@ -172,11 +188,5 @@ void GrblConnection::setSelectedPort(int selectedPort)
     m_selectedPort = selectedPort;
     emit selectedPortChanged(m_selectedPort);
 }
-
-// Wave 0 stubs (contract only).
-
-void GrblConnection::attach(MachineBackend *) { }
-
-void GrblConnection::detach() { }
 
 } // namespace QtGrbl
