@@ -143,9 +143,19 @@ private:
     // still say Idle where the jog started; after it, Idle away from the
     // target means the jog stopped short.
     enum class TravelProgress : uint8_t { AwaitingOk, Planned };
-    // The connection's identification: $I sent, its build info collected
-    // until its ok (BuildInfo), then the identity reported (Done).
-    enum class IdentifyStep : uint8_t { None, BuildInfo, Done };
+    // The connection's identification (design §6): asked for but not sent yet,
+    // since $I needs Idle or Alarm and an unowned transport (Pending); $I sent,
+    // its build info collected until its ok (BuildInfo); grblHAL's $EA, $EE,
+    // $EG and $ES read (Enumerations); the identity reported (Done).
+    enum class IdentifyStep : uint8_t { None, Pending, BuildInfo, Enumerations, Done };
+    // A refresh that waits for the identification, in the order it is sent.
+    enum class Query : uint8_t { Settings, ModalState };
+    bool identifying() const
+    {
+        return m_identifyStep == IdentifyStep::Pending
+            || m_identifyStep == IdentifyStep::BuildInfo
+            || m_identifyStep == IdentifyStep::Enumerations;
+    }
     // Reading $$, $G, $# and a status before a session's first line.
     bool acquiringSnapshot() const
     {
@@ -170,7 +180,14 @@ private:
     void receiveReply(const GrblResponse &reply);
     void receiveSetting(const QtGrbl::SettingValue &setting);
     void setParameters(const QtGrbl::MachineParameters &parameters);
+    // Sends $I once the identification is Pending and the machine can answer it.
+    void sendIdentify();
     void finishIdentify();
+    void receiveEnumeration(QByteArrayView line);
+    void finishEnumerations();
+    // Records a query until the identification is Done, then sends the recorded ones.
+    void waitFor(Query query);
+    void sendWaitingQueries();
     void forgetConnection();
     // The dialect in effect, for the transport and the position tracker too.
     void useDialect(const GrblDialect &dialect);
@@ -249,6 +266,15 @@ private:
     MachineCapabilities m_capabilities;
     IdentifyStep m_identifyStep = IdentifyStep::None;
     QList<QByteArray> m_buildInfo; // $I's lines so far.
+    QByteArray m_banner; // The last startup banner of this connection.
+    // The enumerations queued and not yet acknowledged, and what they described so far.
+    QByteArrayList m_enumerations;
+    CodeDescriptions m_errorTexts;
+    CodeDescriptions m_alarmTexts;
+    QList<SettingDescriptor> m_settingDescriptors;
+    QList<SettingGroup> m_settingGroups;
+    // Refreshes asked for while identifying, sent once Done (Settings first, each once).
+    QList<Query> m_waitingQueries;
     int m_axisCount = 3; // The identity's axes, for the snapshot ([G54:], [PRB:]).
     // The $n= values reported on this connection, and what they mean.
     QHash<int, QString> m_settingValues;
