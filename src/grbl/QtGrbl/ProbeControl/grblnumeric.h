@@ -27,11 +27,13 @@
 
 #include <QByteArray>
 #include <QByteArrayList>
+#include <QByteArrayView>
 #include <QCoreApplication>
 #include <QString>
 #include <array>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 namespace QtGrbl::Numeric {
 using Position = std::array<double, 3>;
@@ -61,27 +63,31 @@ inline bool finite(const Position &p)
 {
     return std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]);
 }
-inline bool triplet(const QByteArray &text, Position &result, double scale = 1)
+// Exactly count comma-separated finite values (3 or more), of which X, Y and Z (the first
+// three) go to result, scaled. The other values are checked but dropped. result is left
+// unchanged on failure.
+inline bool axes(const QByteArray &text, int count, Position &result, double scale = 1)
 {
+    if (count < 3)
+        return false;
     const auto fields = text.split(',');
-    if (fields.size() != 3)
+    if (fields.size() != count)
         return false;
     Position parsed;
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < count; ++i) {
         bool ok = false;
-        parsed[i] = fields[i].toDouble(&ok) * scale;
-        if (!ok || !std::isfinite(parsed[i]))
+        const double value = fields[i].toDouble(&ok) * scale;
+        if (!ok || !std::isfinite(value))
             return false;
+        if (i < 3)
+            parsed[i] = value;
     }
     result = parsed;
     return true;
 }
-
-// Exactly count comma-separated finite values (3 or more), of which X, Y and Z (the first
-// three) go to result, scaled. Wave 0 stub: only count 3 (plan task I1 generalises it).
-inline bool axes(const QByteArray &text, int count, Position &result, double scale = 1)
+inline bool triplet(const QByteArray &text, Position &result, double scale = 1)
 {
-    return count == 3 && triplet(text, result, scale);
+    return axes(text, 3, result, scale);
 }
 // All emitted coordinates use millimetres and six decimal places. Rounding is
 // done only at the transport boundary; never reuse rounded output as geometry.
@@ -102,6 +108,28 @@ inline bool close(const Position &a, const Position &b, double tolerance)
         if (std::abs(a[i] - b[i]) > tolerance)
             return false;
     return true;
+}
+// Work coordinate system words: "G54".."G59", "G59.1".."G59.3" for 54-59 and 591-593; empty
+// otherwise. Here rather than in GrblParsers (which forwards to them) because MachineSnapshot
+// needs them and the probe tests build it without the machine/ sources.
+inline QByteArray wcsWord(int system)
+{
+    if (system >= 54 && system <= 59)
+        return 'G' + QByteArray::number(system);
+    if (system >= 591 && system <= 593)
+        return "G59." + QByteArray::number(system - 590);
+    return {};
+}
+// The inverse, for a word with or without the leading 'G'.
+inline std::optional<int> wcsFromWord(QByteArrayView word)
+{
+    if (word.startsWith('G') || word.startsWith('g'))
+        word = word.sliced(1);
+    if (word.size() == 2 && word.at(0) == '5' && word.at(1) >= '4' && word.at(1) <= '9')
+        return 50 + (word.at(1) - '0');
+    if (word.size() == 4 && word.startsWith("59.") && word.at(3) >= '1' && word.at(3) <= '3')
+        return 590 + (word.at(3) - '0');
+    return std::nullopt;
 }
 // Find Z 0 retracts to the clearance (work Z) above a contact at work Z =
 // plate thickness: it must lift off by a thousandth, with room for the

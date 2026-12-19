@@ -64,7 +64,9 @@ struct MachineSnapshot
     Numeric::Position position{ }; // Work position, always mm.
     Numeric::Position offset{ }; // WCS + G92 + tool length, always mm.
     double reportScale = 1;
-    int axisCount = 3; // Values per position report (plan I1).
+    // Values per position, [G54:]-style and [TLO:] list report: 3 for GRBL, the identity's
+    // axes for grblHAL. Exactly this many are accepted; XYZ are used.
+    int axisCount = 3;
     double unitScale = 1;
     double feed = 0; // mm/minute, or inverse minutes; $G uses $13 reporting units.
     double toolLengthOffset = 0;
@@ -79,7 +81,7 @@ struct MachineSnapshot
     bool inverseTime = false;
     int motion = 0;
     int plane = 17;
-    int coordinateSystem = 54;
+    int coordinateSystem = 54; // 54-59, 591-593 for G59.1-G59.3
     // From $G: M3/M4 and M7/M8. While Idle these are GRBL's outputs too: the
     // coolant toggle overrides update the modal state, and the spindle stop
     // override exists only in Hold (protocol.c).

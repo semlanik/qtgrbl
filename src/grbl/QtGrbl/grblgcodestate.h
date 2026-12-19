@@ -138,7 +138,7 @@ public:
 
     QtGrbl::GrblGCodeState::UnitsMode unitsMode() const { return m_unitsMode; }
 
-    // Active work coordinate system: 54..59 for G54..G59.
+    // Active work coordinate system: 54..59 for G54..G59, 591..593 for G59.1..G59.3.
     int coordinateSystem() const { return m_coordinateSystem; }
 
     QtGrbl::GrblGCodeState::ProgramMode programMode() const { return m_programMode; }
@@ -170,7 +170,7 @@ public:
     void setProgramMode(QtGrbl::GrblGCodeState::ProgramMode programMode);
     void setSpindleState(QtGrbl::GrblGCodeState::SpindleState spindleState);
     void setCoolantState(QtGrbl::GrblGCodeState::CoolantState coolantState);
-    // Wave 0 stub (plan I1): a parsed [GC:] report.
+    // A parsed [GC:] report; an invalid one invalidates the model and applies nothing.
     void apply(const QtGrbl::ModalState &state);
 
 signals:
@@ -188,7 +188,7 @@ signals:
     void coolantStateChanged();
 
 protected:
-    bool parseData() override;
+    void parseData(const QByteArray &data) override;
 
 private:
     int m_toolNumber;
