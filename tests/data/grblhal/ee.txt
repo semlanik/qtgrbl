@@ -1,0 +1,13 @@
+[ERRORCODE:1|Expected command letter|G-code words consist of a letter and a value. Letter was not found.]
+[ERRORCODE:2|Bad number format|Missing the expected G-code word value or numeric value format is not valid.]
+[ERRORCODE:3|Invalid statement|Grbl '$' system command was not recognized or supported.]
+[ERRORCODE:14|Line length exceeded|Build info or startup line exceeded EEPROM line length limit. Line not stored.]
+[ERRORCODE:18|Too many characters in a line|Too many characters in a line.]
+[ERRORCODE:19|Line number out of range|Line number out of range.]
+[ERRORCODE:39|Value out of range|Value out of range.]
+[ERRORCODE:45|Limit switch engaged|Limit switch engaged.]
+[ERRORCODE:46|Homing required|Homing is required.]
+[ERRORCODE:50|EStop|EStop asserted.]
+[ERRORCODE:52|Setting value out of range|Setting value is out of range.]
+[ERRORCODE:53|Setting disabled|Setting is not available, possibly due to limited driver support.]
+ok
