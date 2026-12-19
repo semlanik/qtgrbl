@@ -63,6 +63,17 @@ bool flag(const QHash<int, QString> &settings, int id)
     return number(settings, id) == 1.0;
 }
 
+// An axis mask setting ($23): a byte of axis bits (settings.c reads it as uint8_t). A
+// value that is no whole number in [0, 255] is not one: 0 (no axis), never a conversion
+// of an out-of-range double.
+int axisMask(const QHash<int, QString> &settings, int id)
+{
+    const auto value = number(settings, id);
+    if (!value || *value < 0 || *value > 255 || std::trunc(*value) != *value)
+        return 0;
+    return int(*value);
+}
+
 // X, Y and Z of an axis setting group ($100-$102, ...); 0 (unknown) when missing.
 std::array<double, 3> axisValues(const QHash<int, QString> &settings, int firstId)
 {
@@ -198,7 +209,7 @@ public:
         parameters.reportInches = flag(settings, 13);
         parameters.softLimits = flag(settings, 20);
         parameters.homingEnabled = flag(settings, 22);
-        parameters.homingDirectionMask = int(number(settings, 23).value_or(0));
+        parameters.homingDirectionMask = axisMask(settings, 23);
         parameters.homingSeekRate = number(settings, 25).value_or(0);
         parameters.stepsPerMm = axisValues(settings, 100);
         parameters.maxRate = axisValues(settings, 110);

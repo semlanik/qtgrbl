@@ -79,7 +79,10 @@ public:
 
     // Compatibility level 0 (the default) says "GrblHAL"; at level >= 1 the banner is
     // GRBL's own "Grbl 1.1f", which alone does not tell grblHAL apart (design §8).
-    bool ownsBanner(QByteArrayView line) const override { return line.startsWith("GrblHAL "); }
+    bool ownsBanner(QByteArrayView line) const override
+    {
+        return line.trimmed().startsWith("GrblHAL ");
+    }
 
     bool ownsBuildInfo(const QList<QByteArray> &lines) const override
     {
