@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include "../machine/grbljobrules.h"
 #include "../machine/machinetypes.h"
 #include "grblmachinesnapshot.h"
 #include "grblnumeric.h"
@@ -140,11 +141,11 @@ public:
     // Lines GRBL receives, $ lines included.
     qint64 commands = 0;
     qint64 systemCommands = 0;
-    // Lines GrblController refuses to stream (grblJobLineRefused()): too long
-    // for GRBL's line buffer, or holding a NUL byte. Start refuses the file.
+    // Lines GrblController refuses to stream (jobLineRefused()): too long
+    // for the controller's line buffer, or holding a NUL byte. Start refuses the file.
     qint64 refusedLines = 0;
-    // Lines GRBL 1.1 rejects with an error (unsupported G/M codes such as M6,
-    // canned cycles G81-G89, G41/G42, modal conflicts, repeated words).
+    // Lines the controller rejects with an error under the rules (on GRBL 1.1:
+    // M6, canned cycles G81-G89, G41/G42, modal conflicts, repeated words).
     qint64 unsupportedLines = 0;
     // First few distinct unsupported G/M codes seen, for the job warning.
     QStringList unsupportedCommands;
@@ -182,7 +183,7 @@ public:
     bool hasExtents = false;
     QList<double> minimum{ 0, 0, 0 };
     QList<double> maximum{ 0, 0, 0 };
-    // Wave 0 (plan I3 fills them from JobRules).
+    // From the JobRules of the scan, for the warnings.
     int lineBufferChars = GrblLineBufferChars;
     QString dialectName = QStringLiteral("GRBL 1.1");
     qint64 unmodelledLines = 0;
@@ -200,8 +201,7 @@ public:
 class GCodeStatisticsBuilder
 {
 public:
-    // What the controller accepts; GRBL 1.1's rules by default. Call before addLine()
-    // (Wave 0 stub; plan I3).
+    // What the controller accepts; GRBL 1.1's rules by default. Call before addLine().
     void setJobRules(const QtGrbl::JobRules &rules);
     void addLine(const QByteArray &raw);
     // Bytes in the file; the line reader does not count them.
@@ -217,7 +217,9 @@ public:
     const GCodeStatistics &statistics() const { return m_statistics; }
 
 private:
-    enum class Motion { None, Rapid, Linear, Arc, Probe };
+    // Unmodelled: a motion mode the rules accept but the statistics do not follow
+    // (grblHAL canned cycles); its moves count as unmodelledLines.
+    enum class Motion { None, Rapid, Linear, Arc, Probe, Unmodelled };
 
     void addGCode(const QByteArray &line);
     void extend(int axis, double value);
@@ -233,7 +235,7 @@ private:
     double m_feed = 0; // Modal F, mm/min; 0 until the first F under G94.
     Numeric::Position m_rapidRates{ }; // mm/min per axis; 0 keeps rapids at 0 s.
     double m_lastLineSeconds = 0;
-    QtGrbl::JobRules m_rules;
+    QtGrbl::JobRules m_rules = grbl11JobRules();
 };
 
 } // namespace QtGrbl

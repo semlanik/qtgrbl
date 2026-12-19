@@ -5,7 +5,8 @@ add_executable(test_compensation test_compensation.cpp
 )
 # testsupport.h references the controller for scan fixtures; compensation does
 # not instantiate it, so no controller object code is needed here.
-target_sources(test_compensation PRIVATE "${compensation_source_dir}/grblgcodecompensator.cpp")
+target_sources(test_compensation PRIVATE "${compensation_source_dir}/grblgcodecompensator.cpp"
+    "${CMAKE_SOURCE_DIR}/src/grbl/QtGrbl/machine/grblparsers.cpp") # jobLineRefused()
 target_include_directories(test_compensation PRIVATE "${compensation_source_dir}"
     "${CMAKE_SOURCE_DIR}/src/grbl" # qtgrblcommon.h (header-only helpers)
     "${CMAKE_SOURCE_DIR}/src/grbl/QtGrbl") # grblresponse.h

@@ -71,6 +71,11 @@ public:
     void clearAlarm();
     // Ask GRBL for the reply the active command still awaits (see .cpp).
     void resync();
+    // The longest line the controller keeps (effective characters, as
+    // grblEffectiveLength() counts them) and the most bytes of a command; a
+    // longer queued line fails as error:11. GRBL 1.1's 79/126 until the backend
+    // sets the dialect's JobRules limits. Call from the serial's thread.
+    void setLineLimits(int line, int command);
 
     void clearCommandQueue();
     // An attempt to open emits isConnectedChanged() either way, so a failure
@@ -141,6 +146,8 @@ private:
     // or one GRBL makes itself (after ALARM:3/6-9, $C off or $RST).
     bool m_bannerExpected = false;
     QPointer<QObject> m_owner;
+    int m_lineLimit = GrblLineBufferChars;
+    int m_commandLimit = int(GrblMaxCommandLineSize);
 };
 
 } // namespace QtGrbl

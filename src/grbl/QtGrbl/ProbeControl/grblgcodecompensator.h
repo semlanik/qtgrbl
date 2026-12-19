@@ -41,7 +41,8 @@ public:
         double maximumSegmentLength = 1; // mm
         double chordTolerance = 0.002; // mm, including surface approximation
         int maximumOutputLines = int(GrblMaximumJobLines);
-        QtGrbl::JobRules rules; // Lines the controller accepts (plan I3).
+        // Line limits (GRBL 1.1 by default); G59.1-G59.3 only if its G table has them.
+        QtGrbl::JobRules rules;
     };
     // Transactional: on failure output is empty and no serial commands are sent.
     static bool transform(const QByteArray &program, const HeightMap &map,
