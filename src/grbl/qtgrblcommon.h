@@ -120,7 +120,10 @@ inline bool grblJobLineSkipped(const QByteArray &cleaned)
 
 // A job line GrblController refuses, so Start refuses the whole file: longer
 // than GRBL's line buffer or the transport's command size, or holding a NUL
-// byte. cleaned is grblLine(raw).
+// byte. cleaned is grblLine(raw). GRBL 1.1's rules only: it decides as
+// GrblParsers::jobLineRefused(raw, cleaned, grbl11JobRules()) (tests/jobrules),
+// which follows the active dialect and is what new code calls. Kept here, not
+// as a call to it, because machine/ includes this header.
 inline bool grblJobLineRefused(const QByteArray &raw, const QByteArray &cleaned)
 {
     return cleaned.size() + 1 > qsizetype(GrblMaxCommandLineSize)

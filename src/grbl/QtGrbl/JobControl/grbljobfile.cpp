@@ -43,6 +43,15 @@ constexpr qint64 ProgressStep = 4 * 1024 * 1024;
 // Wait this long after a filesystem change before rescanning, so multi-write
 // CAM exports and atomic delete-and-rename saves settle first.
 constexpr int WatchDebounceMs = 200;
+
+// JobRules has no operator== (a machine/ contract type).
+bool sameRules(const QtGrbl::JobRules &a, const QtGrbl::JobRules &b)
+{
+    return a.dialectName == b.dialectName && a.lineLimit == b.lineLimit
+            && a.commandLimit == b.commandLimit && a.gModalGroups == b.gModalGroups
+            && a.mModalGroups == b.mModalGroups && a.unmodelledCodes == b.unmodelledCodes
+            && a.valueLetters == b.valueLetters;
+}
 } // namespace
 
 namespace QtGrbl {
@@ -204,8 +213,9 @@ void GrblJobFile::load(const QString &path)
     m_cancel = cancel;
     startTask(
             &GrblJobFile::m_generation, cancel,
-            [path](const std::atomic_bool &cancelled, const auto &progress) {
-                return scan(path, cancelled, progress);
+            // The worker gets its own copy: setJobRules() may change m_jobRules meanwhile.
+            [path, rules = m_jobRules](const std::atomic_bool &cancelled, const auto &progress) {
+                return scan(path, rules, cancelled, progress);
             },
             [this](const ScanResult &result) { finishScan(result); },
             [this](double value) {
@@ -238,7 +248,8 @@ void GrblJobFile::retranslate()
     }
 }
 
-GrblJobFile::ScanResult GrblJobFile::scan(const QString &path, const std::atomic_bool &cancel,
+GrblJobFile::ScanResult GrblJobFile::scan(const QString &path, const JobRules &rules,
+                                          const std::atomic_bool &cancel,
                                           const std::function<void(double)> &progress)
 {
     ScanResult result;
@@ -249,6 +260,7 @@ GrblJobFile::ScanResult GrblJobFile::scan(const QString &path, const std::atomic
     result.modified = QFileInfo(file).lastModified();
 
     GCodeStatisticsBuilder builder;
+    builder.setJobRules(rules);
     builder.setFileSize(result.size);
     GCodeLineReader reader(&file, ScanLineLimit, &cancel);
     QByteArray line;
@@ -642,11 +654,16 @@ const QStringList *GrblJobFile::chunk(qsizetype entryIndex) const
     return result;
 }
 
-// Wave 0 stubs (contract only).
-
 void GrblJobFile::setJobRules(const JobRules &rules)
 {
+    // The same rules arrive again with every capabilitiesChanged (reconnects): a
+    // multi-megabyte file is not scanned again for them.
+    if (sameRules(m_jobRules, rules))
+        return;
     m_jobRules = rules;
+    // load() cancels a scan under the old rules and starts one under these.
+    if (!m_path.isEmpty())
+        load(m_path);
 }
 
 } // namespace QtGrbl

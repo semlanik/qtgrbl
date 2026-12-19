@@ -317,16 +317,22 @@ void GrblSerial::sendCommand(const QByteArray &command, QtGrbl::CommandPriority 
     sendCommand(QByteArrayList() << command, prio);
 }
 
+void GrblSerial::setLineLimits(int line, int command)
+{
+    m_lineLimit = line;
+    m_commandLimit = command;
+}
+
 void GrblSerial::processQueue()
 {
     switch (m_status) {
     case Status::Idle:
         if (m_queue.size() > 0) {
             auto buffer = m_queue.takeFirst();
-            if (buffer.size() > GrblMaxCommandLineSize
-                || grblEffectiveLength(buffer) > GrblLineBufferChars) {
+            if (buffer.size() > m_commandLimit || grblEffectiveLength(buffer) > m_lineLimit) {
                 qCritical() << "Invalid command size: " << buffer.size() << "Maximum command size"
-                            << "is" << GrblMaxCommandLineSize << "bytes";
+                            << "is" << m_commandLimit << "bytes," << m_lineLimit
+                            << "effective characters";
                 // Report it as GRBL reports its own line overflow (error:11),
                 // so the error popup shows and clearing it resumes sending.
                 discardPendingCommands();

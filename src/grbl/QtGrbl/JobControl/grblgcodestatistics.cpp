@@ -25,6 +25,7 @@
 
 #include "grblgcodestatistics.h"
 
+#include "../machine/grblparsers.h"
 #include "grblnumeric.h"
 #include "qtgrblcommon.h"
 
@@ -42,6 +43,10 @@ constexpr double MillimetresPerInch = 25.4;
 // GRBL numbers tools 0-255 (MAX_TOOL_NUMBER, gcode.h).
 constexpr int MaximumTool = 255;
 constexpr qsizetype MaximumUnsupportedExamples = 5;
+// Group of an accepted code that takes part in no modal-group conflict.
+constexpr int NoGroup = -2;
+// The block keeps one bit per modal group (G and M groups share the mask).
+constexpr int MaskBits = 32;
 
 struct Word
 {
@@ -71,94 +76,27 @@ QString formatCode(char letter, int codeTenths)
             .arg(codeTenths % 10);
 }
 
-// GRBL 1.1h modal group bit for a G code (gcode.c:145-240), or -1 if
-// unsupported (error:20).
-int gModalGroup(int g)
+// The modal group of a G or M code (times ten) under the rules (GRBL 1.1h:
+// gcode.c:145-290), -1 if the controller refuses it (error:20), or NoGroup for
+// an unmodelled code the rules leave out of their table.
+int modalGroup(const QHash<int, int> &groups, const QSet<int> &unmodelled, int tenths)
 {
-    switch (g) {
-    case 40:  // G4
-    case 100: // G10
-    case 280: // G28
-    case 281: // G28.1
-    case 300: // G30
-    case 301: // G30.1
-    case 530: // G53
-    case 920: // G92
-    case 921: // G92.1
-        return 0;
-    case 0:   // G0
-    case 10:  // G1
-    case 20:  // G2
-    case 30:  // G3
-    case 382: // G38.2
-    case 383: // G38.3
-    case 384: // G38.4
-    case 385: // G38.5
-    case 800: // G80
-        return 1;
-    case 170: // G17
-    case 180: // G18
-    case 190: // G19
-        return 2;
-    case 900: // G90
-    case 910: // G91
-        return 3;
-    case 911: // G91.1
-        return 4;
-    case 930: // G93
-    case 940: // G94
-        return 5;
-    case 200: // G20
-    case 210: // G21
-        return 6;
-    case 400: // G40
-        return 7;
-    case 431: // G43.1
-    case 490: // G49
-        return 8;
-    case 540: // G54
-    case 550: // G55
-    case 560: // G56
-    case 570: // G57
-    case 580: // G58
-    case 590: // G59
-        return 12;
-    case 610: // G61
-        return 13;
-    default:
-        return -1;
-    }
+    const auto group = groups.constFind(tenths);
+    if (group != groups.cend())
+        return group.value();
+    return unmodelled.contains(tenths) ? NoGroup : -1;
 }
 
-// GRBL 1.1h modal group bit for an M code (gcode.c:245-290), or -1 if
-// unsupported (error:20). M7 is kept accepted: ENABLE_M7 is a standard
-// compile-time GRBL option already supported by QtGrbl's modal state.
-int mModalGroup(int m)
-{
-    switch (m) {
-    case 0:   // M0
-    case 10:  // M1
-    case 20:  // M2
-    case 300: // M30
-        return 16;
-    case 30:  // M3
-    case 40:  // M4
-    case 50:  // M5
-        return 17;
-    case 70:  // M7 (ENABLE_M7)
-    case 80:  // M8
-    case 90:  // M9
-        return 18;
-    default:
-        return -1;
-    }
-}
-
-// Whether GRBL accepts the word (gcode.c): one of the letters it reads; F,
-// N, P, S and T not negative, T at most MAX_TOOL_NUMBER. Values must stay
+// Whether the controller accepts the word (gcode.c): one of the rules' letters;
+// F, N, P, S and T not negative, T at most MAX_TOOL_NUMBER. Values must stay
 // finite in millimetres.
-bool valueAccepted(const Word &word)
+bool valueAccepted(const Word &word, const QtGrbl::JobRules &rules)
 {
+    if (word.letter == 'G' || word.letter == 'M')
+        return code(word.value) >= 0;
+    // On GRBL A, B, C, D, E, H, O, Q, U, V, W are error:20.
+    if (!rules.valueLetters.contains(QLatin1Char(word.letter)))
+        return false;
     switch (word.letter) {
     case 'F':
     case 'N':
@@ -167,20 +105,8 @@ bool valueAccepted(const Word &word)
         return word.value >= 0 && std::isfinite(word.value * MillimetresPerInch);
     case 'T':
         return word.value >= 0 && word.value <= MaximumTool;
-    case 'G':
-    case 'M':
-        return code(word.value) >= 0;
-    case 'I':
-    case 'J':
-    case 'K':
-    case 'L':
-    case 'R':
-    case 'X':
-    case 'Y':
-    case 'Z':
-        return std::isfinite(word.value * MillimetresPerInch);
     default:
-        return false; // A, B, C, D, E, H, O, Q, U, V, W: error:20.
+        return std::isfinite(word.value * MillimetresPerInch);
     }
 }
 } // namespace
@@ -395,7 +321,7 @@ void GCodeStatisticsBuilder::addLine(const QByteArray &raw)
     if (grblJobLineSkipped(line))
         return;
     ++m_statistics.commands;
-    if (grblJobLineRefused(raw, line))
+    if (GrblParsers::jobLineRefused(raw, line, m_rules))
         ++m_statistics.refusedLines;
     if (line.startsWith('$')) {
         ++m_statistics.systemCommands;
@@ -459,9 +385,19 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
     // visible alongside the GRBL-rejection warning.
     bool blockRejected = false;
     bool hasM6 = false;
-    int groupMask = 0;
+    // A code of the rules' unmodelledCodes: the line counts in unmodelledLines.
+    bool unmodelledCode = false;
+    quint32 groupMask = 0;
+    auto claimGroup = [&](int group) {
+        if (group < 0 || group >= MaskBits)
+            return;
+        const quint32 bit = quint32(1) << group;
+        if (groupMask & bit)
+            blockRejected = true;
+        groupMask |= bit;
+    };
     // The motion and plane the block would run with, and whether it has an
-    // axis command other than motion (G10, G28, G30, G43.1, G92): checked
+    // axis command other than motion (G10, G28, G30, G43.1, G51, G92): checked
     // before any of its modes apply, as GRBL keeps its state on an error.
     int explicitMotion = -1;
     int plane = m_plane;
@@ -485,38 +421,36 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
         }
     };
     for (const auto &word : words) {
-        if (!valueAccepted(word)) {
+        if (!valueAccepted(word, m_rules)) {
             blockRejected = true;
             continue;
         }
         if (word.letter == 'G') {
             const int g = code(word.value);
-            const int group = gModalGroup(g);
-            if (group < 0) {
+            const int group = modalGroup(m_rules.gModalGroups, m_rules.unmodelledCodes, g);
+            if (group == -1) {
                 recordUnsupported(formatCode('G', g));
                 continue;
             }
-            if (groupMask & (1 << group))
-                blockRejected = true;
-            groupMask |= 1 << group;
+            claimGroup(group);
+            if (m_rules.unmodelledCodes.contains(g))
+                unmodelledCode = true;
             if (group == 1)
                 explicitMotion = g;
             else if (g == 170 || g == 180 || g == 190)
                 plane = (g - 170) / 10;
-            else if (g == 100 || g == 280 || g == 300 || g == 431 || g == 920)
+            else if (g == 100 || g == 280 || g == 300 || g == 431 || g == 510 || g == 920)
                 otherAxisCommand = true;
         } else if (word.letter == 'M') {
             const int m = code(word.value);
             if (m == 60)
                 hasM6 = true;
-            const int group = mModalGroup(m);
-            if (group < 0) {
+            const int group = modalGroup(m_rules.mModalGroups, {}, m);
+            if (group == -1) {
                 recordUnsupported(formatCode('M', m));
                 continue;
             }
-            if (groupMask & (1 << group))
-                blockRejected = true;
-            groupMask |= 1 << group;
+            claimGroup(group);
         } else {
             const int slot = word.letter - 'A';
             if (seenValueWord[slot])
@@ -546,7 +480,7 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
         if (hasM6) {
             ++statistics.toolChanges;
             for (const auto &word : words) {
-                if (word.letter == 'T' && valueAccepted(word)) {
+                if (word.letter == 'T' && valueAccepted(word, m_rules)) {
                     const int tool = int(word.value);
                     if (!statistics.tools.contains(tool))
                         statistics.tools.append(tool);
@@ -557,7 +491,7 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
     }
 
     // Modes first: G20/G21 and G90/G91 apply to the words of their own line.
-    bool axisData = false; // G10, G43.1, G92: the axis words are not a target.
+    bool axisData = false; // G10, G43.1, G51, G92: the axis words are not a target.
     bool homeMove = false; // G28, G30
     bool machineCoordinates = false; // G53
     bool originSet = false; // G92
@@ -600,6 +534,7 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
                 break;
             case 100:
             case 431: // Dynamic tool length offset: Z is the offset.
+            case 510: // Scaling (grblHAL): the axis words are the factors.
                 axisData = true;
                 break;
             case 920:
@@ -637,6 +572,10 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
                 m_inverseTime = false;
                 break;
             default:
+                // An unmodelled motion mode (a canned cycle) stays until G80 or
+                // another motion, so its later axis-only lines are unmodelled too.
+                if (code(word.value) == explicitMotion && unmodelledCode)
+                    m_motion = Motion::Unmodelled;
                 break;
             }
         } else if (word.letter == 'M') {
@@ -719,6 +658,13 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
         }
     }
 
+    // The controller runs it, but where the tool goes and how long it takes
+    // are not followed: no moves, extents or time (the position stays as it
+    // was, so a relative move after a canned cycle is measured from before it).
+    if (unmodelledCode) {
+        ++statistics.unmodelledLines;
+        return;
+    }
     if (homeMove) {
         // To the stored G28/G30 position, through any given axes: where the
         // tool ends in work coordinates is not known here.
@@ -731,6 +677,10 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
             for (int axis = 0; axis < 3; ++axis)
                 m_position[axis] = target[axis];
         }
+        return;
+    }
+    if (hasAxis && m_motion == Motion::Unmodelled) {
+        ++statistics.unmodelledLines;
         return;
     }
     // The line's own time: feed moves, G93 lines and dwells count in
@@ -764,6 +714,7 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
         ++statistics.probeMoves;
         break;
     case Motion::None:
+    case Motion::Unmodelled:
         break;
     }
     // A G53 target is in machine coordinates, so its length from the work
@@ -804,6 +755,7 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
                                        m_clockwise, feed);
             break;
         case Motion::None:
+        case Motion::Unmodelled:
             break;
         }
         if (m_inverseTime && m_motion != Motion::Rapid && inverseFeed > 0)
@@ -819,10 +771,12 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
     statistics.hasExtents = true;
 }
 
-// Wave 0 stub (contract only).
 void GCodeStatisticsBuilder::setJobRules(const JobRules &rules)
 {
     m_rules = rules;
+    // The warnings name the rules the statistics were collected with.
+    m_statistics.lineBufferChars = rules.lineLimit;
+    m_statistics.dialectName = rules.dialectName;
 }
 
 } // namespace QtGrbl
