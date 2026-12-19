@@ -316,7 +316,7 @@ void GCodeStatisticsBuilder::addLine(const QByteArray &raw)
     // non-motion lines keep it at 0.
     m_lastLineSeconds = 0;
     ++m_statistics.lines;
-    // As GrblController streams it.
+    // As the backend streams it.
     const auto line = grblLine(raw);
     if (grblJobLineSkipped(line))
         return;

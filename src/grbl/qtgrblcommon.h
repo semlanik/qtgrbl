@@ -42,7 +42,7 @@ constexpr unsigned int GrblMaxCommandLineSize = 128 - 2; //Allow sending realtim
 // 80th is error:11 and the line does not run.
 constexpr int GrblLineBufferChars = 79;
 
-// The largest G-code file GrblController reads for a job, and the most lines
+// The largest G-code file the backend reads for a job, and the most lines
 // it streams in one.
 constexpr qint64 GrblMaximumJobFileSize = 32 * 1024 * 1024;
 constexpr qsizetype GrblMaximumJobLines = 200000;
@@ -110,7 +110,7 @@ inline QByteArray grblLine(const QByteArray &line)
     return result.trimmed();
 }
 
-// A job line GrblController does not stream: one GRBL would only answer "ok"
+// A job line the backend does not stream: one GRBL would only answer "ok"
 // (empty after grblLine(), or a '%' program delimiter). cleaned is
 // grblLine(raw).
 inline bool grblJobLineSkipped(const QByteArray &cleaned)
@@ -118,7 +118,7 @@ inline bool grblJobLineSkipped(const QByteArray &cleaned)
     return cleaned.isEmpty() || cleaned == "%";
 }
 
-// A job line GrblController refuses, so Start refuses the whole file: longer
+// A job line the backend refuses, so Start refuses the whole file: longer
 // than GRBL's line buffer or the transport's command size, or holding a NUL
 // byte. cleaned is grblLine(raw). GRBL 1.1's rules only: it decides as
 // GrblParsers::jobLineRefused(raw, cleaned, grbl11JobRules()) (tests/jobrules),
