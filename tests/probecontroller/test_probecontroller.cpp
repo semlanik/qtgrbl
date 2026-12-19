@@ -65,6 +65,8 @@ private slots:
     void g21WithInchReports();
     void invalidSnapshotsNeverReady();
     void snapshotReadsMaxRates();
+    void snapshotSettingsStrict_data();
+    void snapshotSettingsStrict();
     void wPosAndG55Reporting();
     void findZeroSetsWorkZ_data();
     void findZeroSetsWorkZ();
@@ -497,6 +499,36 @@ void TestProbeController::g21WithInchReports()
     QVERIFY(TestSupport::near(snapshot.offset[2], 190.5));
     QCOMPARE(snapshot.feed, 5080.0);
     QVERIFY(snapshot.restoreModes().contains("F5080.000000"));
+}
+// The snapshot reads $$ through GrblParsers::parseSetting and keeps its own checks: a value
+// it needs must be complete and in range; other ids and non-setting lines are ignored.
+void TestProbeController::snapshotSettingsStrict_data()
+{
+    QTest::addColumn<QByteArray>("line");
+    QTest::addColumn<bool>("accepted");
+    QTest::newRow("units") << QByteArray("$13=1") << true;
+    QTest::newRow("units 2") << QByteArray("$13=2") << false;
+    QTest::newRow("units spaced") << QByteArray("$13= 1") << false;
+    QTest::newRow("soft limits") << QByteArray("$20=1") << true;
+    QTest::newRow("soft limits 2") << QByteArray("$20=2") << false;
+    QTest::newRow("steps") << QByteArray("$101=80.5") << true;
+    QTest::newRow("steps zero") << QByteArray("$100=0") << false;
+    QTest::newRow("steps text") << QByteArray("$102=abc") << false;
+    QTest::newRow("rate negative") << QByteArray("$110=-1") << false;
+    QTest::newRow("rate inf") << QByteArray("$111=inf") << false;
+    QTest::newRow("travel") << QByteArray("$132=0") << true;
+    QTest::newRow("travel negative") << QByteArray("$130=-5") << false;
+    QTest::newRow("other id") << QByteArray("$1000=abc") << true;
+    QTest::newRow("not an id") << QByteArray("$1x=abc") << true;
+}
+void TestProbeController::snapshotSettingsStrict()
+{
+    QFETCH(QByteArray, line);
+    QFETCH(bool, accepted);
+    QtGrbl::MachineSnapshot snapshot;
+    QString error;
+    QCOMPARE(snapshot.consume(line, &error), accepted);
+    QCOMPARE(error.isEmpty(), accepted);
 }
 void TestProbeController::invalidSnapshotsNeverReady()
 {
