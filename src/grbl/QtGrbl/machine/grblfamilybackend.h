@@ -170,7 +170,13 @@ private:
     }
     bool connected() const;
     void send(const QByteArray &command, CommandPriority priority);
-    bool mayBeginOperation();
+    // needsIdle: also refuse a known state other than Idle before any query (design §6).
+    bool mayBeginOperation(bool needsIdle = false);
+    // A line queued now would be sent: connected, no operation or stop, the transport
+    // not owned, the serial layer Idle or Busy (otherwise GrblSerial drops it).
+    bool acceptsLines() const;
+    // Asks $G again when a report's A: differs from the last [GC:] (design §6).
+    void checkReportedOutputs(const QtGrbl::MachineStatus &status);
     void beginOperation(Operation operation);
     void prepareOperation();
     void prepareJob();
@@ -229,6 +235,9 @@ private:
 
     Operation m_operation = Operation::None;
     QByteArray m_state; // The last reported GRBL state name; empty when unknown.
+    // The outputs of the last [GC:], and those of the A: a $G was last asked for.
+    std::optional<QtGrbl::OutputState> m_modalOutputs;
+    std::optional<QtGrbl::OutputState> m_refreshedOutputs;
     MachineSnapshot m_snapshot;
     SnapshotStep m_snapshotStep = SnapshotStep::Settings;
     bool m_sessionCommands = false;

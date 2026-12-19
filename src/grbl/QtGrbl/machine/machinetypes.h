@@ -105,6 +105,25 @@ struct MachineCapabilities
     JobRules job;
 };
 
+// Spindle on (either direction), flood, mist: what a report's A: and a [GC:] are
+// compared on. Inline: test_probecontroller compiles the parsers without the library.
+struct OutputState
+{
+    bool spindle = false;
+    bool flood = false;
+    bool mist = false;
+};
+
+inline constexpr bool operator==(const OutputState &a, const OutputState &b)
+{
+    return a.spindle == b.spindle && a.flood == b.flood && a.mist == b.mist;
+}
+
+inline constexpr bool operator!=(const OutputState &a, const OutputState &b)
+{
+    return !(a == b);
+}
+
 struct Accessories
 {
     bool spindleCw = false;
@@ -112,6 +131,8 @@ struct Accessories
     bool flood = false;
     bool mist = false;
     bool toolChangePending = false;
+
+    constexpr OutputState outputs() const { return { spindleCw || spindleCcw, flood, mist }; }
 };
 
 // One status report. Positions are XYZ in report units; extra axes are dropped.
@@ -125,13 +146,26 @@ struct MachineStatus
     std::optional<Numeric::Position> workOffset;
     std::optional<double> feed;
     std::optional<double> spindle;
-    std::optional<Accessories> accessories; // Absent field: nullopt, meaning all off.
+    // Absent field: nullopt, unknown. GRBL 1.1 sends A: only with Ov: (every 10th to
+    // 20th report, and the one after an output change), grblHAL also on a change;
+    // neither means "off" by leaving it out.
+    std::optional<Accessories> accessories;
 };
 
 // The parser state ([GC:]) as GrblGCodeState shows it. The enum values equal
 // GrblGCodeState's enums (static_assert in grblgcodestate.h).
 struct ModalState
 {
+    // Values of spindleState and coolantState (GrblGCodeState's enums, static_assert
+    // in grblgcodestate.h).
+    static constexpr int SpindleOnCw = 0;
+    static constexpr int SpindleOnCcw = 1;
+    static constexpr int SpindleStop = 2;
+    static constexpr int CoolantMist = 0;
+    static constexpr int CoolantFlood = 1;
+    static constexpr int CoolantOff = 2;
+    static constexpr int CoolantMistAndFlood = 3;
+
     bool valid = false;
     int motionMode = 0; // GrblGCodeState::MotionMode
     int planeSelect = 0; // GrblGCodeState::PlaneSelect
@@ -139,12 +173,19 @@ struct ModalState
     int feedRateMode = 1; // GrblGCodeState::FeedRateMode
     int unitsMode = 1; // GrblGCodeState::UnitsMode
     int programMode = 0; // GrblGCodeState::ProgramMode
-    int spindleState = 2; // GrblGCodeState::SpindleState
-    int coolantState = 2; // GrblGCodeState::CoolantState
+    int spindleState = SpindleStop; // GrblGCodeState::SpindleState
+    int coolantState = CoolantOff; // GrblGCodeState::CoolantState
     int coordinateSystem = 54; // 54-59, 591-593 for G59.1-G59.3
     int toolNumber = 0;
     double feedRate = 0;
     double spindleSpeed = 0;
+
+    constexpr OutputState outputs() const
+    {
+        return { spindleState == SpindleOnCw || spindleState == SpindleOnCcw,
+                 coolantState == CoolantFlood || coolantState == CoolantMistAndFlood,
+                 coolantState == CoolantMist || coolantState == CoolantMistAndFlood };
+    }
 };
 
 struct SettingValue

@@ -35,6 +35,7 @@
 #include "grblconsole.h"
 #include "grblengine.h"
 #include "grblfamilybackend.h"
+#include "grblgcodestate.h"
 #include "grblserial.h"
 #include "grblsettingsmodel.h"
 #include "machine/grbldialects.h"
@@ -87,6 +88,28 @@ QByteArrayList GrblHalHandshake()
 constexpr int Timeout = 3000;
 // Long enough for a few 200 ms status polls: nothing more may be sent meanwhile.
 constexpr int Settle = 500;
+// An A: report asks for $G within this; a deduplicated one stays quiet as long.
+constexpr int AccessoryRefreshWait = 2000;
+// No (further) $G over this after an A: report was handled.
+constexpr int AccessoryQuietWait = 1000;
+constexpr QByteArrayView ModalQuery = "$G";
+constexpr QLatin1StringView AccessoriesRefusal("spindle and coolant");
+constexpr QByteArrayView ProbeWord = "G38.2";
+// The probe session's setup line.
+constexpr QByteArrayView ProbeSetup = "G21 G90 G94 M5";
+
+// accessoryReportRefreshesModalState's scenarios (rows).
+enum class AccessoryCase {
+    CoolantOn,
+    SpindleOn,
+    Agreeing,
+    NotIdle,
+    PermanentMismatch,
+    RepeatAfterModalChange,
+    GrblHalEmptyOff,
+    DistinctMismatch,
+    RepeatAfterAgreeing,
+};
 
 template<typename T>
 T lastArgument(const QSignalSpy &spy, int index = 0)
@@ -118,6 +141,9 @@ int consoleRecords(const QString &text)
     return count;
 }
 } // namespace
+
+Q_DECLARE_METATYPE(AccessoryCase)
+Q_DECLARE_METATYPE(SimulatedGrbl::Dialect)
 
 class TestBackendIntegration : public QObject
 {
@@ -154,6 +180,14 @@ private slots:
     void grblHalRebootIntoGrblDropsEnumerations();
     void grblHalDisconnectWhileConnectingClearsSettings();
 
+    void accessoryReportRefreshesModalState_data();
+    void accessoryReportRefreshesModalState();
+    void accessoryReportBlocksProbing_data();
+    void accessoryReportBlocksProbing();
+    void accessoryRefreshAfterResetBanner();
+    void accessoryRefreshAfterFailedLine();
+    void accessoryRefreshWaitsForTransport();
+
 private:
     // Opens the simulator's port through the backend, as GrblConnection does, and lets a
     // board that resets on open send its banner.
@@ -166,6 +200,16 @@ private:
     void connectIdentified(SimulatedGrbl::Dialect dialect, int axes = 3);
     // A new simulated board for the next connection.
     void replaceBoard(SimulatedGrbl::Dialect dialect);
+    // The $G lines the simulator received since its commands were last cleared.
+    int modalQueries() const;
+    // A console line with the simulator's $G reporting accessories: its own refresh ($G)
+    // done and shown by the engine's modal state; the commands cleared afterwards.
+    void consoleModalChange(const QString &line, const QByteArray &accessories);
+    // Exactly count $G within wait, and no more over the following settle time.
+    void expectModalQueries(int count, int wait, int settle);
+    // M5 M9 known, then a flood coolant reported (A:F) that $G does not confirm: the one
+    // refresh it asks for; the commands cleared afterwards.
+    void permanentMismatch();
 
     std::unique_ptr<SimulatedGrbl> m_fake;
     std::unique_ptr<GrblEngine> m_engine;
@@ -820,6 +864,236 @@ void TestBackendIntegration::grblHalDisconnectWhileConnectingClearsSettings()
     QCOMPARE(settings->value(22), std::nullopt);
     QCOMPARE(settings->value(20), std::nullopt);
     QCOMPARE(settings->rowCount(), grbl11Dialect().builtInSettings().size());
+}
+
+int TestBackendIntegration::modalQueries() const
+{
+    return int(m_fake->commands.count(ModalQuery.toByteArray()));
+}
+
+void TestBackendIntegration::consoleModalChange(const QString &line,
+                                                const QByteArray &accessories)
+{
+    m_fake->accessories = accessories;
+    m_fake->commands.clear();
+    QSignalSpy modal(m_backend, &MachineBackend::modalStateReported);
+    m_backend->sendConsoleCommand(line, CommandPriority::Back);
+    QTRY_COMPARE_WITH_TIMEOUT(modal.size(), 1, Timeout);
+    QCOMPARE(m_fake->commands, (QByteArrayList{ line.toLatin1(), ModalQuery.toByteArray() }));
+    m_fake->commands.clear();
+}
+
+void TestBackendIntegration::expectModalQueries(int count, int wait, int settle)
+{
+    if (count > 0)
+        QTRY_COMPARE_WITH_TIMEOUT(modalQueries(), count, wait);
+    QTest::qWait(settle);
+    QCOMPARE(modalQueries(), count);
+}
+
+void TestBackendIntegration::permanentMismatch()
+{
+    m_fake->accessories = "M5 M9";
+    m_fake->commands.clear();
+    m_fake->statusExtra = "|A:F";
+    CHECKED(expectModalQueries(1, AccessoryRefreshWait, AccessoryRefreshWait));
+    QCOMPARE(m_engine->gcodeState()->coolantState(), GrblGCodeState::CoolantOff);
+    m_fake->commands.clear();
+}
+
+void TestBackendIntegration::accessoryReportRefreshesModalState_data()
+{
+    QTest::addColumn<SimulatedGrbl::Dialect>("dialect");
+    QTest::addColumn<AccessoryCase>("scenario");
+    for (const auto dialect : { SimulatedGrbl::Dialect::Grbl11, SimulatedGrbl::Dialect::GrblHal }) {
+        const char *name = dialect == SimulatedGrbl::Dialect::GrblHal ? "grblhal" : "grbl";
+        QTest::addRow("coolant-on/%s", name) << dialect << AccessoryCase::CoolantOn;
+        QTest::addRow("spindle-on/%s", name) << dialect << AccessoryCase::SpindleOn;
+    }
+    QTest::newRow("agreeing") << SimulatedGrbl::Dialect::Grbl11 << AccessoryCase::Agreeing;
+    QTest::newRow("not-idle") << SimulatedGrbl::Dialect::Grbl11 << AccessoryCase::NotIdle;
+    QTest::newRow("permanent-mismatch")
+            << SimulatedGrbl::Dialect::Grbl11 << AccessoryCase::PermanentMismatch;
+    QTest::newRow("repeat-after-modal-change")
+            << SimulatedGrbl::Dialect::Grbl11 << AccessoryCase::RepeatAfterModalChange;
+    QTest::newRow("grblhal-empty-off")
+            << SimulatedGrbl::Dialect::GrblHal << AccessoryCase::GrblHalEmptyOff;
+    QTest::newRow("distinct-mismatch")
+            << SimulatedGrbl::Dialect::Grbl11 << AccessoryCase::DistinctMismatch;
+    QTest::newRow("repeat-after-agreeing")
+            << SimulatedGrbl::Dialect::GrblHal << AccessoryCase::RepeatAfterAgreeing;
+}
+
+// A status report's A: that the last $G does not show, while Idle: one $G reads the
+// modal state again (design §6), at most once per distinct A: value.
+void TestBackendIntegration::accessoryReportRefreshesModalState()
+{
+    QFETCH(SimulatedGrbl::Dialect, dialect);
+    QFETCH(AccessoryCase, scenario);
+    CHECKED(connectIdentified(dialect)); // Polls status: the handshake subscribes.
+    const auto *modal = m_engine->gcodeState();
+    QCOMPARE(modal->spindleState(), GrblGCodeState::SpindleStop);
+    QCOMPARE(modal->coolantState(), GrblGCodeState::CoolantOff);
+    m_fake->commands.clear();
+    switch (scenario) {
+    case AccessoryCase::CoolantOn:
+        m_fake->accessories = "M5 M8";
+        m_fake->statusExtra = "|Ov:100,100,100|A:F";
+        CHECKED(expectModalQueries(1, AccessoryRefreshWait, AccessoryQuietWait));
+        QCOMPARE(modal->coolantState(), GrblGCodeState::CoolantFlood);
+        break;
+    case AccessoryCase::SpindleOn:
+        m_fake->accessories = "M3 M9";
+        m_fake->statusExtra = "|Ov:100,100,100|A:S";
+        CHECKED(expectModalQueries(1, AccessoryRefreshWait, AccessoryQuietWait));
+        QCOMPARE(modal->spindleState(), GrblGCodeState::SpindleOnCW);
+        break;
+    case AccessoryCase::Agreeing:
+        CHECKED(consoleModalChange(QStringLiteral("M3"), "M3 M9"));
+        QCOMPARE(modal->spindleState(), GrblGCodeState::SpindleOnCW);
+        m_fake->statusExtra = "|A:S";
+        CHECKED(expectModalQueries(0, 0, AccessoryQuietWait));
+        break;
+    case AccessoryCase::NotIdle: {
+        QSignalSpy status(m_backend, &MachineBackend::statusReported);
+        m_fake->accessories = "M5 M8";
+        m_fake->injectedState = "Run";
+        m_fake->statusExtra = "|A:F";
+        QTRY_COMPARE_WITH_TIMEOUT(lastArgument<MachineStatus>(status).state, MachineState::Run,
+                                  Timeout);
+        CHECKED(expectModalQueries(0, 0, AccessoryQuietWait));
+        break;
+    }
+    case AccessoryCase::PermanentMismatch:
+        CHECKED(permanentMismatch());
+        break;
+    case AccessoryCase::RepeatAfterModalChange:
+        CHECKED(permanentMismatch()); // The dedupe holds {flood}.
+        m_fake->statusExtra.clear();
+        // Its $G changes the modal outputs: the old request no longer applies (D1).
+        CHECKED(consoleModalChange(QStringLiteral("M3"), "M3 M9"));
+        QCOMPARE(modal->spindleState(), GrblGCodeState::SpindleOnCW);
+        m_fake->statusExtra = "|A:F";
+        CHECKED(expectModalQueries(1, AccessoryRefreshWait, AccessoryQuietWait));
+        break;
+    case AccessoryCase::GrblHalEmptyOff:
+        CHECKED(consoleModalChange(QStringLiteral("M8"), "M5 M8"));
+        QCOMPARE(modal->coolantState(), GrblGCodeState::CoolantFlood);
+        m_fake->accessories = "M5 M9";
+        m_fake->statusExtra = "|A:"; // grblHAL: everything off.
+        CHECKED(expectModalQueries(1, AccessoryRefreshWait, AccessoryQuietWait));
+        QCOMPARE(modal->coolantState(), GrblGCodeState::CoolantOff);
+        break;
+    case AccessoryCase::DistinctMismatch:
+        CHECKED(permanentMismatch()); // The dedupe holds {flood}.
+        m_fake->statusExtra = "|A:S"; // Another value: asked once more.
+        CHECKED(expectModalQueries(1, AccessoryRefreshWait, AccessoryQuietWait));
+        break;
+    case AccessoryCase::RepeatAfterAgreeing: {
+        CHECKED(permanentMismatch()); // The dedupe holds {flood}.
+        // grblHAL's empty A: agrees with M5 M9: the dedupe is cleared, no $G.
+        QSignalSpy status(m_backend, &MachineBackend::statusReported);
+        m_fake->statusExtra = "|A:";
+        QTRY_VERIFY_WITH_TIMEOUT(lastArgument<MachineStatus>(status).accessories.has_value()
+                                         && !lastArgument<MachineStatus>(status)
+                                                     .accessories->outputs()
+                                                     .flood,
+                                 Timeout);
+        CHECKED(expectModalQueries(0, 0, AccessoryQuietWait));
+        m_fake->statusExtra = "|A:F";
+        CHECKED(expectModalQueries(1, AccessoryRefreshWait, AccessoryQuietWait));
+        break;
+    }
+    }
+}
+
+void TestBackendIntegration::accessoryReportBlocksProbing_data()
+{
+    QTest::addColumn<QByteArray>("report");
+    QTest::addColumn<QByteArray>("accessories");
+    QTest::newRow("A:S") << QByteArray("|A:S") << QByteArray("M3 M9");
+    QTest::newRow("A:F") << QByteArray("|A:F") << QByteArray("M5 M8");
+}
+
+// The spindle or coolant reported on (and in $G): Find Z 0 and the grid scan refuse before
+// any probe or setup line (the TODO's test list).
+void TestBackendIntegration::accessoryReportBlocksProbing()
+{
+    QFETCH(QByteArray, report);
+    QFETCH(QByteArray, accessories);
+    CHECKED(connectIdentified(SimulatedGrbl::Dialect::Grbl11));
+    TestSupport::foundZero(*m_engine->probe(), Numeric::Position{ 10, -20, 30 });
+    m_fake->accessories = accessories;
+    m_fake->statusExtra = report;
+    // Reports with A: arrive; the refresh they ask for has time to finish.
+    QTest::qWait(AccessoryRefreshWait);
+    for (const bool scan : { false, true }) {
+        m_fake->commands.clear();
+        // Each start reports its own refusal (the engine's error would still show the last).
+        QSignalSpy errors(m_backend, &MachineBackend::errorChanged);
+        if (scan)
+            m_engine->startProbing();
+        else
+            m_engine->findZero();
+        QTRY_VERIFY_WITH_TIMEOUT(
+                std::any_of(errors.cbegin(), errors.cend(),
+                            [](const QList<QVariant> &args) {
+                                return args.at(0).toString().contains(AccessoriesRefusal);
+                            }),
+                Timeout);
+        QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(), Timeout);
+        QTest::qWait(Settle);
+        for (const auto &command : std::as_const(m_fake->commands)) {
+            QVERIFY2(!command.contains(ProbeWord), command.constData());
+            QVERIFY2(!command.contains(ProbeSetup), command.constData());
+        }
+        QCOMPARE(m_fake->probes, 0);
+        QVERIFY(m_engine->probe()->zeroFound()); // Refused, not forgotten.
+    }
+}
+
+// A reset banner clears the dedupe: the same mismatching A: after the banner's own $G asks
+// once more, and only once.
+void TestBackendIntegration::accessoryRefreshAfterResetBanner()
+{
+    CHECKED(connectIdentified(SimulatedGrbl::Dialect::Grbl11));
+    CHECKED(permanentMismatch());
+    m_engine->reset();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount, 1, Timeout);
+    // The banner's $G, then the fresh automatic one.
+    CHECKED(expectModalQueries(2, Timeout, AccessoryRefreshWait));
+}
+
+// A refused line clears the dedupe (a queued $G may have been discarded): once the error is
+// dismissed, the same mismatching A: asks again.
+void TestBackendIntegration::accessoryRefreshAfterFailedLine()
+{
+    CHECKED(connectIdentified(SimulatedGrbl::Dialect::Grbl11));
+    CHECKED(permanentMismatch());
+    // GRBL 1.1 has no $EA: error:3.
+    m_backend->sendConsoleCommand(QStringLiteral("$EA"), CommandPriority::Back);
+    QTRY_COMPARE_WITH_TIMEOUT(m_backend->transportStatus(), TransportStatus::Error, Timeout);
+    QCOMPARE(m_fake->commands, QByteArrayList{ "$EA" });
+    m_backend->clearError(); // As the user dismisses the error popup.
+    CHECKED(expectModalQueries(1, AccessoryRefreshWait, AccessoryRefreshWait));
+}
+
+// While another owner holds the transport (a stop, a session) a $G would be dropped: the
+// A: is not acted on, so it is not remembered either, and the refresh follows the release.
+void TestBackendIntegration::accessoryRefreshWaitsForTransport()
+{
+    CHECKED(connectIdentified(SimulatedGrbl::Dialect::Grbl11));
+    QObject owner;
+    QVERIFY(m_backend->serial()->claim(&owner));
+    m_fake->commands.clear();
+    m_fake->accessories = "M5 M8";
+    QSignalSpy status(m_backend, &MachineBackend::statusReported);
+    m_fake->statusExtra = "|A:F";
+    QTRY_VERIFY_WITH_TIMEOUT(lastArgument<MachineStatus>(status).accessories.has_value(), Timeout);
+    CHECKED(expectModalQueries(0, 0, AccessoryQuietWait));
+    m_backend->serial()->release(&owner);
+    CHECKED(expectModalQueries(1, AccessoryRefreshWait, AccessoryQuietWait));
+    QCOMPARE(m_engine->gcodeState()->coolantState(), GrblGCodeState::CoolantFlood);
 }
 
 int main(int argc, char **argv)

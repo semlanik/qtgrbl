@@ -112,7 +112,8 @@ Return to 0 and Find Z 0 in one row, idle only (`StatePolicy`), so the jog
 section stays in view. Find Z 0 and Probe grid need `accessoriesOff`, a substate
 of `idle` entered while the last `$G` reads `M5` and `M9`; `accessoriesOn` covers
 a running spindle or coolant and an unread modal state. In Idle the modal state is
-GRBL's output: QtGrbl sends no override bytes. The poll transition's guard tests
+GRBL's output: QtGrbl sends no override bytes, and outputs switched elsewhere
+(grblHAL keypads, MPG) reach `$G` through the backend's `A:`-triggered refresh. The poll transition's guard tests
 `active`, since `currentState` then names the substate. Find Z 0 is also off
 while `GrblEngine.busy` (Start or a scan reads the snapshot in Idle). It uses the plate thickness, probe distance,
 feed and the clearance it retracts to from the probe dialog, which keeps each as

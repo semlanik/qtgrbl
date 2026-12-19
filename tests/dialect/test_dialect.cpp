@@ -230,6 +230,11 @@ private slots:
     void parseStatusAxes_data();
     void parseStatusAxes();
     void parseStatusAccessories();
+    void parseEmptyAccessories();
+    void parseAccessoriesLetters_data();
+    void parseAccessoriesLetters();
+    void modalOutputs_data();
+    void modalOutputs();
     void parseStatusUnknownState();
     void parseStatusMalformedPosition();
     void parseStatusGrblHalFieldsSilent();
@@ -437,11 +442,98 @@ void DialectTest::parseStatusAccessories()
     QVERIFY(!tool.accessories->mist);
     QVERIFY(tool.accessories->toolChangePending);
 
-    // No A: field: nullopt, meaning all off.
-    const auto off = GrblParsers::parseStatus("<Idle|MPos:0.000,0.000,0.000|FS:0,0>",
-                                              localDialect());
-    QCOMPARE(off.state, MachineState::Idle);
-    QVERIFY(!off.accessories);
+    // No A: field: nullopt, meaning the outputs are unknown, not "all off".
+    const auto unknown = GrblParsers::parseStatus("<Idle|MPos:0.000,0.000,0.000|FS:0,0>",
+                                                  localDialect());
+    QCOMPARE(unknown.state, MachineState::Idle);
+    QVERIFY(!unknown.accessories);
+}
+
+void DialectTest::parseEmptyAccessories()
+{
+    // An A: field without letters is present: every output reported off.
+    const auto status = GrblParsers::parseStatus("<Idle|MPos:0,0,0|A:>", localDialect());
+    QCOMPARE(status.state, MachineState::Idle);
+    QVERIFY(status.accessories);
+    QVERIFY(!status.accessories->spindleCw);
+    QVERIFY(!status.accessories->spindleCcw);
+    QVERIFY(!status.accessories->flood);
+    QVERIFY(!status.accessories->mist);
+    QVERIFY(!status.accessories->toolChangePending);
+    QVERIFY(status.accessories->outputs() == OutputState{});
+}
+
+void DialectTest::parseAccessoriesLetters_data()
+{
+    QTest::addColumn<QByteArray>("letters");
+    QTest::addColumn<bool>("spindleCw");
+    QTest::addColumn<bool>("spindleCcw");
+    QTest::addColumn<bool>("flood");
+    QTest::addColumn<bool>("mist");
+    QTest::addColumn<bool>("toolChange");
+    QTest::newRow("SFMT") << QByteArray("SFMT") << true << false << true << true << true;
+    QTest::newRow("C") << QByteArray("C") << false << true << false << false << false;
+    QTest::newRow("empty") << QByteArray("") << false << false << false << false << false;
+    // grblHAL's E (encoder error) is no output.
+    QTest::newRow("E") << QByteArray("E") << false << false << false << false << false;
+}
+
+void DialectTest::parseAccessoriesLetters()
+{
+    QFETCH(QByteArray, letters);
+    QFETCH(bool, spindleCw);
+    QFETCH(bool, spindleCcw);
+    QFETCH(bool, flood);
+    QFETCH(bool, mist);
+    QFETCH(bool, toolChange);
+    const auto accessories = GrblParsers::parseAccessories(letters);
+    QCOMPARE(accessories.spindleCw, spindleCw);
+    QCOMPARE(accessories.spindleCcw, spindleCcw);
+    QCOMPARE(accessories.flood, flood);
+    QCOMPARE(accessories.mist, mist);
+    QCOMPARE(accessories.toolChangePending, toolChange);
+    // Either spindle direction is the spindle output; T is no output.
+    const auto outputs = accessories.outputs();
+    QCOMPARE(outputs.spindle, spindleCw || spindleCcw);
+    QCOMPARE(outputs.flood, flood);
+    QCOMPARE(outputs.mist, mist);
+}
+
+void DialectTest::modalOutputs_data()
+{
+    QTest::addColumn<int>("spindleState");
+    QTest::addColumn<int>("coolantState");
+    QTest::addColumn<bool>("spindle");
+    QTest::addColumn<bool>("flood");
+    QTest::addColumn<bool>("mist");
+    QTest::newRow("M3 M9") << ModalState::SpindleOnCw << ModalState::CoolantOff << true << false
+                           << false;
+    QTest::newRow("M4 M9") << ModalState::SpindleOnCcw << ModalState::CoolantOff << true << false
+                           << false;
+    QTest::newRow("M5 M9") << ModalState::SpindleStop << ModalState::CoolantOff << false << false
+                           << false;
+    QTest::newRow("M5 M7") << ModalState::SpindleStop << ModalState::CoolantMist << false << false
+                           << true;
+    QTest::newRow("M5 M8") << ModalState::SpindleStop << ModalState::CoolantFlood << false << true
+                           << false;
+    QTest::newRow("M5 M7 M8") << ModalState::SpindleStop << ModalState::CoolantMistAndFlood
+                              << false << true << true;
+}
+
+void DialectTest::modalOutputs()
+{
+    QFETCH(int, spindleState);
+    QFETCH(int, coolantState);
+    QFETCH(bool, spindle);
+    QFETCH(bool, flood);
+    QFETCH(bool, mist);
+    ModalState modal;
+    modal.spindleState = spindleState;
+    modal.coolantState = coolantState;
+    const auto outputs = modal.outputs();
+    QCOMPARE(outputs.spindle, spindle);
+    QCOMPARE(outputs.flood, flood);
+    QCOMPARE(outputs.mist, mist);
 }
 
 void DialectTest::parseStatusUnknownState()

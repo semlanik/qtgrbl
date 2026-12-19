@@ -128,29 +128,7 @@ void parseStatusField(QByteArrayView field, const GrblDialect &dialect, MachineS
                 status.spindle = spindle;
         }
     } else if (key == "A") {
-        Accessories accessories;
-        for (const char letter : value) {
-            switch (letter) {
-            case 'S':
-                accessories.spindleCw = true;
-                break;
-            case 'C':
-                accessories.spindleCcw = true;
-                break;
-            case 'F':
-                accessories.flood = true;
-                break;
-            case 'M':
-                accessories.mist = true;
-                break;
-            case 'T': // grblHAL: a manual tool change is pending.
-                accessories.toolChangePending = true;
-                break;
-            default: // grblHAL's E (encoder error), unused.
-                break;
-            }
-        }
-        status.accessories = accessories;
+        status.accessories = parseAccessories(value);
     } else if (dialect.ignoresStatusField(key)) {
         qCDebug(ParserTrace) << "Ignored status field" << key;
     } else {
@@ -200,18 +178,14 @@ constexpr Word Words[] = {
     { "M1",    Field::Program,      2 }, // OptionalStop
     { "M2",    Field::Program,      3 }, // EndOfProgram
     { "M30",   Field::Program,      4 }, // EndOfProgramWithReturn
-    { "M3",    Field::Spindle,      0 }, // SpindleOnCW
-    { "M4",    Field::Spindle,      1 }, // SpindleOnCCW
-    { "M5",    Field::Spindle,      2 }, // SpindleStop
-    { "M7",    Field::Coolant,      0 }, // CoolantMist
-    { "M8",    Field::Coolant,      1 }, // CoolantFlood
-    { "M9",    Field::Coolant,      2 }, // CoolantOff
+    { "M3",    Field::Spindle,      ModalState::SpindleOnCw },
+    { "M4",    Field::Spindle,      ModalState::SpindleOnCcw },
+    { "M5",    Field::Spindle,      ModalState::SpindleStop },
+    { "M7",    Field::Coolant,      ModalState::CoolantMist },
+    { "M8",    Field::Coolant,      ModalState::CoolantFlood },
+    { "M9",    Field::Coolant,      ModalState::CoolantOff },
 };
 // clang-format on
-constexpr int CoolantMist = 0;
-constexpr int CoolantFlood = 1;
-constexpr int CoolantOff = 2;
-constexpr int CoolantMistAndFlood = 3;
 
 const Word *findWord(QByteArrayView code)
 {
@@ -300,6 +274,33 @@ QByteArray interactiveWord(char letter, double value)
 }
 
 } // namespace
+
+Accessories parseAccessories(QByteArrayView letters)
+{
+    Accessories accessories;
+    for (const char letter : letters) {
+        switch (letter) {
+        case 'S':
+            accessories.spindleCw = true;
+            break;
+        case 'C':
+            accessories.spindleCcw = true;
+            break;
+        case 'F':
+            accessories.flood = true;
+            break;
+        case 'M':
+            accessories.mist = true;
+            break;
+        case 'T': // grblHAL: a manual tool change is pending.
+            accessories.toolChangePending = true;
+            break;
+        default: // grblHAL's E (encoder error), unused.
+            break;
+        }
+    }
+    return accessories;
+}
 
 MachineStatus parseStatus(QByteArrayView line, const GrblDialect &dialect)
 {
@@ -406,19 +407,19 @@ std::optional<ModalState> parseModalState(QByteArrayView line, const GrblDialect
             state.spindleState = known->value;
             break;
         case Field::Coolant:
-            mist = mist || known->value == CoolantMist;
-            flood = flood || known->value == CoolantFlood;
+            mist = mist || known->value == ModalState::CoolantMist;
+            flood = flood || known->value == ModalState::CoolantFlood;
             break;
         }
     }
     if (mist && flood)
-        state.coolantState = CoolantMistAndFlood;
+        state.coolantState = ModalState::CoolantMistAndFlood;
     else if (mist)
-        state.coolantState = CoolantMist;
+        state.coolantState = ModalState::CoolantMist;
     else if (flood)
-        state.coolantState = CoolantFlood;
+        state.coolantState = ModalState::CoolantFlood;
     else
-        state.coolantState = CoolantOff;
+        state.coolantState = ModalState::CoolantOff;
     return state;
 }
 

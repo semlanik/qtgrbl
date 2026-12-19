@@ -201,6 +201,8 @@ GrblFamilyBackend::GrblFamilyBackend(QObject *parent)
             abortOperation(tr("Serial port disconnected"));
             endStop();
             m_state.clear();
+            m_modalOutputs.reset();
+            m_refreshedOutputs.reset();
             m_jog.reset();
             m_positionTracker->disconnected();
             forgetConnection();
@@ -210,6 +212,7 @@ GrblFamilyBackend::GrblFamilyBackend(QObject *parent)
     });
     connect(serial, &GrblSerial::queueCleared, this, [this] {
         m_jog.discarded();
+        m_refreshedOutputs.reset(); // A queued $G is gone: the next A: asks again.
         updatePolling();
         if (busy())
             abortOperation(tr("Command queue cleared"));
@@ -312,7 +315,7 @@ void GrblFamilyBackend::startFile(const QString &path, double maximumSegmentLeng
 
 void GrblFamilyBackend::startProbing(const ProbeSettings &settings)
 {
-    if (!mayBeginOperation())
+    if (!mayBeginOperation(true))
         return;
     m_probeSettings = settings;
     beginOperation(Operation::StartProbe);
@@ -320,7 +323,7 @@ void GrblFamilyBackend::startProbing(const ProbeSettings &settings)
 
 void GrblFamilyBackend::findZero(const ProbeSettings &settings)
 {
-    if (!mayBeginOperation())
+    if (!mayBeginOperation(true))
         return;
     m_probeSettings = settings;
     beginOperation(Operation::StartZero);
@@ -329,7 +332,7 @@ void GrblFamilyBackend::findZero(const ProbeSettings &settings)
 void GrblFamilyBackend::travel(const QList<JogRequest> &steps,
                                const QList<Numeric::Position> &targets)
 {
-    if (!mayBeginOperation())
+    if (!mayBeginOperation(true))
         return;
     if (steps.size() != TravelSteps || targets.size() != TravelSteps) {
         setError(tr("The travel could not be planned"));
@@ -343,7 +346,7 @@ void GrblFamilyBackend::travel(const QList<JogRequest> &steps,
     beginOperation(Operation::StartTravel);
 }
 
-bool GrblFamilyBackend::mayBeginOperation()
+bool GrblFamilyBackend::mayBeginOperation(bool needsIdle)
 {
     if (busy()) {
         setError(tr("An operation is already active"));
@@ -351,6 +354,13 @@ bool GrblFamilyBackend::mayBeginOperation()
     }
     if (stopping()) {
         setError(tr("Wait until the machine has stopped"));
+        return false;
+    }
+    // A held or moving GRBL would queue the snapshot's $$ unanswered. An unknown
+    // state is left to the snapshot's own status query.
+    const auto state = machineState();
+    if (needsIdle && state != MachineState::Invalid && state != MachineState::Idle) {
+        setError(tr("The machine must be idle"));
         return false;
     }
     return true;
@@ -491,6 +501,9 @@ void GrblFamilyBackend::commandFinished(const QByteArray &command, bool success)
     m_resyncing = false;
     m_positionTracker->commandAcknowledged(command, success);
     m_jog.acknowledged(command, success);
+    // A failure discards the queue, a $G asked for an A: too.
+    if (!success)
+        m_refreshedOutputs.reset();
     updatePolling();
     // A refused $$ (error:8, or failed by an alarm) read nothing: the next
     // reset banner asks again.
@@ -989,6 +1002,12 @@ void GrblFamilyBackend::receiveReply(const GrblResponse &reply)
     case Kind::Banner:
         m_jog.reset();
         updatePolling();
+        // After a reset GRBL is Idle or Alarm: a state from before it (the Hold a
+        // cancel resets) would refuse the next start. The queued $G below reads
+        // the modal outputs again.
+        m_state.clear();
+        m_modalOutputs.reset();
+        m_refreshedOutputs.reset();
         // Which firmware speaks, should its build info not say (design §6).
         m_banner = reply.line().toByteArray();
         // A $I or an enumeration in flight or queued is dropped with the queue. A reboot
@@ -1014,7 +1033,9 @@ void GrblFamilyBackend::receiveReply(const GrblResponse &reply)
                 Qt::QueuedConnection);
         break;
     case Kind::Status: {
-        emit statusReported(GrblParsers::parseStatus(reply.line(), *m_dialect));
+        const auto status = GrblParsers::parseStatus(reply.line(), *m_dialect);
+        emit statusReported(status);
+        checkReportedOutputs(status);
         const auto state = reply.stateName();
         if (state != m_state)
             m_state = state.toByteArray();
@@ -1028,8 +1049,14 @@ void GrblFamilyBackend::receiveReply(const GrblResponse &reply)
         break;
     }
     case Kind::GCodeState:
-        if (const auto state = GrblParsers::parseModalState(reply.line(), *m_dialect))
+        if (const auto state = GrblParsers::parseModalState(reply.line(), *m_dialect)) {
+            // A modal change makes an earlier request stale: the same A: asks again.
+            const auto outputs = state->outputs();
+            if (!m_modalOutputs || *m_modalOutputs != outputs)
+                m_refreshedOutputs.reset();
+            m_modalOutputs = outputs;
             emit modalStateReported(*state);
+        }
         break;
     case Kind::Setting:
         if (const auto setting = GrblParsers::parseSetting(reply.line()))
@@ -1467,16 +1494,41 @@ void GrblFamilyBackend::applySettings(const QList<SettingValue> &changes)
     qDebug() << "Apply settings: " << lines;
 }
 
+bool GrblFamilyBackend::acceptsLines() const
+{
+    return connected() && !busy() && !stopping() && !m_serial->isOwned()
+        && (m_serial->status() == GrblSerial::Status::Idle
+            || m_serial->status() == GrblSerial::Status::Busy);
+}
+
+void GrblFamilyBackend::checkReportedOutputs(const MachineStatus &status)
+{
+    // An absent A: says nothing. In motion $G reports the parser, ahead of the
+    // outputs; a $G that would not be sent would block the retry below.
+    if (!status.accessories || !m_modalOutputs || status.state != MachineState::Idle
+        || !acceptsLines()) {
+        return;
+    }
+    const auto reported = status.accessories->outputs();
+    if (reported == *m_modalOutputs) {
+        m_refreshedOutputs.reset();
+        return;
+    }
+    // Asked once per value: A: may never match $G (laser mode, M3 S0, grblHAL's
+    // other spindles).
+    if (m_refreshedOutputs == reported)
+        return;
+    m_refreshedOutputs = reported;
+    refreshGCodeState();
+}
+
 void GrblFamilyBackend::jog(const JogRequest &request)
 {
     // Refuse while disconnected, owned by a session/stop, or not accepting
     // queued lines: otherwise GrblSerial silently drops the line and leaves
     // the sequencer stuck in AwaitingAck.
-    if (!connected() || busy() || stopping() || m_serial->isOwned()
-        || (m_serial->status() != GrblSerial::Status::Idle
-            && m_serial->status() != GrblSerial::Status::Busy)) {
+    if (!acceptsLines())
         return;
-    }
     m_jog.jog(GrblParsers::formatJog(request), m_state);
     updatePolling();
 }

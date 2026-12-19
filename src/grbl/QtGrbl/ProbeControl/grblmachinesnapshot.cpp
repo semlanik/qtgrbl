@@ -184,9 +184,22 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
     } else if (line.startsWith('<')) {
         // Not GrblParsers::parseStatus(): it takes XYZ from any count of values, the
         // snapshot exactly axisCount.
-        if (!m_wcs || !m_g92 || !m_tlo || !line.endsWith('>'))
+        if (!m_modal || !line.endsWith('>'))
             return true;
         const auto fields = line.mid(1, line.size() - 2).split('|');
+        // Closes the window between the snapshot's $G and its ?: a reported output
+        // counts as on, also in a poll answered while $# streams (the controller sends
+        // A: once after a change, so the snapshot's own ? may lack it). An absent or
+        // empty A: says nothing, $G stays the source.
+        for (const auto &field : fields) {
+            if (field.startsWith("A:")) {
+                const auto outputs = GrblParsers::parseAccessories(field.mid(2)).outputs();
+                spindleOn = spindleOn || outputs.spindle;
+                coolantOn = coolantOn || outputs.flood || outputs.mist;
+            }
+        }
+        if (!m_wcs || !m_g92 || !m_tlo)
+            return true;
         idle = fields.first() == "Idle";
         bool found = false;
         for (const auto &field : fields) {

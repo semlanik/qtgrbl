@@ -146,6 +146,13 @@ private slots:
     void approachContactRetracts();
     void approachRefusedAwayFromEntry();
     void approachCancelDuringDescent();
+    void probingRefusedWhenNotIdle_data();
+    void probingRefusedWhenNotIdle();
+    void probingAllowedAfterResetFromHold();
+    void probingRefusedWhenSnapshotNotIdle();
+    void probingRefusedWhileJobRuns_data();
+    void probingRefusedWhileJobRuns();
+    void probingRefusedWhileStopping();
 
 private:
     // The simulator's G54 is (10, -20, 30): a zero found at work
@@ -2203,4 +2210,227 @@ void TestProbingIntegration::approachCancelDuringDescent()
     QVERIFY(!m_engine->error().isEmpty());
     for (const auto &line : m_fake->commands)
         QVERIFY2(!line.contains("G38.2") && !line.startsWith("G10"), line.constData());
+}
+namespace {
+constexpr QLatin1StringView MustBeIdle("The machine must be idle");
+constexpr QLatin1StringView AlreadyActive("An operation is already active");
+constexpr QLatin1StringView WaitStopped("Wait until the machine has stopped");
+constexpr QLatin1StringView SnapshotNotIdle("A complete, idle machine snapshot is required");
+constexpr QByteArrayView SetupLine("G21 G90 G94 M5");
+} // namespace
+void TestProbingIntegration::probingRefusedWhenNotIdle_data()
+{
+    QTest::addColumn<QByteArray>("state");
+    QTest::addColumn<GrblStatus::GrblState>("expected");
+    QTest::newRow("Run") << QByteArray("Run") << GrblStatus::GrblState::Run;
+    QTest::newRow("Jog") << QByteArray("Jog") << GrblStatus::GrblState::Jog;
+    QTest::newRow("Hold:0") << QByteArray("Hold:0") << GrblStatus::GrblState::Hold;
+    QTest::newRow("Door:0") << QByteArray("Door:0") << GrblStatus::GrblState::Door;
+    QTest::newRow("Check") << QByteArray("Check") << GrblStatus::GrblState::Check;
+    QTest::newRow("Alarm") << QByteArray("Alarm") << GrblStatus::GrblState::Alarm;
+    QTest::newRow("Home") << QByteArray("Home") << GrblStatus::GrblState::Home;
+    QTest::newRow("Sleep") << QByteArray("Sleep") << GrblStatus::GrblState::Sleep;
+}
+// A state the backend knows is not Idle: Find Z 0, the scan and the travel
+// are refused before the transport is taken, with no query sent (a held
+// GRBL would leave the snapshot's $$ unanswered, a running one refuse it).
+void TestProbingIntegration::probingRefusedWhenNotIdle()
+{
+    QFETCH(QByteArray, state);
+    QFETCH(GrblStatus::GrblState, expected);
+    TestSupport::foundZero(*m_engine->probe(), QtGrbl::Numeric::Position{ 10, -20, 30 });
+    prepareTravel(); // Homed at machine (-50, -60, -20), row 0 saved.
+    m_engine->subscribeStatusUpdate();
+    m_fake->realQueryStates = true;
+    m_fake->injectedState = state;
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->grblStatus()->grblState(), expected, 2000);
+    m_fake->commands.clear();
+    // Each call reports its own refusal: the engine's error alone would still
+    // show the previous one.
+    QSignalSpy errors(backend(), &MachineBackend::errorChanged);
+    const auto refused = [this, &errors] {
+        QTRY_COMPARE_WITH_TIMEOUT(errors.size(), 1, 2000);
+        QCOMPARE(errors.takeFirst().at(0).toString(), QString(MustBeIdle));
+        QCOMPARE(m_engine->error(), QString(MustBeIdle));
+        QCOMPARE(m_engine->activity(), GrblActivity::None);
+        QVERIFY(!m_engine->busy());
+        QTest::qWait(100);
+        QCOMPARE(m_fake->commands, QByteArrayList{ });
+    };
+    m_engine->findZero();
+    refused();
+    if (QTest::currentTestFailed())
+        return;
+    m_engine->startProbing();
+    refused();
+    if (QTest::currentTestFailed())
+        return;
+    if (expected != GrblStatus::GrblState::Alarm) {
+        QVERIFY(m_engine->goToPosition(0));
+    } else {
+        // An <Alarm> report drops homed: the engine refuses before the
+        // backend. The steps the engine plans for row 0 (travelRaisesThenMoves).
+        QVERIFY(!m_engine->homed());
+        JogRequest raise;
+        raise.kind = JogRequest::Kind::Travel;
+        raise.mode = JogRequest::Mode::MachineAbsolute;
+        raise.axes[2] = -1.0;
+        raise.feed = 500;
+        JogRequest move;
+        move.kind = JogRequest::Kind::Travel;
+        move.mode = JogRequest::Mode::MachineAbsolute;
+        move.axes[0] = -10.0;
+        move.axes[1] = -20.0;
+        move.feed = 2000;
+        backend()->travel({ raise, move },
+                          { QtGrbl::Numeric::Position{ -50, -60, -1 },
+                            QtGrbl::Numeric::Position{ -10, -20, -1 } });
+    }
+    refused();
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(m_fake->jogLines.isEmpty());
+    // Idle again: Find Z 0 runs (the surface 5 mm below machine Z -20).
+    m_fake->injectedState.clear();
+    m_fake->surfaceMz = -25;
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->grblStatus()->grblState(), GrblStatus::GrblState::Idle,
+                              2000);
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QCOMPARE(m_fake->zeroProbes, 1);
+    m_engine->unsubscribeStatusUpdate();
+}
+// A Hold known from a poll, then a soft reset with polling off: GRBL is Idle
+// after the banner (or Alarm), so the stale Hold must not refuse Find Z 0.
+void TestProbingIntegration::probingAllowedAfterResetFromHold()
+{
+    m_engine->subscribeStatusUpdate();
+    m_fake->injectedState = "Hold:0";
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->grblStatus()->grblState(), GrblStatus::GrblState::Hold,
+                              2000);
+    m_engine->unsubscribeStatusUpdate();
+    m_fake->injectedState.clear();
+    m_fake->commands.clear();
+    m_engine->reset();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount, 1, 2000);
+    // The banner's $G refresh is done: the transport is Idle again.
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$G")
+                                     && m_serial->status() == GrblSerial::Status::Idle,
+                             2000);
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    // findZero() is queued to the backend: its refusal shows only as a signal.
+    QSignalSpy errors(backend(), &MachineBackend::errorChanged);
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    for (const auto &error : errors)
+        QVERIFY2(error.at(0).toString() != MustBeIdle, qPrintable(error.at(0).toString()));
+    QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
+    QCOMPARE(m_fake->zeroProbes, 1);
+}
+// Idle known to the backend, but the snapshot's own '?' (after $#) says Run:
+// the snapshot refuses, before the setup line and any probe.
+void TestProbingIntegration::probingRefusedWhenSnapshotNotIdle()
+{
+    TestSupport::foundZero(*m_engine->probe(), QtGrbl::Numeric::Position{ 10, -20, 30 });
+    for (const bool scan : { false, true }) {
+        m_fake->injectedState.clear();
+        m_serial->sendCommand(QByteArray("?"), CommandPriority::Realtime);
+        QTRY_COMPARE_WITH_TIMEOUT(m_engine->grblStatus()->grblState(),
+                                  GrblStatus::GrblState::Idle, 2000);
+        m_fake->commands.clear();
+        m_fake->heldReplies = { "$#" };
+        if (scan)
+            m_engine->startProbing();
+        else
+            m_engine->findZero();
+        QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$#"), 5000);
+        QVERIFY(m_engine->busy());
+        m_fake->injectedState = "Run";
+        m_fake->releaseReplies();
+        QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(), 5000);
+        QCOMPARE(m_engine->error(), QString(SnapshotNotIdle));
+        QCOMPARE(m_engine->activity(), GrblActivity::None);
+        QTest::qWait(100);
+        for (const auto &line : std::as_const(m_fake->commands))
+            QVERIFY2(!line.contains("G38") && line != SetupLine, line.constData());
+        QCOMPARE(m_fake->probes, 0);
+        QCOMPARE(m_fake->zeroProbes, 0);
+    }
+}
+void TestProbingIntegration::probingRefusedWhileJobRuns_data()
+{
+    QTest::addColumn<bool>("finishing");
+    QTest::newRow("Stream") << false;
+    QTest::newRow("Finish") << true;
+}
+// A job streaming its lines, or waiting for Idle after the last ok: Find Z 0
+// and the scan are refused and the job runs on to its end.
+void TestProbingIntegration::probingRefusedWhileJobRuns()
+{
+    QFETCH(bool, finishing);
+    TestSupport::foundZero(*m_engine->probe(), QtGrbl::Numeric::Position{ 10, -20, 30 });
+    QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
+    startHeldJob(); // Streaming: the closing G4 P0 is not acknowledged.
+    if (finishing) {
+        // Acknowledged, but GRBL still runs: the job waits for Idle.
+        m_fake->injectedState = "Run";
+        m_fake->releaseBarrier();
+        QTRY_COMPARE_WITH_TIMEOUT(m_engine->grblStatus()->grblState(),
+                                  GrblStatus::GrblState::Run, 2000);
+    }
+    QSignalSpy errors(backend(), &MachineBackend::errorChanged);
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(errors.size(), 1, 2000);
+    QCOMPARE(errors.takeFirst().at(0).toString(), QString(AlreadyActive));
+    QCOMPARE(m_engine->activity(), GrblActivity::Job);
+    m_engine->startProbing();
+    QTRY_COMPARE_WITH_TIMEOUT(errors.size(), 1, 2000);
+    QCOMPARE(errors.takeFirst().at(0).toString(), QString(AlreadyActive));
+    QCOMPARE(m_engine->activity(), GrblActivity::Job);
+    QVERIFY(!m_engine->probe()->findingZero());
+    if (finishing)
+        m_fake->injectedState.clear();
+    else
+        m_fake->releaseBarrier();
+    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
+    QCOMPARE(m_engine->activity(), GrblActivity::None);
+    QVERIFY(m_fake->commands.contains("G21 G1 X1 F600"));
+    for (const auto &line : std::as_const(m_fake->commands))
+        QVERIFY2(!line.contains("G38"), line.constData());
+    QCOMPARE(m_fake->probes, 0);
+    QCOMPARE(m_fake->zeroProbes, 0);
+}
+// A stop waiting for the hold to complete (Hold:1): Find Z 0 and the scan
+// are refused; the stop then resets as usual.
+void TestProbingIntegration::probingRefusedWhileStopping()
+{
+    TestSupport::foundZero(*m_engine->probe(), QtGrbl::Numeric::Position{ 10, -20, 30 });
+    m_serial->sendCommand(QByteArray("G0 X1"));
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("G0 X1"), 2000);
+    m_fake->injectedState = "Hold:1"; // Still decelerating.
+    m_engine->stop();
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->feedHolds, 1, 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(m_engine->grblStatus()->grblState(), GrblStatus::GrblState::Hold,
+                              2000);
+    QVERIFY(backend()->stopping());
+    QSignalSpy errors(backend(), &MachineBackend::errorChanged);
+    m_engine->findZero();
+    QTRY_COMPARE_WITH_TIMEOUT(errors.size(), 1, 2000);
+    QCOMPARE(errors.takeFirst().at(0).toString(), QString(WaitStopped));
+    QVERIFY(!m_engine->busy());
+    m_engine->startProbing();
+    QTRY_COMPARE_WITH_TIMEOUT(errors.size(), 1, 2000);
+    QCOMPARE(errors.takeFirst().at(0).toString(), QString(WaitStopped));
+    QVERIFY(!m_engine->busy());
+    QCOMPARE(m_fake->resetCount, 0);
+    m_fake->injectedState.clear(); // The hold completes: Hold:0.
+    QTRY_COMPARE_WITH_TIMEOUT(m_fake->resetCount, 1, 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(!backend()->stopping(), 2000);
+    QVERIFY(!m_engine->busy());
+    for (const auto &line : std::as_const(m_fake->commands))
+        QVERIFY2(!line.contains("G38"), line.constData());
+    QCOMPARE(m_fake->probes, 0);
+    QCOMPARE(m_fake->zeroProbes, 0);
 }

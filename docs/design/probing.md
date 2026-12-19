@@ -31,9 +31,20 @@ units independently of G20/G21 program units. Work offset includes the active
 G54–G59 offset (G59.1–G59.3 on grblHAL, `[G59.1:` lines; `[G54:]`, `[G92:]` and
 `[PRB:]` carry the identity's axis count, XYZ used), G92 and tool length
 (`[TLO:]` a scalar or a list). Invalid/incomplete snapshots abort before
-motion. A scan or Find Z 0 is refused, before any command, while the snapshot's
-`$G` shows `M3`/`M4` or `M7`/`M8`: the setup line's `M5` would stop the spindle
-with no spin-down, and nothing stops the coolant. Cancellation during a query preserves its outstanding acknowledgement.
+motion. A scan, Find Z 0 or a travel to a saved position is refused before any
+query while the last reported state is known and not Idle ("The machine must be
+idle"): a held, door-open, sleeping or homing GRBL leaves `$$` unanswered, a
+running one refuses it (`error:8`). An unknown state (after a reset banner, or
+before the first report) falls through to the snapshot's own `?`. A scan or
+Find Z 0 is refused, before any command, while the snapshot's `$G` shows
+`M3`/`M4` or `M7`/`M8`, or its status report's `A:` shows an output on (it
+closes the window between the two; an absent or empty `A:` never clears the
+`$G`): the setup line's `M5` would stop the spindle with no spin-down, and
+nothing stops the coolant. The buttons follow the mirrored `$G`
+(`accessoriesOff`/`accessoriesOn`); a status report whose `A:` differs from it
+while Idle asks for `$G` again (see transport), so a keypad, MPG or override
+that switches an output on grblHAL is followed too. A future override sender
+in QtGrbl must refresh `$G` after each byte that changes an output. Cancellation during a query preserves its outstanding acknowledgement.
 
 The session sets G21/G90/G94, raises to clearance, probes the Find Z 0
 spot once (the zero check below) and then scans rows in serpentine order. `G4 P0` barriers wait for retract/XY motion completion. Each `G38.2` owns

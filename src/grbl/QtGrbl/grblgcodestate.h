@@ -212,3 +212,12 @@ static_assert(QtGrbl::ModalState{}.spindleState == QtGrbl::GrblGCodeState::Spind
               && QtGrbl::ModalState{}.unitsMode == QtGrbl::GrblGCodeState::Millimeters
               && QtGrbl::ModalState{}.feedRateMode == QtGrbl::GrblGCodeState::PerMinute,
               "ModalState defaults must match GrblGCodeState's enums");
+static_assert(QtGrbl::ModalState::SpindleOnCw == QtGrbl::GrblGCodeState::SpindleOnCW
+              && QtGrbl::ModalState::SpindleOnCcw == QtGrbl::GrblGCodeState::SpindleOnCCW
+              && QtGrbl::ModalState::SpindleStop == QtGrbl::GrblGCodeState::SpindleStop
+              && QtGrbl::ModalState::CoolantMist == QtGrbl::GrblGCodeState::CoolantMist
+              && QtGrbl::ModalState::CoolantFlood == QtGrbl::GrblGCodeState::CoolantFlood
+              && QtGrbl::ModalState::CoolantOff == QtGrbl::GrblGCodeState::CoolantOff
+              && QtGrbl::ModalState::CoolantMistAndFlood
+                      == QtGrbl::GrblGCodeState::CoolantMistAndFlood,
+              "ModalState's named values must match GrblGCodeState's enums");

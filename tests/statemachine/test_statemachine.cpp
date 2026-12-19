@@ -237,6 +237,9 @@ public:
         calls.clear();
         status.parseRawData("<Invalid|MPos:0,0,0>\r\n");
         status.clear();
+        // Every test starts with the spindle and coolant off.
+        modal.spindle = QtGrbl::GrblGCodeState::SpindleStop;
+        modal.coolant = QtGrbl::GrblGCodeState::CoolantOff;
         modal.receive(false);
     }
     FakeSerial *serial;
@@ -401,6 +404,8 @@ private slots:
     void freshStatusWithUnchangedState();
     void invalidStatusDisablesIdleControls();
     void accessoriesSplitIdle();
+    void jobEndingWithSpindleOnKeepsProbingDisabled_data();
+    void jobEndingWithSpindleOnKeepsProbingDisabled();
     void initializationDeadline_data();
     void initializationDeadline();
     void cancelInitialization_data();
@@ -746,6 +751,42 @@ void TestStateMachine::accessoriesSplitIdle()
     QTRY_COMPARE_WITH_TIMEOUT(state(), QString("jog"), 500);
     driver.report("Idle");
     QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("accessoriesOn"), 500);
+}
+void TestStateMachine::jobEndingWithSpindleOnKeepsProbingDisabled_data()
+{
+    QTest::addColumn<bool>("spindleBeforeIdle");
+    QTest::newRow("m3-before-idle") << true;
+    QTest::newRow("m3-after-idle") << false;
+}
+void TestStateMachine::jobEndingWithSpindleOnKeepsProbingDisabled()
+{
+    using Modal = QtGrbl::GrblGCodeState;
+    QFETCH(bool, spindleBeforeIdle);
+    connectTo("Idle", "idle");
+    QQuickItem probeControl;
+    StatePolicy::qmlAttachedProperties(&probeControl)->setAllowed("accessoriesOff");
+    QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("accessoriesOff"), 500);
+    QTRY_VERIFY_WITH_TIMEOUT(probeControl.isEnabled(), 500);
+    // A job that ends with M3 leaves the spindle on when the machine is idle again.
+    driver.report("Run");
+    QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("running"), 500);
+    QTRY_VERIFY_WITH_TIMEOUT(!probeControl.isEnabled(), 500);
+    if (spindleBeforeIdle) {
+        driver.modal.setSpindle(Modal::SpindleOnCW);
+        driver.report("Idle");
+    } else {
+        driver.report("Idle");
+        QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("accessoriesOff"), 500);
+        QTRY_VERIFY_WITH_TIMEOUT(probeControl.isEnabled(), 500);
+        driver.modal.setSpindle(Modal::SpindleOnCW);
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(currentState(), QString("accessoriesOn"), 500);
+    QTRY_VERIFY_WITH_TIMEOUT(idleControl->isEnabled(), 500); // Idle again.
+    QTRY_VERIFY_WITH_TIMEOUT(!probeControl.isEnabled(), 500);
+    // The policy settles there: the probe controls stay disabled.
+    QTest::qWait(30);
+    QCOMPARE(currentState(), QString("accessoriesOn"));
+    QVERIFY(!probeControl.isEnabled());
 }
 void TestStateMachine::initializationDeadline_data()
 {

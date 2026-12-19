@@ -96,6 +96,9 @@ private slots:
     void zeroCheckFollowsMachineXY();
     void accessoriesBlockProbing_data();
     void accessoriesBlockProbing();
+    void snapshotAccessoryReportCountsAsOn_data();
+    void snapshotAccessoryReportCountsAsOn();
+    void snapshotAccessoryReportDuringParameters();
 };
 
 namespace {
@@ -1365,6 +1368,98 @@ void TestProbeController::accessoriesBlockProbing()
     QVERIFY(!probe.beginFindZero(state));
     QVERIFY(!probe.busy());
     QCOMPARE(commands.size(), 0); // No M5, no G38.2.
+}
+
+void TestProbeController::snapshotAccessoryReportCountsAsOn_data()
+{
+    QTest::addColumn<QByteArray>("accessories");
+    QTest::addColumn<QByteArray>("field");
+    QTest::addColumn<bool>("spindleOn");
+    QTest::addColumn<bool>("coolantOn");
+    // A status report's A: field turns an output on in the snapshot...
+    QTest::newRow("A:S") << QByteArray("M5 M9") << QByteArray("|A:S") << true << false;
+    QTest::newRow("A:C") << QByteArray("M5 M9") << QByteArray("|A:C") << true << false;
+    QTest::newRow("A:F") << QByteArray("M5 M9") << QByteArray("|A:F") << false << true;
+    QTest::newRow("A:M") << QByteArray("M5 M9") << QByteArray("|A:M") << false << true;
+    // ...an empty field, the tool-change letter alone, or no field leave them off...
+    QTest::newRow("A:") << QByteArray("M5 M9") << QByteArray("|A:") << false << false;
+    QTest::newRow("A:T") << QByteArray("M5 M9") << QByteArray("|A:T") << false << false;
+    QTest::newRow("no A") << QByteArray("M5 M9") << QByteArray() << false << false;
+    // ...and none of them clears what the [GC:] report turned on.
+    QTest::newRow("M3 A:") << QByteArray("M3 M9") << QByteArray("|A:") << true << false;
+    QTest::newRow("M3 A:T") << QByteArray("M3 M9") << QByteArray("|A:T") << true << false;
+    QTest::newRow("M3 A:F") << QByteArray("M3 M9") << QByteArray("|A:F") << true << true;
+    QTest::newRow("M3 no A") << QByteArray("M3 M9") << QByteArray() << true << false;
+    QTest::newRow("M8 A:") << QByteArray("M5 M8") << QByteArray("|A:") << false << true;
+}
+void TestProbeController::snapshotAccessoryReportCountsAsOn()
+{
+    QFETCH(QByteArray, accessories);
+    QFETCH(QByteArray, field);
+    QFETCH(bool, spindleOn);
+    QFETCH(bool, coolantOn);
+    auto state =
+            TestSupport::snapshot({ 0, 0, 5 }, false, "G0 G54 G17 G21 G90 G94", 120, accessories);
+    // A later report at the same position, carrying the row's field.
+    QByteArray report = "<Idle|MPos:";
+    for (int i = 0; i < 3; ++i) {
+        if (i > 0)
+            report += ',';
+        report += TestSupport::number(state.position[i] + state.offset[i]);
+    }
+    report += field + '>';
+    QString error;
+    QVERIFY2(state.consume(report, &error), qPrintable(error));
+    QVERIFY(state.ready());
+    // Each output on its own: the A: is ORed in, never replaces the [GC:].
+    QCOMPARE(state.spindleOn, spindleOn);
+    QCOMPARE(state.coolantOn, coolantOn);
+    const bool accepted = !spindleOn && !coolantOn;
+    TestSupport::ProbeHarness probe;
+    QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    TestSupport::foundZero(probe, state.offset, 54);
+    QSignalSpy commands(probe.session(), &QtGrbl::GrblProbeSession::commandRequested);
+    QCOMPARE(probe.begin(state), accepted);
+    if (accepted) {
+        probe.abort("done");
+        QVERIFY(probe.beginFindZero(state));
+        probe.abort("done");
+        return;
+    }
+    QVERIFY(!probe.busy());
+    QVERIFY(probe.zeroFound()); // Refused, not forgotten.
+    QVERIFY2(probe.error().contains("Stop the spindle and coolant before probing"),
+             qPrintable(probe.error()));
+    QVERIFY(!probe.beginFindZero(state));
+    QVERIFY(!probe.busy());
+    QCOMPARE(commands.size(), 0); // No M5, no G38.2.
+}
+
+// A poll answered while $# streams carries the A: the controller sends once
+// after a change; the snapshot's own ? then reports none.
+void TestProbeController::snapshotAccessoryReportDuringParameters()
+{
+    QtGrbl::MachineSnapshot state;
+    QString error;
+    static constexpr QByteArrayView lines[] = { "$13=0", "$20=0", "$132=0",
+                                                "[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F120 S0]",
+                                                "[G54:0,0,0]", "<Idle|MPos:0,0,5|A:F>",
+                                                "[G92:0,0,0]", "[TLO:0]", "<Idle|MPos:0,0,5>" };
+    for (const auto line : lines)
+        QVERIFY2(state.consume(line.toByteArray(), &error), qPrintable(error));
+    QVERIFY(state.ready());
+    QVERIFY(!state.spindleOn);
+    QVERIFY(state.coolantOn);
+    TestSupport::ProbeHarness probe;
+    QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+    TestSupport::foundZero(probe, state.offset, 54);
+    QSignalSpy commands(probe.session(), &QtGrbl::GrblProbeSession::commandRequested);
+    QVERIFY(!probe.begin(state));
+    QVERIFY2(probe.error().contains("Stop the spindle and coolant before probing"),
+             qPrintable(probe.error()));
+    QVERIFY(!probe.beginFindZero(state));
+    QVERIFY(!probe.busy());
+    QCOMPARE(commands.size(), 0);
 }
 
 QTEST_MAIN(TestProbeController)

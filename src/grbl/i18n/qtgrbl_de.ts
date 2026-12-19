@@ -1077,7 +1077,7 @@
 <context>
     <name>GrblSettingsView</name>
     <message>
-        <location filename="../QtGrbl/Settings/GrblSettingsView.qml" line="+144"/>
+        <location filename="../QtGrbl/Settings/GrblSettingsView.qml" line="+188"/>
         <source>Save GRBL settings</source>
         <translation>GRBL-Einstellungen speichern</translation>
     </message>
@@ -1120,7 +1120,7 @@
 <context>
     <name>GrblStateMachine</name>
     <message>
-        <location filename="../QtGrbl/GrblStateMachine/GrblStateMachine.qml" line="+142"/>
+        <location filename="../QtGrbl/GrblStateMachine/GrblStateMachine.qml" line="+143"/>
         <source>Timed out while initializing GRBL.</source>
         <translation>Zeitüberschreitung bei der GRBL-Initialisierung.</translation>
     </message>
@@ -1510,32 +1510,32 @@
 <context>
     <name>MachineSnapshot</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblmachinesnapshot.cpp" line="+42"/>
+        <location filename="../QtGrbl/ProbeControl/grblmachinesnapshot.cpp" line="+58"/>
         <source>Invalid $13 report-units setting</source>
         <translation>Ungültige Berichtseinheit $13</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+5"/>
         <source>Invalid steps per millimetre</source>
         <translation>Ungültige Schritte pro Millimeter</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>Invalid $20 soft-limits setting</source>
         <translation>Ungültige $20-Einstellung (Software-Endschalter)</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+4"/>
         <source>Invalid maximum travel</source>
         <translation>Ungültiger maximaler Verfahrweg</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+3"/>
         <source>Invalid maximum rate</source>
         <translation>Ungültige maximale Geschwindigkeit</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Malformed modal report</source>
         <translation>Fehlerhafter Modalbericht</translation>
     </message>
@@ -1570,12 +1570,12 @@
         <translation>Nicht endliche Nullpunktverschiebung</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+14"/>
         <source>Malformed position report</source>
         <translation>Fehlerhafter Positionsbericht</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+17"/>
         <source>Missing machine position</source>
         <translation>Maschinenposition fehlt</translation>
     </message>
@@ -2099,7 +2099,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::BackendSelection</name>
     <message>
-        <location filename="../QtGrbl/machine/backendselection.cpp" line="+165"/>
+        <location filename="../QtGrbl/machine/backendselection.cpp" line="+170"/>
         <source>The controller reports %1, but %2 is selected: QtGrbl follows %2.</source>
         <translation>Der Controller meldet %1, aber %2 ist gewählt: QtGrbl folgt %2.</translation>
     </message>
@@ -2172,8 +2172,8 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblFamilyBackend</name>
     <message>
-        <location filename="../QtGrbl/machine/grblfamilybackend.cpp" line="+119"/>
-        <location line="+12"/>
+        <location filename="../QtGrbl/machine/grblfamilybackend.cpp" line="+130"/>
+        <location line="+24"/>
         <source>Controller response timed out</source>
         <translation>Zeitüberschreitung bei der Controller-Antwort</translation>
     </message>
@@ -2183,12 +2183,12 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Serielle Schnittstelle getrennt</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+17"/>
         <source>Command queue cleared</source>
         <translation>Befehlswarteschlange geleert</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+27"/>
         <source>Engine shutting down</source>
         <translation>Wird beendet</translation>
     </message>
@@ -2209,12 +2209,17 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+720"/>
+        <location line="+756"/>
         <source>Wait until the machine has stopped</source>
         <translation>Warten, bis die Maschine steht</translation>
     </message>
     <message>
-        <location line="-711"/>
+        <location line="-749"/>
+        <source>The machine must be idle</source>
+        <translation>Die Maschine muss im Leerlauf (Idle) sein</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Operation cancelled</source>
         <translation>Vorgang abgebrochen</translation>
     </message>
@@ -2244,7 +2249,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ein vollständiger Maschinenzustand im Zustand Bereit ist erforderlich</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+73"/>
         <source>Controller rejected a command: %1</source>
         <translation>Der Controller hat einen Befehl abgelehnt: %1</translation>
     </message>
@@ -2295,7 +2300,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
     </message>
     <message>
-        <location line="+391"/>
+        <location line="+408"/>
         <source>Operation stopped</source>
         <translation>Vorgang gestoppt</translation>
     </message>
@@ -2305,7 +2310,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Controller zurückgesetzt</translation>
     </message>
     <message>
-        <location line="+322"/>
+        <location line="+336"/>
         <source>Settings can only be applied while the machine is idle</source>
         <translation>Einstellungen können nur übernommen werden, wenn die Maschine im Leerlauf ist</translation>
     </message>
@@ -2505,7 +2510,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblProbeSession</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+73"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+59"/>
         <source>Probe command timed out</source>
         <translation>Zeitüberschreitung beim Tastbefehl</translation>
     </message>
@@ -2790,7 +2795,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Verbinden, um den Arbeitsraum aus $130 / $131 zu zeichnen</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+44"/>
         <source>X %1 MM · $130</source>
         <translation>X %1 MM · $130</translation>
     </message>

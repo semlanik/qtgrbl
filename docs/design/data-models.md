@@ -36,7 +36,8 @@ on `|`; `GrblStatus::apply()` (`grblstatus.{h,cpp}`) shows the result. The
 dialect maps the state name (grblHAL `Tool` → Hold, keeping `stateName`); the
 sub-state (`Hold:0`) is kept apart.
 Recognized fields are `MPos`, `WPos`, `WCO`, `FS` and `F` (feed without variable
-spindle); the other GRBL 1.1 fields (`Bf`, `Ln`, `Pn`, `Ov`, `A`) and those the
+spindle); `A` is parsed for the backend's `$G` refresh and the probe snapshot,
+not shown; the other GRBL 1.1 fields (`Bf`, `Ln`, `Pn`, `Ov`) and those the
 dialect lists (`ignoresStatusField()`, grblHAL's extras) are ignored quietly, and
 unknown fields warn. Only the state decides validity: an unknown state
 rejects the report and applies nothing, while a malformed optional field is

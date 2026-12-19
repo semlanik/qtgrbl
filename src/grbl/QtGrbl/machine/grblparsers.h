@@ -42,6 +42,8 @@ namespace GrblParsers {
 // A status report "<State|field:...>". Unknown state names give state Invalid; positions
 // take XYZ from three or more values.
 MachineStatus parseStatus(QByteArrayView line, const GrblDialect &dialect);
+// The letters of a status report's A: field (S C F M, grblHAL's T and E); empty: all off.
+Accessories parseAccessories(QByteArrayView letters);
 // A parser state report "[GC:...]"; nullopt when it is not one or is malformed.
 std::optional<ModalState> parseModalState(QByteArrayView line, const GrblDialect &dialect);
 // "$<id>=<value>".

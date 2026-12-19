@@ -1077,7 +1077,7 @@
 <context>
     <name>GrblSettingsView</name>
     <message>
-        <location filename="../QtGrbl/Settings/GrblSettingsView.qml" line="+144"/>
+        <location filename="../QtGrbl/Settings/GrblSettingsView.qml" line="+188"/>
         <source>Save GRBL settings</source>
         <translation>Сохранить настройки GRBL</translation>
     </message>
@@ -1120,7 +1120,7 @@
 <context>
     <name>GrblStateMachine</name>
     <message>
-        <location filename="../QtGrbl/GrblStateMachine/GrblStateMachine.qml" line="+142"/>
+        <location filename="../QtGrbl/GrblStateMachine/GrblStateMachine.qml" line="+143"/>
         <source>Timed out while initializing GRBL.</source>
         <translation>Истекло время инициализации GRBL.</translation>
     </message>
@@ -1515,32 +1515,32 @@
 <context>
     <name>MachineSnapshot</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblmachinesnapshot.cpp" line="+42"/>
+        <location filename="../QtGrbl/ProbeControl/grblmachinesnapshot.cpp" line="+58"/>
         <source>Invalid $13 report-units setting</source>
         <translation>Неверная настройка единиц отчёта $13</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+5"/>
         <source>Invalid steps per millimetre</source>
         <translation>Недопустимое число шагов на миллиметр</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>Invalid $20 soft-limits setting</source>
         <translation>Недопустимое значение $20 (программные ограничения)</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+4"/>
         <source>Invalid maximum travel</source>
         <translation>Недопустимый максимальный ход</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+3"/>
         <source>Invalid maximum rate</source>
         <translation>Недопустимая максимальная скорость</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Malformed modal report</source>
         <translation>Некорректный отчёт о модальном состоянии</translation>
     </message>
@@ -1575,12 +1575,12 @@
         <translation>Бесконечное рабочее смещение</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+14"/>
         <source>Malformed position report</source>
         <translation>Некорректный отчёт о позиции</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+17"/>
         <source>Missing machine position</source>
         <translation>Нет позиции станка</translation>
     </message>
@@ -2104,7 +2104,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::BackendSelection</name>
     <message>
-        <location filename="../QtGrbl/machine/backendselection.cpp" line="+165"/>
+        <location filename="../QtGrbl/machine/backendselection.cpp" line="+170"/>
         <source>The controller reports %1, but %2 is selected: QtGrbl follows %2.</source>
         <translation>Контроллер сообщает о %1, но выбран %2: QtGrbl работает по правилам %2.</translation>
     </message>
@@ -2177,8 +2177,8 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblFamilyBackend</name>
     <message>
-        <location filename="../QtGrbl/machine/grblfamilybackend.cpp" line="+119"/>
-        <location line="+12"/>
+        <location filename="../QtGrbl/machine/grblfamilybackend.cpp" line="+130"/>
+        <location line="+24"/>
         <source>Controller response timed out</source>
         <translation>Истекло время ожидания ответа контроллера</translation>
     </message>
@@ -2188,12 +2188,12 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Последовательный порт отключён</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+17"/>
         <source>Command queue cleared</source>
         <translation>Очередь команд очищена</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+27"/>
         <source>Engine shutting down</source>
         <translation>Завершение работы</translation>
     </message>
@@ -2214,12 +2214,17 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+720"/>
+        <location line="+756"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="-711"/>
+        <location line="-749"/>
+        <source>The machine must be idle</source>
+        <translation>Станок должен быть в ожидании (Idle)</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Operation cancelled</source>
         <translation>Операция отменена</translation>
     </message>
@@ -2249,7 +2254,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Требуется полный снимок состояния станка в ожидании</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+73"/>
         <source>Controller rejected a command: %1</source>
         <translation>Контроллер отклонил команду: %1</translation>
     </message>
@@ -2300,7 +2305,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="+391"/>
+        <location line="+408"/>
         <source>Operation stopped</source>
         <translation>Операция остановлена</translation>
     </message>
@@ -2310,7 +2315,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Контроллер сброшен</translation>
     </message>
     <message>
-        <location line="+322"/>
+        <location line="+336"/>
         <source>Settings can only be applied while the machine is idle</source>
         <translation>Настройки можно применить, только когда станок простаивает</translation>
     </message>
@@ -2510,7 +2515,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblProbeSession</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+73"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobesession.cpp" line="+59"/>
         <source>Probe command timed out</source>
         <translation>Истекло время команды щупа</translation>
     </message>
@@ -2795,7 +2800,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Подключитесь, чтобы построить рабочую зону по $130 / $131</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+44"/>
         <source>X %1 MM · $130</source>
         <translation>X %1 ММ · $130</translation>
     </message>

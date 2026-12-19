@@ -214,7 +214,14 @@ runs the `$N` startup lines), when a job or probe session completes, and after a
 startup banner (queued, since the serial layer clears its queue for that line;
 an identification pending then goes first). The
 welcome also repeats a `requestSettings()` whose `$$` was never acknowledged
-(sent while GRBL was locked, then dropped by the unlocking reset). Status polling sends realtime `?` every 200 ms
+(sent while GRBL was locked, then dropped by the unlocking reset). While Idle
+and accepting lines, a status report whose `A:` outputs (spindle, flood, mist)
+differ from the last `[GC:]` asks for `$G` once per distinct `A:` value: grblHAL
+keypads, MPG streams and coolant overrides change the outputs and the modal
+state without a line from QtGrbl. An absent `A:` means nothing (GRBL 1.1 sends
+it only with `Ov:`); the dedupe is cleared by a modal change, a failed command,
+a cleared queue, a reset banner (which also forgets the reported state) and a
+disconnect. Status polling sends realtime `?` every 200 ms
 while anyone needs it: the UI (`subscribeStatusUpdate()` while connected), a
 session's watchdog or a stop wait. Each ending drops only its own need. These tests establish host protocol behavior, not physical CNC
 stop distances or firmware recovery on a real machine.

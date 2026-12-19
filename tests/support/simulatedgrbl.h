@@ -174,6 +174,13 @@ public:
     bool inches = false;
     // More $$ lines, e.g. the max rates $110-$112.
     QByteArray settings;
+    // Appended to every status report before '>', e.g. "|Ov:100,100,100|A:F".
+    QByteArray statusExtra;
+    // With an injectedState, answer $$, $G, $# and $I as GRBL 1.1h does in that state
+    // (system.c): Hold, Door, Sleep and Home block the main loop (no reply; the line is
+    // recorded); Run refuses $$, $# and $I with error:8; Jog and Check refuse $# and $I.
+    // $G is answered in Run, Jog and Check; Idle and Alarm answer everything.
+    bool realQueryStates = false;
 
 private:
     void readInput()
@@ -240,7 +247,7 @@ private:
         return "<" + state + "|MPos:" + reported(position[0] + 10) + ","
             + reported(position[1] - 20) + "," + reported(position[2] + 30) + extraAxes()
             + "|WCO:" + reported(10) + "," + reported(-20) + "," + reported(30) + extraAxes()
-            + "|FS:0,0>\r\n";
+            + "|FS:0,0" + statusExtra + ">\r\n";
     }
     // ",0" for each axis after Z.
     QByteArray extraAxes() const { return QByteArray(",0").repeated(qMax(0, axes - 3)); }
@@ -318,6 +325,19 @@ private:
         if (heldReplies.contains(line)) {
             heldLines.append(line);
             return;
+        }
+        if (realQueryStates && !injectedState.isEmpty()
+            && (line == "$$" || line == "$G" || line == "$#" || line == "$I")) {
+            if (injectedState.startsWith("Hold") || injectedState.startsWith("Door")
+                || injectedState.startsWith("Sleep") || injectedState.startsWith("Home")) {
+                return;
+            }
+            const bool run = injectedState.startsWith("Run");
+            const bool refused = line == "$#" || line == "$I" || (run && line == "$$");
+            if (!injectedState.startsWith("Idle") && !injectedState.startsWith("Alarm") && refused) {
+                reply("error:8\r\n");
+                return;
+            }
         }
         answer(line);
     }

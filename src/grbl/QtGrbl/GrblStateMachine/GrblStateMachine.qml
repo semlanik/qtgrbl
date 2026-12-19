@@ -94,7 +94,8 @@ PolicyStateMachine {
     }
 
     // M5 and M9 in the last $G. While Idle that is what GRBL drives: QtGrbl
-    // sends no override that changes the outputs without the modal state.
+    // sends no override that changes the outputs without the modal state, and the
+    // backend asks $G again when a report's A: shows other outputs.
     function accessoriesStopped() {
         const modal = engine.gcodeState
         return modal.isValid && modal.spindleState === GrblGCodeState.SpindleStop
