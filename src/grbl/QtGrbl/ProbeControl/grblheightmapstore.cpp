@@ -25,6 +25,8 @@
 
 #include "grblheightmapstore.h"
 
+#include "grblnumeric.h"
+
 #include <QCoreApplication>
 #include <QFile>
 #include <QJsonArray>
@@ -103,16 +105,15 @@ bool loadHeightMap(const QString &path, StoredHeightMap *stored, QString *error)
     };
     const double columns = number("columns");
     const double rows = number("rows");
-    // 54-59, or 591-593 for G59.1-G59.3 (grblHAL), as MachineSnapshot keeps it
-    // (the encoding of GrblParsers::wcsWord(), which test_probecontroller does
-    // not link).
+    // 54-59, or 591-593 for G59.1-G59.3 (grblHAL), as MachineSnapshot keeps it: a system
+    // Numeric::wcsWord() has a word for. The range check comes first so the cast is defined.
     const double wcs = number("coordinateSystem");
     if (parseError.error != QJsonParseError::NoError || !document.isObject()
         || number("version") != 1 || data.value("units") != "mm" || !std::isfinite(columns)
         || !std::isfinite(rows) || columns < 2 || rows < 2 || columns > HeightMap::MaximumVertices
         || rows > HeightMap::MaximumVertices || std::floor(columns) != columns
         || std::floor(rows) != rows || !std::isfinite(wcs) || std::floor(wcs) != wcs
-        || !((wcs >= 54 && wcs <= 59) || (wcs >= 591 && wcs <= 593)))
+        || wcs < 54 || wcs > 593 || Numeric::wcsWord(int(wcs)).isEmpty())
         return invalid();
     HeightMap candidate;
     if (!candidate.setRect({ number("x"), number("y"), number("width"), number("height") })

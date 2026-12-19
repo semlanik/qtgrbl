@@ -489,6 +489,9 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
         }
         return;
     }
+    // A tool change the rules accept (grblHAL); its T word is recorded with the others below.
+    if (hasM6)
+        ++statistics.toolChanges;
 
     // Modes first: G20/G21 and G90/G91 apply to the words of their own line.
     bool axisData = false; // G10, G43.1, G51, G92: the axis words are not a target.

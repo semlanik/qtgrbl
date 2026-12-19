@@ -36,6 +36,8 @@ namespace {
 // GRBL has the group (gcode.h MODAL_GROUP_*); grblHAL's extra groups follow the design.
 constexpr int NonModalGroup = 0;
 constexpr int MotionGroup = 1;
+// M6: grblHAL changes tools (it reports M6 in [GC:], research.md); GRBL 1.1 has no M6.
+constexpr int ToolChangeGroup = 6;
 constexpr int ToolLengthGroup = 8;
 constexpr int ReturnModeGroup = 10;
 constexpr int ScalingGroup = 11;
@@ -105,6 +107,7 @@ JobRules grblHalJobRules(const MachineIdentity &identity)
     for (const int code : unmodelled)
         rules.unmodelledCodes.insert(code);
     auto &m = rules.mModalGroups;
+    insert(m, { 60 }, ToolChangeGroup);
     insert(m, { 560 }, OverrideGroup);
     insert(m, { 620, 630, 640, 650, 660, 670, 680 }, OutputControlGroup);
     // E (M67/M68 value), H (G43 tool), Q (G64 tolerance, peck depth) and the extra axes.

@@ -139,6 +139,9 @@ constexpr std::array AlarmTexts = {
                QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Cycle failed to clear limit switch when pulling off. Try increasing pull-off setting or check wiring.") },
     CodeEntry{ QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Homing fail"),
                QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Could not find limit switch within search distance. Defined as `1.5 * max_travel` on search and `5 * pulloff` on locate phases.") },
+    // EXEC_ALARM_HOMING_FAIL_DUAL_APPROACH (grbl/system.h, doc/csv/alarm_codes_en_US.csv).
+    CodeEntry{ QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Homing fail"),
+               QT_TRANSLATE_NOOP("GrblAlarmCodeMapper", "Second dual axis limit switch failed to trigger within configured search distance after first. Try increasing trigger fail distance or check wiring.") },
 };
 // clang-format on
 

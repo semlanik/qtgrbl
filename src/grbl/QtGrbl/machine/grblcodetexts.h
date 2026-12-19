@@ -29,7 +29,7 @@
 
 namespace QtGrbl {
 
-// GRBL 1.1's error (1-38) and alarm (1-9) texts, translated when called (contexts
+// GRBL 1.1's error (1-38) and alarm (1-10) texts, translated when called (contexts
 // GrblErrorCodeMapper and GrblAlarmCodeMapper); nullopt for other codes.
 std::optional<CodeText> grblErrorText(int code);
 std::optional<CodeText> grblAlarmText(int code);

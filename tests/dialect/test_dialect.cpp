@@ -1625,11 +1625,12 @@ void DialectTest::grblDialectAlarmEffects()
 
 void DialectTest::grblDialectAlarmResetsController()
 {
-    // GrblSerial expects a banner after alarms 3 and 6-9.
+    // GrblSerial expects a banner after alarms 3 and 6-9; the firmware also resets after 10
+    // (limits.c: EXEC_ALARM_HOMING_FAIL_DUAL_APPROACH, then mc_reset()).
     const auto &dialect = grbl11Dialect();
-    for (const int code : { 3, 6, 7, 8, 9 })
+    for (const int code : { 3, 6, 7, 8, 9, 10 })
         QVERIFY2(dialect.alarmResetsController(code), QByteArray::number(code).constData());
-    for (const int code : { 0, 1, 2, 4, 5, 10, 11 })
+    for (const int code : { 0, 1, 2, 4, 5, 11 })
         QVERIFY2(!dialect.alarmResetsController(code), QByteArray::number(code).constData());
 }
 
@@ -1694,8 +1695,11 @@ void DialectTest::grblDialectCodeTexts()
     QVERIFY(alarm);
     QCOMPARE(alarm->message, QStringLiteral("Hard limit triggered"));
     QVERIFY(dialect.alarmText(9));
-    // GRBL 1.1 has alarms 1-9 only.
-    QVERIFY(!dialect.alarmText(10));
+    // GRBL 1.1h also has alarm 10, dual-axis homing (grbl/system.h); nothing above it.
+    const auto dual = dialect.alarmText(10);
+    QVERIFY(dual);
+    QCOMPARE(dual->message, QStringLiteral("Homing fail"));
+    QVERIFY(!dialect.alarmText(11));
 }
 
 // --- grblHAL -----------------------------------------------------------------------------

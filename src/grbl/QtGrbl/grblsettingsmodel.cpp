@@ -24,6 +24,8 @@
  */
 #include "grblsettingsmodel.h"
 
+#include "machine/grblparsers.h"
+
 #include "machine/grblbuiltinsettings.h"
 
 #include <QLocale>
@@ -358,11 +360,8 @@ QList<QByteArray> GrblSettingsModel::serialize(SerializeMode mode) const
 bool GrblSettingsModel::parseItemData(const QByteArray &data)
 {
     // The whole line: "$100=80.000", nothing before or after.
-    static const QRegularExpression settingRegex(QStringLiteral("^\\$(\\d{1,5})=(.*)$"));
-    const auto match = settingRegex.match(QString::fromUtf8(data.trimmed()));
-    if (!match.hasMatch())
-        return false;
-    return store({ match.captured(1).toInt(), match.captured(2) });
+    const auto setting = GrblParsers::parseSetting(data);
+    return setting && store(*setting);
 }
 
 void GrblSettingsModel::applySetting(const SettingValue &value)

@@ -342,7 +342,7 @@ void TestJobRules::grblHalAcceptsExtendedCodes()
 {
     const auto rules = grblHalJobRules(halIdentity());
     const QByteArrayList lines{ "G59.1",  "G59.2",  "G59.3", "G61.1", "G64",
-                                "G43 H1", "M62 P1", "G98",   "G99" };
+                                "G43 H1", "M62 P1", "G98",   "G99", "T2 M6" };
     for (const auto &line : lines) {
         const auto stats = statisticsOf(line, rules);
         QVERIFY2(stats.unsupportedLines == 0, line.constData());
@@ -351,6 +351,8 @@ void TestJobRules::grblHalAcceptsExtendedCodes()
     }
     // Groups still conflict: two systems on one line are one error.
     QCOMPARE(statisticsOf("G54 G59.1", rules).unsupportedLines, 1LL);
+    // grblHAL changes tools: M6 is counted as a tool change, not as unsupported.
+    QCOMPARE(statisticsOf("T2 M6", rules).toolChanges, 1LL);
 }
 
 // Canned cycles are accepted, counted as unmodelled, not as unsupported, and
