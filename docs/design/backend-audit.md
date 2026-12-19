@@ -18,7 +18,7 @@ The backend side (`grblcontroller.*` → `machine/grblfamilybackend.*`, `grblser
 | `grblengine.cpp` | max rates and travel inputs read `GrblSettingsModel::value(110…132)` | I7 | `setParameters(MachineParameters)` |
 | `JogControl/grbljogcontroller.cpp:43-64` | writes `$J=G21G91…`/`$J=G21G53…`; limits from `$130-$132` | I1 (`formatJog`), I7 | `JogRequest` + `MachineParameters` |
 | `JogControl/grblpositiontravel.cpp:101-114` | writes `$J=G21G53Z…F…` | I1, I7 | Travel-kind `JogRequest`s |
-| `grblconnection.{h,cpp}` | `attach(GrblSerial *)`, `GrblSerial::Status` | I7 | `attach(MachineBackend *)`, `TransportStatus` (equal values, `static_assert`) |
+| `grblconnection.{h,cpp}` | includes `grblserial.h`; `attach(GrblSerial *)`, `GrblSerial::Status` | I7 | `attach(MachineBackend *)`, `TransportStatus` (equal values, `static_assert`) |
 | `grblconsole.cpp:82-98` | classifies `?` and `<…>` itself | I7 (+ `tests/console`) | backend passes `isStatus` |
 | `src/grbl/main.cpp:58-72` | `GrblSerial::instance()`, wires serial ↔ console/engine | I7 | `MachineBackendHost` |
 | `JobControl/grblgcodestatistics.cpp:393-398`, `ProbeControl/grblgcodecompensator.cpp:140` | `grblJobLineRefused()`, `GrblLineBufferChars`, GRBL G/M whitelist | I3 | `JobRules`; `grblJobLineRefused()` stays as the GRBL-rules wrapper (`tests/jobfile`) |

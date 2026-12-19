@@ -53,7 +53,8 @@ public:
     virtual MachineState state(QByteArrayView name) const = 0;
     // The machine is paused with its motion planned: the line deadline waits (Hold, Door, Tool).
     virtual bool holdsMotion(QByteArrayView name, int subState) const = 0;
-    // A stop's hold has completed and a reset keeps the position (Hold:0, Tool).
+    // A stop's hold has completed and a reset keeps the position: Hold:0, Door:0/1, Check,
+    // Sleep (grblcontroller.cpp receiveStopResponse()), and grblHAL's Tool.
     virtual bool stoppedForReset(QByteArrayView name, int subState) const = 0;
     // Status fields and [GC:] words parsed silently as known but unused.
     virtual bool ignoresStatusField(QByteArrayView key) const = 0;
