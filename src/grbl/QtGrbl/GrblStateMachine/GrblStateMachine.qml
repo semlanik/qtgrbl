@@ -35,10 +35,11 @@ PolicyStateMachine {
     property var engine: GrblEngine
     property int portReadyDelay: 3000
     property int statusDelay: 1000
-    // Wave 0: declared for the tests; the identify state (plan I5) uses it.
     property int identifyDelay: 2000
-    property int settingsDelay: 1000
-    property int initializationTimeout: 10000
+    // Fallbacks: readSettings and identify advance as soon as the engine reports.
+    property int settingsDelay: 4000
+    // Bounds the fallbacks (3 + 1 + 2 + 4 s) with margin for the enumerations.
+    property int initializationTimeout: 15000
     property string connectionError: ""
     // $$ and $G postponed because GRBL could not answer them while connecting.
     property bool queriesDeferred: false
@@ -76,6 +77,20 @@ PolicyStateMachine {
         default:
             return false
         }
+    }
+
+    // $I needs IDLE or ALARM (grbl/system.c:173); Jog and Check answer only $$ and $G.
+    function acceptsIdentify() {
+        return engine.grblStatus.grblState === GrblStatus.Idle
+                || engine.grblStatus.grblState === GrblStatus.Alarm
+    }
+
+    // A controller connected while it could not answer $I is identified on reaching
+    // idle or alarm; the backend orders the queries.
+    function identifyLate() {
+        runDeferredQueries()
+        if (!engine.identified)
+            engine.identify()
     }
 
     // M5 and M9 in the last $G. While Idle that is what GRBL drives: QtGrbl
@@ -158,9 +173,15 @@ PolicyStateMachine {
             stateMachine: root
             onEntered: root.engine.subscribeStatusUpdate()
             DSM.SignalTransition {
+                targetState: identify
+                signal: root.engine.grblStatus.isValidChanged
+                guard: root.engine.grblStatus.isValid && root.acceptsIdentify()
+            }
+            DSM.SignalTransition {
                 targetState: readSettings
                 signal: root.engine.grblStatus.isValidChanged
-                guard: root.engine.grblStatus.isValid && root.acceptsQueries()
+                guard: root.engine.grblStatus.isValid && !root.acceptsIdentify()
+                       && root.acceptsQueries()
             }
             DSM.SignalTransition {
                 targetState: connected
@@ -175,10 +196,41 @@ PolicyStateMachine {
             }
         }
         PolicyState {
+            id: identify
+            name: "identify"
+            stateMachine: root
+            onEntered: {
+                if (!root.engine.identified)
+                    root.engine.identify()
+            }
+            // Identified already (a banner on port open) or at once: no identifiedChanged
+            // follows while this state listens.
+            DSM.SignalTransition {
+                targetState: readSettings
+                signal: identify.entered
+                guard: root.engine.identified
+            }
+            DSM.SignalTransition {
+                targetState: readSettings
+                signal: root.engine.identifiedChanged
+                guard: root.engine.identified
+            }
+            // The backend never holds the transport for $I: going on cannot wedge the queries.
+            DSM.TimeoutTransition {
+                targetState: readSettings
+                timeout: root.identifyDelay
+            }
+        }
+        PolicyState {
             id: readSettings
             name: "readSettings"
             stateMachine: root
             onEntered: root.engine.requestSettings()
+            DSM.SignalTransition {
+                targetState: readGCodeState
+                signal: root.engine.settingsLoadedChanged
+                guard: root.engine.settingsLoaded
+            }
             DSM.TimeoutTransition {
                 targetState: readGCodeState
                 timeout: root.settingsDelay
@@ -234,7 +286,7 @@ PolicyStateMachine {
                 name: "idle"
                 stateMachine: root
                 initialState: root.accessoriesStopped() ? accessoriesOff : accessoriesOn
-                onEntered: root.runDeferredQueries()
+                onEntered: root.identifyLate()
                 // Probing needs the spindle and coolant off. An unread modal
                 // state counts as on; its change to valid re-emits both signals.
                 PolicyState {
@@ -288,7 +340,7 @@ PolicyStateMachine {
                 id: alarm
                 name: "alarm"
                 stateMachine: root
-                onEntered: root.runDeferredQueries()
+                onEntered: root.identifyLate()
             }
             PolicyState {
                 id: door

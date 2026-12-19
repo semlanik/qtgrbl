@@ -42,7 +42,8 @@ public:
     Q_INVOKABLE QString getString(int errorCode) const;
     Q_INVOKABLE QString getDetails(int errorCode) const;
 
-    // Wave 0 stubs (plan I5): the dialect's own texts, then the connection's enumerated ones.
+    // The texts: the dialect's own (GRBL 1.1's while none is set), then the connection's
+    // enumerated ones ($EA), then "Unknown alarm".
     void setDialect(const QtGrbl::GrblDialect *dialect);
     void setDescriptions(const QtGrbl::CodeDescriptions &descriptions);
     void clearDescriptions();
@@ -50,6 +51,12 @@ public:
 signals:
     // The texts changed (dialect, descriptions or language): read them again.
     void changed();
+
+private:
+    std::optional<QtGrbl::CodeText> text(int code) const;
+
+    const QtGrbl::GrblDialect *m_dialect = nullptr;
+    QtGrbl::CodeDescriptions m_descriptions;
 };
 
 class QmlGrblAlarmCodeMapper : public QmlSingletoneBase<GrblAlarmCodeMapper>
