@@ -6,8 +6,9 @@ Source: `src/grbl/QtGrbl/GrblStateMachine/GrblStateMachine.qml`.
 
 ```text
 disconnected -> connecting: openPort -> portReady (3 s) -> readStatus (1 s)
-                                      -> readSettings (1 s)
+                                      -> identify (2 s) -> readSettings (4 s)
                                       -> readGCodeState -> connected
+                           readStatus (Jog/Check) -> readSettings
                            readStatus (Run/Hold/Door/Home/Sleep) -> connected
 connecting / connected -> disconnecting -> disconnected
 ```
@@ -20,17 +21,26 @@ a quick Connect, Cancel, Connect only the last request's outcome is announced
 `readStatus` polls status. A controller that was not reset on open may be busy:
 Hold/Door/Sleep suspend GRBL's line processing, Home blocks it and Run rejects
 `$$`. Then the machine connects at once with `queriesDeferred`, and `$$`/`$G` run on
-the first entry to idle/alarm/jog/check. Otherwise, or without a valid report by
-`statusDelay`, `readSettings` sends `$$`; `readGCodeState` sends `$G` and waits for
-modal-state validity. The existing 3 s controller startup and 1 s settings waits remain;
-a 10 s deadline bounds the complete handshake. Timeout closes the port and
+the first entry to idle/alarm/jog/check. Idle or Alarm (`acceptsIdentify()`:
+`$I` needs them, `system.c`) goes to `identify`, which calls `engine.identify()`
+and advances on `engine.identified` or after `identifyDelay` (2 s). Jog/Check
+skip it; `idle` and `alarm` entry call `identify()` later while not identified
+(`identifyLate()`, after the deferred queries). `readSettings` (also the
+`statusDelay` fallback without a valid report) asks for `$$` and advances on
+`engine.settingsLoaded` or after `settingsDelay` (4 s); `readGCodeState` asks
+for `$G` and waits for modal-state validity. QML only says what it wants: the
+backend orders the queries (`$I` and the enumerations first, see
+[Transport](transport.md#identification)), so a fallback cannot reorder them.
+A 15 s deadline bounds the complete handshake (3 + 1 + 2 + 4 s of fallbacks and
+the enumerations). Timeout closes the port and
 returns to disconnected, retaining `connectionError` for the last-error panel.
 Starting a new connection clears that error. Cancellation also works before
 an open result; disconnecting handles an already-closed port without waiting
 for a signal that will never arrive.
 
 Connecting and connected both handle unexpected connection loss. Connected
-entry starts status polling; exit clears settings and stops polling. Polling
+entry starts status polling; exit clears settings and stops polling. Any
+disconnect resets `identified`, `firmware` and `settingsLoaded`. Polling
 continues in Hold so front-panel resume and state changes remain observable.
 
 `stateForMachine()` maps Idle/Run/Alarm/Hold/Jog/Door/Check/Home/Sleep consistently
@@ -45,6 +55,24 @@ state (`GrblStatus::GrblState`), and the QML lifecycle state. They serve differe
 purposes and do not always transition together. The root's `serial`, `engine`
 and timing properties allow `tests/statemachine/` to exercise the actual QML
 component with fake I/O and shorter waits, without rewriting the state graph.
+
+## Firmware choice
+
+`BackendSelection` (`machine/backendselection.{h,cpp}`, QML singleton) holds the
+choice: `choices` (Auto, GRBL, grblHAL from `MachineBackendRegistry`), `selected`
+/ `selectedIndex` (saved in `appearance.ini` as `connection/backend`, default and
+unknown values `auto`), `detected` (display name of the identity's
+`detectedDialectId`, empty until identified, cleared on disconnect) and
+`mismatch` (a forced choice the controller contradicts: warning text, else
+empty). Setting it calls `setDialectChoice()` on the backend, which accepts it
+only while disconnected. The toolbar's `backendSelector` (`Main.qml`, 5 cells,
+left of `portSelector`) follows `StatePolicy.allowed: "disconnected"`; a mismatch
+colours it `Theme.redPencil`, shows the warning as its tooltip (a `HoverHandler`
+on its cell, since the disabled selector gets no hover) and writes it to the
+console once per connection. A forced choice wins over the detection: QtGrbl then
+follows the chosen dialect. `GrblEngine.firmware` ("grblHAL 1.1f") is not shown
+yet; it is empty for a compatibility-level grblHAL board (no `[FIRMWARE:]`) under
+a forced grblHAL choice. The choice labels are not translated.
 
 ## Control policies and UI composition
 
@@ -139,23 +167,34 @@ line, clears the filter and centres and marks that line among all lines.
 Below them, boxed like the G-code state panel ("File statistics", its note
 READING n%, ERROR, or NO FILE), are the scan's statistics (dashes while no file
 is scanned, each row capped at two wrapped lines with a tooltip for the full
-text), counted as `GrblController` would stream
-the file: commands, `$` lines, tools and M6, spindle, coolant, feed range,
+text), counted as the backend would stream
+the file under the `JobRules` in effect (the engine passes the backend's
+`capabilitiesChanged` rules to `GrblJobFile`, which re-scans when they differ;
+a scan keeps the rules it started with): commands, `$` lines, tools and M6, spindle, coolant, feed range,
 G0/G1/G2-3/G38/G4 counts, a rough run time (feed moves at their F, G4,
-G93; rapids at `GrblEngine.maxRates`, `$110`–`$112`, once read, otherwise
+G93; rapids at `GrblEngine.maxRates` (`MachineParameters`, `$110`–`$112`), once read, otherwise
 "+ rapids"; no acceleration; G0 summed per group of moves by axes moved
 and the furthest one, so sequential retracts and transits add up; "—" without
 timed moves), units and programmed X/Y/Z extents (end points,
-work coordinates, mm). A line GRBL 1.1h rejects (unsupported G/M codes such as
+work coordinates, mm). A line the rules reject (GRBL 1.1h: unsupported G/M codes such as
 M6, G81–G89, G41/G42, G43, G64; modal-group conflicts; repeated words; an
 explicit G2/G3/G38.x without axis words; arcs without an in-plane axis;
 negative F/N/P/S/T; T over 255) adds no moves or extents, and its modes
-(G90/G91, G20/G21, plane, motion) do not apply, as in GRBL, and is flagged in `jobWarnings` (M6 still updates the tool-change count
-and tool list so CAM intent stays visible; M7 stays accepted for `ENABLE_M7`
-builds). A file over the job limits (`GrblMaximumJobFileSize`,
-`GrblMaximumJobLines`) or with lines `GrblController` refuses
-(`grblJobLineRefused()` in `qtgrblcommon.h`: over GRBL's buffer, or a NUL byte)
-is flagged, since Start would refuse it. Only regular files are selected or
+(G90/G91, G20/G21, plane, motion) do not apply, as in GRBL, and is flagged in
+`jobWarnings`, which name the rules' `dialectName` (M6 still updates the
+tool-change count and tool list so CAM intent stays visible; M7 stays accepted
+for `ENABLE_M7` builds). grblHAL's rules (`machine/grbljobrules.cpp`) also accept
+G59.1–G59.3, G61.1/G64, G43, G98/G99, G50/G51, M6 (counted as a tool change),
+M56 and M62–M68, the letters E, H, Q and the identity's extra axes; G5/G5.1,
+G33, G73, G76 and G81–G89 are accepted but not modelled: such lines (and the
+axis-only lines of a canned cycle) count in `unmodelledLines`, a warning, and add
+no moves, times or extents. Known limits: a canned cycle leaves the tracked
+position unchanged; extra-axis words are accepted but not modelled. A file over
+the job limits (`GrblMaximumJobFileSize`, `GrblMaximumJobLines`) or with lines
+the backend refuses (`GrblParsers::jobLineRefused()`: over the rules'
+`lineLimit`, shown as `lineBufferChars`, or a NUL byte; `grblJobLineRefused()`
+in `qtgrblcommon.h` is its GRBL 1.1 wrapper) is flagged, since Start would
+refuse it. Only regular files are selected or
 scanned: a device or FIFO could block or never end. The scan and filter run in
 the background, one at a time (`GrblJobFile::startTask()`), tracked by explicit
 `ScanPhase` and `FilterPhase` enums; a new selection cancels the old within a
@@ -210,8 +249,11 @@ boxed views carry a `BlueprintSection` heading.
 
 ## Jogging
 
-`JogControl/grbljogcontroller.{h,cpp}` generates jogs formatted to three decimal
-places, with feed `F`. The direction buttons send relative `$J=G21G91` moves:
+`JogControl/grbljogcontroller.{h,cpp}` builds `JogRequest`s (Interactive kind),
+which the backend formats (`GrblParsers::formatJog()`) to three decimal places,
+with feed `F`. Its limits, feed default and report units come from
+`MachineParameters` (`setParameters()`), never from settings rows. The
+direction buttons send relative `$J=G21G91` moves:
 before homing, machine coordinates are only the power-up position (MPos 0). A
 button jog runs until released and covers the axis travel (settings
 130/131/132), or 10 mm while the travel is unknown. Once homed (a `$H`
@@ -226,16 +268,19 @@ a reboot (a startup banner no 0x18 of ours asked for, even while already in
 Alarm) clears it. These rules are one explicit state (`MachineReference` in
 `JogControl/grblmachinereference.h`: NotHomed, Homed, AlarmAnnounced,
 HomedInAlarm) moved by `nextMachineReference()`, whose whole state × event
-table `machineReferenceTransitions` tests. The controller's `GrblPositionTracker`
-holds that state and `$22`, fed by replies (status state names, `$22=` lines)
-and acknowledgements; the jog controller reads the engine's mirrors `homed()`
+table `machineReferenceTransitions` tests. The backend's `GrblPositionTracker`
+holds that state, fed by replies (status state names), acknowledgements and
+`MachineParameters::homingEnabled` (`$22` as the dialect reads it); which alarms
+keep the position is the dialect's `alarmEffect()` (GRBL 2, 4, 5; grblHAL also
+12–14; unknown codes lose it); the jog controller reads the engine's mirrors `homed()`
 and `homingEnabled()`.
 The margin is 1 mm, or a quarter of a travel shorter than 4 mm. It is measured from the reported
 MPos (converted from inches when `$13` is set); an axis already at that edge
 does not move. "Jog to" sends absolute `$J=G21G53` machine coordinates; the
 envelope limits it shows are negative travel and minus that margin (both 0 when the travel
-is 0 or unknown). Setting 25 supplies feed
-directly (fallback 250, also for `$25=0`: GRBL rejects F0). A "Jog to" field
+is 0 or unknown). The homing seek rate (`$25`) supplies the feed when it changes,
+so a typed feed stays until then (fallback 250, also for `$25=0` or unknown:
+GRBL rejects F0). A "Jog to" field
 with a group separator (`1,500`) is invalid, and the controller refuses a target
 that is not a plain number rather than read it as 0. "Jog to" is
 refused, and its button disabled, until `jog.limitsKnown` (all of `$130`–`$132`
@@ -246,7 +291,7 @@ setting yet.
 
 The jog panel permits both idle and jog, keeping pressed-button handling
 available while the machine jogs. `jogImpl()` permits Idle or Jog machine states
-as last shown and hands the line to `GrblEngine::sendJog()`; timing is
+as last shown and hands the request to `GrblEngine::sendJog()`; timing is
 `GrblJogSequencer`'s, in the hardware thread, which checks the state again.
 Targets are millimetres, so the jog selects G21; GRBL restores modal units after.
 `GrblJogSequencer` runs a per-jog state machine (`Idle`, `AwaitingAck`,
@@ -254,7 +299,7 @@ Targets are millimetres, so the jog selects G21; GRBL restores modal units after
 jog: in GRBL 1.1h, finishing a cancelled jog runs `st_reset() -> st_go_idle() ->
 delay_ms($1)` before setting `STATE_IDLE`, so a second `0x85` landing in that
 window leaves `EXEC_MOTION_CANCEL` to run in `STATE_IDLE` and traps GRBL in
-`protocol_exec_rt_suspend()`. `GrblController::jog()` refuses presses while
+`protocol_exec_rt_suspend()`. `GrblFamilyBackend::jog()` refuses presses while
 disconnected, owned by a session/stop, or in `Error`/`Alarm`/`Unknown` so an
 unaccepted line cannot leave the sequencer awaiting an `ok`. A release before
 the jog's `ok` withdraws the exact queued `$J=` line (e.g. behind a `G4` dwell)
