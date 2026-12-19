@@ -709,16 +709,22 @@ void TestBackend::engineMirrorsCodeDescriptions()
     CodeDescriptions halErrors;
     halErrors.insert(18, { QStringLiteral("Enumerated 18"), QStringLiteral("Details 18") });
     emit m_backend->connectedChanged(true);
+    errorsChanged.clear();
+    alarmsChanged.clear();
+    // The engine gives both mappers the identified dialect (setDialect() emits changed()).
     emit m_backend->identified(halIdentity(QStringLiteral("grblhal")), MachineCapabilities{});
+    QVERIFY(errorsChanged.size() >= 1);
+    QVERIFY(alarmsChanged.size() >= 1);
     emit m_backend->codesDescribed(halErrors, CodeDescriptions{});
     QCOMPARE(errors->getString(18), QStringLiteral("Enumerated 18"));
     QCOMPARE(errors->getDetails(18), QStringLiteral("Details 18"));
-    // GRBL's codes keep their translated text.
-    QCOMPARE(errors->getString(1), QStringLiteral("Expected command letter"));
 
-    // A disconnect goes back to GRBL 1.1's table without descriptions.
+    // A disconnect goes back to GRBL 1.1's table without descriptions: setDialect(nullptr),
+    // which also brings back GRBL's own texts (grblHAL's table is not consulted any more).
     emit m_backend->connectedChanged(false);
     QVERIFY(errors->getString(18) != QStringLiteral("Enumerated 18"));
+    QCOMPARE(errors->getString(1), QStringLiteral("Expected command letter"));
+    QCOMPARE(alarms->getString(1), QStringLiteral("Hard limit triggered"));
 }
 
 void TestBackend::engineDetachStopsRequests()

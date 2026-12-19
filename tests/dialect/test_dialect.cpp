@@ -473,7 +473,7 @@ void DialectTest::parseStatusGrblHalFieldsSilent()
     const auto status = GrblParsers::parseStatus(
             "<Idle|MPos:1.000,2.000,3.000,4.000|Bf:35,1023|Ln:12|FS:0,0|Pn:P"
             "|WCO:0.000,0.000,-1.000,0.000|Ov:100,100,100|A:T|MPG:0|H:1,7|D:0|Sc:|TLR:0"
-            "|FW:grblHAL|T:3>",
+            "|FW:grblHAL|T:3|AR>",
             localDialect());
     QCOMPARE(status.state, MachineState::Idle);
     QVERIFY(positionIs(status.machinePosition, 1, 2, 3));
@@ -550,7 +550,7 @@ void DialectTest::parseModalStateGrblHalWordsSilent()
     // grblHAL's extra words (research.md), ignored by the dialect, parse silently.
     QTest::failOnWarning(QRegularExpression(".*"));
     const auto state = GrblParsers::parseModalState(
-            "[GC:G2 G59.1 G17 G21 G90 G94 G40 G49 G98 G50 G92 M5 M8 T1 F300. S0.]",
+            "[GC:G2 G59.1 G17 G21 G90 G94 G40 G49 G98 G51:XYZ G92 M5 M8 T1 F300. S0.]",
             localDialect());
     QVERIFY(state);
     QVERIFY(state->valid);
