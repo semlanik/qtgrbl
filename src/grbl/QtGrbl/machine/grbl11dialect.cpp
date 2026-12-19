@@ -57,7 +57,7 @@ std::optional<double> number(const QHash<int, QString> &settings, int id)
 }
 
 // GRBL reports its flag settings as 0 or 1 (report.c report_util_uint8_setting()); anything
-// else is not GRBL's and reads as off, as GrblPositionTracker reads $22.
+// else is not GRBL's and reads as off (GrblPositionTracker used to ignore such a value).
 bool flag(const QHash<int, QString> &settings, int id)
 {
     return number(settings, id) == 1.0;
