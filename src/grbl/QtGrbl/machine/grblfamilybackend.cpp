@@ -108,6 +108,7 @@ GrblFamilyBackend::GrblFamilyBackend(QObject *parent)
       // Children all, so that moveToThread() takes them along.
       m_operationTimeout(this),
       m_silenceTimeout(this),
+      m_identifyTimeout(this),
       m_stopTimeout(this),
       m_statusTimer(this),
       m_serial(new GrblSerial(this)),
@@ -504,10 +505,12 @@ void GrblFamilyBackend::commandFinished(const QByteArray &command, bool success)
             m_identifyStep = IdentifyStep::Pending;
     } else if (m_identifyStep == IdentifyStep::Enumerations) {
         // A refused enumeration ends them with what was read; any other failure discarded
-        // them from the queue.
+        // them from the queue. An alarm fails the one it interrupts: all of them are read
+        // again once unlocked, as an interrupted $I is.
         const bool enumeration = !m_enumerations.isEmpty()
                 && command.trimmed() == m_enumerations.constFirst();
-        if (enumeration) {
+        const bool interrupted = !success && m_serial->status() == GrblSerial::Status::Alarm;
+        if (enumeration && !interrupted) {
             m_enumerations.removeFirst();
             if (!success || m_enumerations.isEmpty())
                 finishEnumerations();

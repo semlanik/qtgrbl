@@ -114,6 +114,7 @@ private slots:
     void grblRebootIdentifiesBeforeRefresh();
     void grblIdentifyLostReplyFallsBack();
     void grblIdentifyAlarmRetries();
+    void grblHalEnumerationAlarmRetries();
 
     void grblHalConnectOrder();
     void grblHalIdentifiesInAlarm();
@@ -400,6 +401,32 @@ void TestBackendIntegration::grblIdentifyAlarmRetries()
     QTRY_COMPARE_WITH_TIMEOUT(identified.size(), 1, Timeout);
     QCOMPARE(lastArgument<MachineIdentity>(identified).dialectId, QStringLiteral("grblhal"));
     QCOMPARE(m_fake->commands.first(), QByteArray("$I"));
+}
+
+// An alarm during $ES publishes nothing of the interrupted enumerations; once unlocked they
+// are all read again.
+void TestBackendIntegration::grblHalEnumerationAlarmRetries()
+{
+    m_fake->dialect = SimulatedGrbl::Dialect::GrblHal;
+    m_fake->heldReplies = { "$ES" };
+    QSignalSpy codes(m_backend, &MachineBackend::codesDescribed);
+    QSignalSpy described(m_backend, &MachineBackend::settingsDescribed);
+    CHECKED(openPort());
+    CHECKED(handshake());
+    QTRY_VERIFY_WITH_TIMEOUT(m_fake->commands.contains("$ES"), Timeout);
+    const auto describedBefore = described.size();
+    m_fake->raiseAlarm(1);
+    QTRY_COMPARE_WITH_TIMEOUT(m_backend->transportStatus(), TransportStatus::Alarm, Timeout);
+    QTest::qWait(Settle);
+    QVERIFY(codes.isEmpty());
+    QCOMPARE(described.size(), describedBefore);
+    m_fake->heldReplies.clear();
+    m_fake->commands.clear();
+    m_backend->clearAlarm(); // The user's unlock: a reset, then its banner.
+    QTRY_COMPARE_WITH_TIMEOUT(codes.size(), 1, Timeout);
+    QTRY_VERIFY_WITH_TIMEOUT(described.size() > describedBefore, Timeout);
+    QVERIFY(m_fake->commands.contains("$EA"));
+    QVERIFY(m_fake->commands.contains("$ES"));
 }
 
 // grblHAL without a banner: $I, the three enumerations, $ES, $$, $G, each once, even when
