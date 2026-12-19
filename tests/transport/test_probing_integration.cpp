@@ -23,272 +23,41 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
+#include "../support/simulatedgrbl.h"
 #include "../testsupport.h"
 #include "ProbeControl/grblheightmapsurface.h"
+#include "backendselection.h"
 #include "grblalarmcodemapper.h"
 #include "grblconnection.h"
 #include "grblengine.h"
 #include "grblerrorcodemapper.h"
+#include "grblfamilybackend.h"
 #include "grblmachinereference.h"
 #include "grblserial.h"
+#include "machinebackendhost.h"
 #include <QFile>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSocketNotifier>
 #include <QStandardPaths>
 #include <QSemaphore>
 #include <QThread>
 #include <QTemporaryDir>
 #include <QtTest>
-#include <fcntl.h>
-#include <limits>
 #include <memory>
-#include <pty.h>
-#include <unistd.h>
 
 using namespace QtGrbl;
 namespace {
+// The transport of the test's engine (init()).
+GrblSerial *testSerial = nullptr;
 // A line as GRBL sends it: through the transport's reply signal, so the
 // controller side (stop, jogs, position tracker) and the models see it.
 void report(const QByteArray &line)
 {
-    emit GrblSerial::instance()->replyReceived(GrblResponse(line));
+    emit testSerial->replyReceived(GrblResponse(line));
 }
 } // namespace
-class SimulatedGrbl : public QObject
-{
-public:
-    SimulatedGrbl()
-    {
-        char name[256]{ };
-        int slave = -1;
-        if (openpty(&master, &slave, name, nullptr, nullptr) != 0)
-            return;
-        portName = QString::fromLocal8Bit(name);
-        ::close(slave);
-        fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK);
-        notifier = std::make_unique<QSocketNotifier>(master, QSocketNotifier::Read);
-        connect(notifier.get(), &QSocketNotifier::activated, this, [this] { readInput(); });
-    }
-    ~SimulatedGrbl()
-    {
-        notifier.reset();
-        if (master >= 0)
-            ::close(master);
-    }
-    void reply(const QByteArray &data)
-    {
-        const auto written = ::write(master, data.constData(), size_t(data.size()));
-        Q_ASSERT(written == data.size());
-    }
-    void releaseBarrier()
-    {
-        pauseBarrier = false;
-        reply("ok\r\n");
-    }
-    void acknowledgeProbe()
-    {
-        pauseProbe = false;
-        reply("ok\r\n");
-    }
-    QString portName;
-    QByteArrayList commands;
-    Numeric::Position position{ 0, 0, 5 };
-    bool pauseProbe = false;
-    bool failProbe = false;
-    bool respond = true;
-    bool pauseBarrier = false;
-    int barriers = 0;
-    int resetCount = 0;
-    int probes = 0;
-    int jogCancels = 0;
-    int feedHolds = 0;
-    bool held = false;
-    // Find Z 0: the surface at this machine Z; a probe already touching
-    // raises ALARM:4, one that does not reach the surface ALARM:5.
-    double surfaceMz = 33.5;
-    bool probeTouching = false;
-    int zeroProbes = 0;
-    int descents = 0; // G38.3 lines.
-    // The spindle and coolant words of the $G report.
-    QByteArray accessories = "M5 M9";
-    // $J= lines: each reports Jog, then moves to its target and reports Idle.
-    // Jogs past the first completeJogs stay in Jog; a zero-length jog never
-    // reports Jog (GRBL plans no motion). The first staleReports polls after
-    // each jog still say Idle at the old position, as a report in flight
-    // before its ok would (holdJogOk: GRBL sets Jog before the ok).
-    QByteArrayList jogLines;
-    int completeJogs = std::numeric_limits<int>::max();
-    int staleReports = 0;
-    bool holdJogOk = false; // The test sends the ok of the next $J=.
-    int staleServed = 0;
-    int jogReports = 0;
-    bool jogging = false;
-    Numeric::Position jogTarget{ };
-    // $13=1: $$ says so, and the status and $# reports are in inches (the
-    // positions only; jogs and probes still take mm).
-    bool inches = false;
-    // More $$ lines, e.g. the max rates $110-$112.
-    QByteArray settings;
-
-private:
-    void readInput()
-    {
-        char bytes[4096];
-        ssize_t count;
-        while ((count = ::read(master, bytes, sizeof(bytes))) > 0)
-            for (ssize_t i = 0; i < count; ++i) {
-                char c = bytes[i];
-                if (c == '?') {
-                    if (respond)
-                        reportStatus();
-                } else if (c == '\x18') {
-                    ++resetCount;
-                    held = false;
-                    pending.clear();
-                    reply("Grbl 1.1h ['$' for help]\r\n");
-                } else if (c == '\x85') {
-                    ++jogCancels;
-                    jogging = false; // Stops where it is.
-                } else if (c == '!' || c == '~') {
-                    held = c == '!'; // A feed hold reports Hold:0 until resumed or reset.
-                    feedHolds += held;
-                } else if (c == '\n') {
-                    const auto command = pending.trimmed();
-                    pending.clear();
-                    execute(command);
-                } else if (c != '\r') {
-                    pending += c;
-                }
-            }
-    }
-    void reportStatus()
-    {
-        QByteArray state = held ? "Hold:0" : "Idle";
-        if (jogging && staleLeft > 0) {
-            --staleLeft;
-            ++staleServed;
-        } else if (jogging) {
-            state = "Jog";
-            ++jogReports;
-            if (jogLines.size() <= completeJogs) {
-                jogging = false;
-                // Reports Jog from where it was, then arrives.
-                reply(statusLine(state));
-                position = jogTarget;
-                return;
-            }
-        }
-        reply(statusLine(state));
-    }
-    QByteArray reported(double mm) const { return TestSupport::number(inches ? mm / 25.4 : mm); }
-    QByteArray statusLine(const QByteArray &state) const
-    {
-        return "<" + state + "|MPos:" + reported(position[0] + 10) + ","
-            + reported(position[1] - 20) + "," + reported(position[2] + 30) + "|WCO:"
-            + reported(10) + "," + reported(-20) + "," + reported(30) + "|FS:0,0>\r\n";
-    }
-    void execute(const QByteArray &line)
-    {
-        commands.append(line);
-        if (!respond)
-            return;
-        if (line == "$$") {
-            reply(settings + (inches ? "$13=1\r\nok\r\n" : "$13=0\r\nok\r\n"));
-        } else if (line == "$G") {
-            reply("[GC:G0 G54 G17 G21 G90 G94 " + accessories + " T0 F120 S0]\r\nok\r\n");
-        } else if (line == "$#") {
-            reply("[G54:" + reported(10) + "," + reported(-20) + "," + reported(30)
-                  + "]\r\n[G92:0,0,0]\r\n[TLO:0]\r\n[PRB:0,0,0:0]\r\nok\r\n");
-        } else if (line == "G4 P0") {
-            ++barriers;
-            if (!pauseBarrier)
-                reply("ok\r\n");
-        } else if (line.startsWith("G91 G38.2")) {
-            ++probes;
-            ++zeroProbes;
-            const double start = position[2] + 30;
-            const double target = start + TestSupport::word(line, 'Z');
-            const auto machineXY = TestSupport::number(position[0] + 10) + ","
-                + TestSupport::number(position[1] - 20) + ",";
-            if (probeTouching) {
-                reply("ALARM:4\r\n");
-                return;
-            }
-            if (target > surfaceMz) {
-                position[2] = target - 30;
-                // motion_control.c reports the alarm before the probe result.
-                reply("ALARM:5\r\n[PRB:" + machineXY + TestSupport::number(target) + ":0]\r\n");
-                return;
-            }
-            position[2] = surfaceMz - 30 - 0.05; // Stops a little past the contact.
-            reply("[PRB:" + machineXY + TestSupport::number(surfaceMz) + ":1]\r\n");
-            if (!pauseProbe)
-                reply("ok\r\n");
-        } else if (line.startsWith("$J=")) {
-            // Machine targets (G53); the WCO is (10, -20, 30).
-            static constexpr Numeric::Position Offset{ 10, -20, 30 };
-            jogLines.append(line);
-            for (int axis = 0; axis < 3; ++axis) {
-                const double machine = position[axis] + Offset[axis];
-                jogTarget[axis] = TestSupport::word(line, "XYZ"[axis], machine) - Offset[axis];
-            }
-            jogging = jogTarget != position;
-            staleLeft = staleReports;
-            if (!holdJogOk)
-                reply("ok\r\n");
-        } else if (line.startsWith("G90 G38.3")) {
-            // Find Z 0's descent to an approach height, in work Z (G54 Z 30):
-            // it stops on the surface if that is in the way. GRBL always
-            // reports the probe, then acknowledges (motion_control.c).
-            ++descents;
-            const double target = TestSupport::word(line, 'Z') + 30;
-            const auto machineXY = TestSupport::number(position[0] + 10) + ","
-                + TestSupport::number(position[1] - 20) + ",";
-            if (probeTouching) {
-                reply("ALARM:4\r\n");
-                return;
-            }
-            if (pauseProbe)
-                return;
-            if (surfaceMz >= target && surfaceMz <= position[2] + 30) {
-                position[2] = surfaceMz - 30;
-                reply("[PRB:" + machineXY + TestSupport::number(surfaceMz) + ":1]\r\nok\r\n");
-                return;
-            }
-            position[2] = target - 30;
-            reply("[PRB:" + machineXY + TestSupport::number(target) + ":0]\r\nok\r\n");
-        } else if (line.startsWith("G90 G53 G0 Z")) {
-            position[2] = TestSupport::word(line, 'Z') - 30;
-            reply("ok\r\n");
-        } else if (line.startsWith("G38.2")) {
-            ++probes;
-            if (failProbe) {
-                reply("ALARM:5\r\n[PRB:0,0,0:0]\r\n");
-                return;
-            }
-            position[2] = TestSupport::plane(position[0], position[1]);
-            reply("[PRB:" + TestSupport::number(position[0] + 10) + ","
-                  + TestSupport::number(position[1] - 20) + ","
-                  + TestSupport::number(position[2] + 30) + ":1]\r\n");
-            if (!pauseProbe)
-                reply("ok\r\n");
-        } else {
-            if (line.startsWith("G0 ") || line.startsWith("G1 ")) {
-                for (int axis = 0; axis < 3; ++axis)
-                    position[axis] = TestSupport::word(line, "XYZ"[axis], position[axis]);
-            }
-            reply("ok\r\n");
-        }
-    }
-    int master = -1;
-    std::unique_ptr<QSocketNotifier> notifier;
-    QByteArray pending;
-    int staleLeft = 0;
-};
-
 class TestProbingIntegration : public QObject
 {
     Q_OBJECT
@@ -386,6 +155,8 @@ private:
         TestSupport::foundZero(*m_engine->probe(), QtGrbl::Numeric::Position{ 10, -20, 30 });
         m_engine->startProbing();
     }
+    // The host's backend, which drives m_engine.
+    GrblFamilyBackend *backend() const { return TestSupport::familyBackend(*m_host); }
     // A one-line job left running at its closing G4 P0, on the test clock.
     void startHeldJob();
     void jogLeft();
@@ -397,6 +168,7 @@ private:
                        bool inches = false);
     std::unique_ptr<SimulatedGrbl> m_fake;
     std::unique_ptr<GrblEngine> m_engine;
+    std::unique_ptr<MachineBackendHost> m_host; // Not threaded; its backend drives m_engine.
     GrblSerial *m_serial = nullptr;
     QTemporaryDir m_directory;
     qint64 m_now = 0; // The engine's clock, ms.
@@ -405,12 +177,17 @@ void TestProbingIntegration::init()
 {
     m_fake = std::make_unique<SimulatedGrbl>();
     QVERIFY2(!m_fake->portName.isEmpty(), "Unable to create local PTY simulator");
-    m_serial = GrblSerial::instance();
-    QVERIFY(m_serial->connectPortName(m_fake->portName));
     m_engine = std::make_unique<GrblEngine>();
+    // Auto, whatever the user's saved firmware choice.
+    BackendSelection::instance()->setSettingsPath(m_directory.filePath("appearance.ini"));
+    m_host = std::make_unique<MachineBackendHost>();
+    m_host->setFacades(m_engine.get(), nullptr, nullptr);
+    m_host->start(std::make_unique<GrblFamilyBackend>(), false);
+    m_serial = TestSupport::serial(*m_host);
+    testSerial = m_serial;
+    QVERIFY(m_serial->connectPortName(m_fake->portName));
     m_now = 0;
     m_engine->setClockForTest([this] { return m_now; });
-    m_engine->attach(m_serial);
     m_engine->probe()->clear();
     QVERIFY(m_engine->probe()->configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
 }
@@ -420,7 +197,10 @@ void TestProbingIntegration::cleanup()
         m_engine->cancelOperation();
     if (m_serial)
         m_serial->disconnectPort();
+    m_host.reset();
     m_engine.reset();
+    m_serial = nullptr;
+    testSerial = nullptr;
     m_fake.reset();
 }
 void TestProbingIntegration::probeStoreCompensate()
@@ -450,7 +230,7 @@ void TestProbingIntegration::probeStoreCompensate()
     file.close();
     m_engine->setFilePath(QUrl::fromLocalFile(filePath).toString());
     const auto previous = m_fake->commands.size();
-    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
+    QSignalSpy estimate(backend(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 2, 5000);
     QVERIFY2(m_engine->error().isEmpty(), qPrintable(m_engine->error()));
@@ -738,6 +518,11 @@ void TestProbingIntegration::jogToRefusesGroupedNumber()
 {
     for (const char *line : { "$130=200.000", "$131=200.000", "$132=200.000" })
         m_engine->settings()->parseItemData(line);
+    // The same limits as the backend reports them (MachineParameters replaces the
+    // settings-model lookups).
+    MachineParameters parameters;
+    parameters.maxTravel = { 200, 200, 200 };
+    m_engine->setParameters(parameters);
     report("<Idle|MPos:-10,-10,-10|FS:0,0>\r\n");
     QVERIFY(m_engine->jog()->limitsKnown());
     m_fake->commands.clear();
@@ -968,7 +753,7 @@ void TestProbingIntegration::refusedStartKeepsActiveJob()
     m_engine->setFilePath(QUrl::fromLocalFile(first).toString());
     m_engine->start();
     QVERIFY(m_engine->busy());
-    m_engine->controller()->startFile(second, 1.0);
+    backend()->startFile(second, 1.0);
     QCOMPARE(m_engine->error(), QString("An operation is already active"));
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
     QVERIFY(m_fake->commands.contains("G1X2Y1F120"));
@@ -991,7 +776,7 @@ void TestProbingIntegration::jobProgressWeightedByTime()
     file.write(program);
     file.close();
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
+    QSignalSpy estimate(backend(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
@@ -1019,7 +804,7 @@ void TestProbingIntegration::shortJobProgressReachesOne()
     file.write("G21 G90 G94 F600\nG1 X1\nG1 X2\nG1 X3\nG1 X4\n");
     file.close();
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
+    QSignalSpy estimate(backend(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
@@ -1042,7 +827,7 @@ void TestProbingIntegration::jobEstimateTimesRapids()
     file.write("G21 G90\nG0 X10\nG0 X0\n");
     file.close();
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
+    QSignalSpy estimate(backend(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
@@ -1062,7 +847,7 @@ void TestProbingIntegration::hugeEstimateKeepsProgressFinite()
     file.write("G21\n" + dwell.repeated(40));
     file.close();
     QSignalSpy complete(m_engine.get(), &GrblEngine::operationCompleted);
-    QSignalSpy estimate(m_engine->controller(), &GrblController::jobEstimateChanged);
+    QSignalSpy estimate(backend(), &GrblFamilyBackend::jobEstimateChanged);
     m_engine->setFilePath(QUrl::fromLocalFile(path).toString());
     m_engine->start();
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
@@ -1148,7 +933,7 @@ void TestProbingIntegration::elapsedRunsWithActivity()
 void TestProbingIntegration::remainingFromMeasuredSpeed()
 {
     startHeldJob();
-    emit m_engine->controller()->jobEstimateChanged(10, 100);
+    emit backend()->jobEstimateChanged(10, 100);
     m_now += 40000;
     QVERIFY(qAbs(m_engine->remainingSeconds() - 360) < 1e-6);
 }
@@ -1158,16 +943,16 @@ void TestProbingIntegration::remainingFromMeasuredSpeed()
 void TestProbingIntegration::remainingWaitsForMeasuredTime()
 {
     startHeldJob();
-    emit m_engine->controller()->jobEstimateChanged(0, 100);
+    emit backend()->jobEstimateChanged(0, 100);
     m_now += 60000;
     QCOMPARE(m_engine->remainingSeconds(), -1.0);
-    emit m_engine->controller()->jobEstimateChanged(1, 100);
+    emit backend()->jobEstimateChanged(1, 100);
     QCOMPARE(m_engine->remainingSeconds(), -1.0);
     m_fake->releaseBarrier();
     QTRY_VERIFY_WITH_TIMEOUT(!m_engine->busy(), 5000);
     m_fake->barriers = 0;
     startHeldJob();
-    emit m_engine->controller()->jobEstimateChanged(10, 100);
+    emit backend()->jobEstimateChanged(10, 100);
     m_now += 20000;
     QCOMPARE(m_engine->remainingSeconds(), -1.0);
 }
@@ -1176,7 +961,7 @@ void TestProbingIntegration::remainingWaitsForMeasuredTime()
 void TestProbingIntegration::holdTimeExcludedFromFactor()
 {
     startHeldJob();
-    emit m_engine->controller()->jobEstimateChanged(10, 100);
+    emit backend()->jobEstimateChanged(10, 100);
     m_now += 40000;
     m_engine->hold();
     QTRY_COMPARE_WITH_TIMEOUT(m_engine->grblStatus()->grblState(), GrblStatus::GrblState::Hold,
@@ -1241,7 +1026,7 @@ void TestProbingIntegration::noExtraJogAfterHoldStopReset()
         m_engine->stop();
         report("<Idle|MPos:0,0,0|FS:0,0>\r\n");
         QTRY_COMPARE_WITH_TIMEOUT(banners, 1, 2000);
-        QTRY_VERIFY_WITH_TIMEOUT(!m_engine->controller()->stopping(), 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend()->stopping(), 2000);
     } else {
         m_engine->reset();
         QTRY_COMPARE_WITH_TIMEOUT(banners, 1, 2000);
@@ -1633,7 +1418,7 @@ void TestProbingIntegration::configureJog(bool softLimits)
          { QByteArray("$130=200.000"), QByteArray("$131=200.000"), QByteArray("$132=50.000"),
            QByteArray("$22=1"), QByteArray(softLimits ? "$20=1" : "$20=0") }) {
         // As GRBL's $$ reply: the jog limits and the position tracker read it.
-        emit GrblSerial::instance()->replyReceived(GrblResponse(line + "\r\n"));
+        emit m_serial->replyReceived(GrblResponse(line + "\r\n"));
     }
 }
 void TestProbingIntegration::jogKeepsHomingThroughProbeAlarm_data()
@@ -1862,13 +1647,12 @@ void TestProbingIntegration::jogKeepsHomingThroughOwnReset()
 void TestProbingIntegration::runsInHardwareThread()
 {
     QThread hardware;
-    auto *controller = m_engine->controller();
+    auto *controller = backend();
     auto *serial = m_serial;
     // As main.cpp: the GUI side reads the transport's state while both share
     // a thread.
     auto *port = GrblConnection::instance();
-    port->attach(serial);
-    serial->moveToThread(&hardware);
+    port->attach(controller);
     controller->moveToThread(&hardware);
     hardware.start();
     bool joined = false;
@@ -1878,10 +1662,7 @@ void TestProbingIntegration::runsInHardwareThread()
         auto *main = QThread::currentThread();
         QMetaObject::invokeMethod(
                 controller,
-                [serial, controller, main] {
-                    serial->moveToThread(main);
-                    controller->moveToThread(main);
-                },
+                [controller, main] { controller->moveToThread(main); },
                 Qt::BlockingQueuedConnection);
         hardware.quit();
         hardware.wait();
@@ -1946,24 +1727,20 @@ void TestProbingIntegration::cancelledConnectNotAnnounced()
 {
     m_serial->disconnectPort();
     auto *port = GrblConnection::instance();
-    port->attach(m_serial);
+    port->attach(backend());
     QVERIFY(!port->isConnected());
     // The engine's controller follows the transport: both move, as in
     // main.cpp, or the controller would read the port from this thread.
     QThread hardware;
     auto *serial = m_serial;
-    auto *controller = m_engine->controller();
-    serial->moveToThread(&hardware);
+    auto *controller = backend();
     controller->moveToThread(&hardware);
     hardware.start();
     const auto join = qScopeGuard([&] {
         auto *main = QThread::currentThread();
         QMetaObject::invokeMethod(
                 serial,
-                [serial, controller, main] {
-                    serial->moveToThread(main);
-                    controller->moveToThread(main);
-                },
+                [controller, main] { controller->moveToThread(main); },
                 Qt::BlockingQueuedConnection);
         hardware.quit();
         hardware.wait();
@@ -1997,7 +1774,7 @@ void TestProbingIntegration::prepareTravel(double x, double y, double z, bool ho
     for (const QByteArray line : { QByteArray("$110=3000.000"), QByteArray("$111=2000.000"),
                                    QByteArray("$112=500.000"), QByteArray("$23=0"),
                                    QByteArray(inches ? "$13=1" : "$13=0") }) {
-        emit GrblSerial::instance()->replyReceived(GrblResponse(line + "\r\n"));
+        emit m_serial->replyReceived(GrblResponse(line + "\r\n"));
     }
     if (home) {
         m_serial->sendCommand(QByteArray("$H"));
@@ -2319,7 +2096,7 @@ void TestProbingIntegration::travelErrorFollowsPlanner()
     m_engine->probe()->setSafeZ(clearance);
     QVERIFY2(m_engine->travelError(0).isEmpty(), qPrintable(m_engine->travelError(0)));
     changed.clear();
-    emit GrblSerial::instance()->replyReceived(GrblResponse(QByteArray("$23=4\r\n")));
+    emit m_serial->replyReceived(GrblResponse(QByteArray("$23=4\r\n")));
     QTRY_VERIFY(changed.size() > 0);
     QVERIFY2(m_engine->travelError(0).contains("home upward"), qPrintable(m_engine->travelError(0)));
 }

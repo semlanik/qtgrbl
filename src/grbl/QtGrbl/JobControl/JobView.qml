@@ -183,16 +183,23 @@ Column {
                               .arg(root.size(root.stats.maximumFileSize)).arg(root.stats.maximumCommands))
             }
             if (root.stats.refusedLines > 0) {
-                warnings.push(qsTr("%n line(s) longer than GRBL's %1-character buffer or holding NUL bytes: Start will refuse the file.",
-                                   "", root.stats.refusedLines).arg(root.stats.lineBufferChars))
+                warnings.push(qsTr("%n line(s) longer than %1's %2-character buffer or holding NUL bytes: Start will refuse the file.",
+                                   "", root.stats.refusedLines)
+                              .arg(root.stats.dialectName).arg(root.stats.lineBufferChars))
             }
             if (root.stats.unsupportedLines > 0) {
                 const examples = root.stats.unsupportedCommands.join(", ")
                 warnings.push(examples.length
-                              ? qsTr("%n line(s) GRBL 1.1 does not support (%1): the job will stop there.",
-                                     "", root.stats.unsupportedLines).arg(examples)
-                              : qsTr("%n line(s) GRBL 1.1 rejects: the job will stop there.",
-                                     "", root.stats.unsupportedLines))
+                              ? qsTr("%n line(s) %1 does not support (%2): the job will stop there.",
+                                     "", root.stats.unsupportedLines)
+                                .arg(root.stats.dialectName).arg(examples)
+                              : qsTr("%n line(s) %1 rejects: the job will stop there.",
+                                     "", root.stats.unsupportedLines).arg(root.stats.dialectName))
+            }
+            // Not an error: the job runs them, the figures below leave them out.
+            if (root.stats.unmodelledLines > 0) {
+                warnings.push(qsTr("%n line(s) such as canned cycles are not in the extents and times.",
+                                   "", root.stats.unmodelledLines))
             }
             return warnings.join("\n")
         }

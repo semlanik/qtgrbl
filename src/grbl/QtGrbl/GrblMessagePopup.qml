@@ -61,11 +61,19 @@ GrblPopup {
         }
     }
 
-    // The texts are set when shown: show them again in a new language.
+    // The texts are set when shown: show them again when they change (a new language, the
+    // controller's dialect or its enumerated texts arriving late).
     Connections {
-        target: GrblLanguage
-        function onLanguageChanged() {
-            if (root.shown !== "")
+        target: GrblAlarmCodeMapper
+        function onChanged() {
+            if (root.shown === "alarm")
+                root.show(root.shown)
+        }
+    }
+    Connections {
+        target: GrblErrorCodeMapper
+        function onChanged() {
+            if (root.shown === "error")
                 root.show(root.shown)
         }
     }

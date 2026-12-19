@@ -28,6 +28,7 @@ import QtQuick.Controls
 Item {
     id: root
     property alias validator: valueField.validator
+    property alias echoMode: valueField.echoMode
     property alias unit: unitLabel.text
     property alias name: nameLabel.text
     property alias value: valueField.text

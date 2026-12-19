@@ -28,9 +28,11 @@
 #include "grblheightmap.h"
 #include "grblheightmapstore.h"
 #include "grblmachinesnapshot.h"
-#include "grblprobesession.h"
+#include "grblprobetypes.h"
+#include "../machine/probesession.h"
 #include <QObject>
 #include <QPointF>
+#include <QPointer>
 #include <QUrl>
 #include <QtQmlIntegration>
 
@@ -69,12 +71,13 @@ class GrblProbeController : public QObject
     Q_PROPERTY(bool zeroFound READ zeroFound NOTIFY zeroFoundChanged)
 public:
     using ZeroReference = ProbeZeroReference;
-    static constexpr double ZeroCheckTolerance = GrblProbeSession::ZeroCheckTolerance;
+    static constexpr double ZeroCheckTolerance = ProbeZeroCheckTolerance;
 
     explicit GrblProbeController(QObject *parent = nullptr);
-    // Mirrors the session's state and sends it this controller's requests.
-    // Either may live in another thread.
-    void attach(GrblProbeSession *session);
+    // Mirrors the session's state and sends it this controller's requests,
+    // instead of the previous session's. Either may live in another thread.
+    // nullptr: the backend cannot probe; nothing is heard or asked.
+    void attach(QtGrbl::ProbeSession *session);
 
     QRectF dimentions() const { return m_settings.rect; }
     void setDimentions(const QRectF &rect);
@@ -172,5 +175,6 @@ private:
     ZeroReference m_zeroReference;
     int m_samples = 0;
     QString m_error;
+    QPointer<ProbeSession> m_session;
 };
 } // namespace QtGrbl

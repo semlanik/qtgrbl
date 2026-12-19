@@ -24,6 +24,7 @@
  */
 
 #include "grblgcodecompensator.h"
+#include "../machine/grblparsers.h"
 #include "qtgrblcommon.h"
 
 #include <QCoreApplication>
@@ -97,6 +98,20 @@ bool words(const QByteArray &raw, std::vector<Word> &result, QString &error)
     return true;
 }
 
+// The coordinate system a G code selects (54-59, 591-593 for G59.1-G59.3, as
+// MachineSnapshot::coordinateSystem), or 0 if it selects none. G54-G59 exist
+// on every GRBL; G59.1-G59.3 (grblHAL) only when the rules' G table has them.
+int coordinateSystem(double code, const JobRules &rules)
+{
+    if (code >= 54 && code <= 59 && code == int(code))
+        return int(code);
+    const double tenths = std::round(code * 10);
+    if (!(std::abs(code * 10 - tenths) < 1e-6) || !(tenths >= 591 && tenths <= 593))
+        return 0;
+    const int system = int(tenths);
+    return rules.gModalGroups.contains(system) ? system : 0;
+}
+
 double distance(const Position &a, const Position &b)
 {
     return std::hypot(std::hypot(a[0] - b[0], a[1] - b[1]), a[2] - b[2]);
@@ -137,7 +152,7 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
     auto append = [&](const QByteArray &line) {
         if (line.isEmpty())
             return true;
-        if (grblJobLineRefused(line, grblLine(line))
+        if (GrblParsers::jobLineRefused(line, grblLine(line), opt.rules)
             || generated.size() >= opt.maximumOutputLines)
             return false;
         generated.append(line);
@@ -261,8 +276,10 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
             } else if (code == 4) {
                 mask = 32;
                 dwell = true;
-            } else if (code >= 54 && code <= 59 && code == int(code)
-                       && code == initial.coordinateSystem) {
+            } else if (const int system = coordinateSystem(code, opt.rules);
+                       system != 0 && system == initial.coordinateSystem) {
+                // Selecting the active system again changes nothing; any other
+                // would move the map away from the surface it was probed on.
                 mask = 64;
             } else if (code == 40 || code == 61
                        || code == 91.1) { /* Already canonical/no-op in GRBL. */

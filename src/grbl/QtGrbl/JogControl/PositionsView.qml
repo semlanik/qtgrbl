@@ -100,7 +100,7 @@ Item {
 
     Connections {
         target: root.engine
-        // GrblController sets the error before it ends an operation: a
+        // The backend sets the error before it ends an operation: a
         // cancelled or failed travel has one, a finished one none.
         function onBusyChanged() {
             const travelled = root.lastActivity === GrblActivity.GoToPosition

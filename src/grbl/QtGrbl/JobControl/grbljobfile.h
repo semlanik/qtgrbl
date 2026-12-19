@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include "../machine/machinetypes.h"
 #include "grblgcodestatistics.h"
 
 #include <QAbstractListModel>
@@ -77,6 +78,10 @@ class GrblJobFile : public QAbstractListModel
     Q_PROPERTY(bool filterTruncated READ filterTruncated NOTIFY filterResultChanged)
     Q_PROPERTY(QString filterError READ filterError NOTIFY filterErrorChanged)
 public:
+    // The rules the statistics follow (GRBL 1.1 by default). A scan keeps the rules it
+    // started with; setting different ones scans the selected file again.
+    void setJobRules(const QtGrbl::JobRules &rules);
+    QtGrbl::JobRules jobRules() const { return m_jobRules; }
     enum Roles { LineNumberRole = Qt::UserRole + 1, TextRole };
     static constexpr qsizetype IndexStride = 256;
     // Also add an index entry when a span reaches this many bytes, so chunk()
@@ -194,7 +199,8 @@ private:
     template<typename Work, typename Finish, typename Progress>
     void startTask(quint64 GrblJobFile::*counter, const std::shared_ptr<std::atomic_bool> &cancel,
                    Work work, Finish finish, Progress onProgress);
-    static ScanResult scan(const QString &path, const std::atomic_bool &cancel,
+    static ScanResult scan(const QString &path, const QtGrbl::JobRules &rules,
+                           const std::atomic_bool &cancel,
                            const std::function<void(double)> &progress);
     static FilterResult match(const QString &path, qint64 size, const QDateTime &modified,
                               const QRegularExpression &expression,
@@ -241,6 +247,7 @@ private:
     QTimer m_watchTimer;
     bool m_fileTouched = false;
     QThreadPool m_pool;
+    QtGrbl::JobRules m_jobRules = grbl11JobRules();
 };
 
 } // namespace QtGrbl

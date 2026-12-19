@@ -25,8 +25,11 @@
 
 #pragma once
 
+#include "../machine/grbljobrules.h"
+#include "../machine/machinetypes.h"
 #include "grblmachinesnapshot.h"
 #include "grblnumeric.h"
+#include "qtgrblcommon.h"
 
 #include <QByteArray>
 #include <QList>
@@ -80,7 +83,7 @@ private:
 };
 
 // What a G-code file asks of the machine, collected in one pass over its
-// lines. Commands are counted as GrblController streams them: comments,
+// lines. Commands are counted as the backend streams them: comments,
 // realtime bytes and empty lines removed (grblJobLineSkipped()). A line GRBL
 // refuses as a whole (a word without a number, an unsupported Gxx.x, a
 // negative F/N/P/S/T, T over 255) counts as a command and adds nothing else.
@@ -126,7 +129,11 @@ struct GCodeStatistics
     // The limits, for the job panel's warnings.
     Q_PROPERTY(qint64 maximumFileSize READ maximumFileSize CONSTANT)
     Q_PROPERTY(qint64 maximumCommands READ maximumCommands CONSTANT)
-    Q_PROPERTY(int lineBufferChars READ lineBufferChars CONSTANT)
+    Q_PROPERTY(int lineBufferChars MEMBER lineBufferChars)
+    // The dialect whose rules the statistics follow, for the warnings.
+    Q_PROPERTY(QString dialectName MEMBER dialectName)
+    // Lines the controller accepts that the statistics do not model (e.g. grblHAL canned cycles).
+    Q_PROPERTY(qint64 unmodelledLines MEMBER unmodelledLines)
 
 public:
     qint64 fileSize = 0;
@@ -134,11 +141,11 @@ public:
     // Lines GRBL receives, $ lines included.
     qint64 commands = 0;
     qint64 systemCommands = 0;
-    // Lines GrblController refuses to stream (grblJobLineRefused()): too long
-    // for GRBL's line buffer, or holding a NUL byte. Start refuses the file.
+    // Lines the backend refuses to stream (jobLineRefused()): too long
+    // for the controller's line buffer, or holding a NUL byte. Start refuses the file.
     qint64 refusedLines = 0;
-    // Lines GRBL 1.1 rejects with an error (unsupported G/M codes such as M6,
-    // canned cycles G81-G89, G41/G42, modal conflicts, repeated words).
+    // Lines the controller rejects with an error under the rules (on GRBL 1.1:
+    // M6, canned cycles G81-G89, G41/G42, modal conflicts, repeated words).
     qint64 unsupportedLines = 0;
     // First few distinct unsupported G/M codes seen, for the job warning.
     QStringList unsupportedCommands;
@@ -176,21 +183,26 @@ public:
     bool hasExtents = false;
     QList<double> minimum{ 0, 0, 0 };
     QList<double> maximum{ 0, 0, 0 };
+    // From the JobRules of the scan, for the warnings.
+    int lineBufferChars = GrblLineBufferChars;
+    QString dialectName = QStringLiteral("GRBL 1.1");
+    qint64 unmodelledLines = 0;
 
-    // More than GrblController streams in one job (size or lines).
+    // More than the backend streams in one job (size or lines).
     bool exceedsJobLimits() const;
     // Time of the rapids at the given rates (mm/min per axis), summed over
     // rapidGroups; 0 unless the list holds three positive rates.
     Q_INVOKABLE double rapidSeconds(const QList<double> &ratesMmPerMinute) const;
     static qint64 maximumFileSize();
     static qint64 maximumCommands();
-    static int lineBufferChars();
 };
 
 // Collects GCodeStatistics from raw lines, one at a time.
 class GCodeStatisticsBuilder
 {
 public:
+    // What the controller accepts; GRBL 1.1's rules by default. Call before addLine().
+    void setJobRules(const QtGrbl::JobRules &rules);
     void addLine(const QByteArray &raw);
     // Bytes in the file; the line reader does not count them.
     void setFileSize(qint64 size) { m_statistics.fileSize = size; }
@@ -205,7 +217,9 @@ public:
     const GCodeStatistics &statistics() const { return m_statistics; }
 
 private:
-    enum class Motion { None, Rapid, Linear, Arc, Probe };
+    // Unmodelled: a motion mode the rules accept but the statistics do not follow
+    // (grblHAL canned cycles); its moves count as unmodelledLines.
+    enum class Motion { None, Rapid, Linear, Arc, Probe, Unmodelled };
 
     void addGCode(const QByteArray &line);
     void extend(int axis, double value);
@@ -221,6 +235,7 @@ private:
     double m_feed = 0; // Modal F, mm/min; 0 until the first F under G94.
     Numeric::Position m_rapidRates{ }; // mm/min per axis; 0 keeps rapids at 0 s.
     double m_lastLineSeconds = 0;
+    QtGrbl::JobRules m_rules = grbl11JobRules();
 };
 
 } // namespace QtGrbl

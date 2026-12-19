@@ -1,13 +1,16 @@
 # Probing and compensation
 
-Sources: `src/grbl/QtGrbl/ProbeControl/`, `grblcontroller.{h,cpp}` and the related
+Sources: `src/grbl/QtGrbl/ProbeControl/`, `machine/grblfamilybackend.{h,cpp}`,
+`machine/probesession.h` and the related
 test suites described in [build and checks](build-and-checks.md).
 
 ## Workflow and coordinate frame
 
 `GrblEngine.probe` (`GrblProbeController`, GUI thread) owns configuration and
 completed maps, and mirrors progress, the found zero and the compensation
-switch from `GrblProbeSession` (hardware thread), which runs the session and
+switch from the backend's `ProbeSession` (`GrblProbeSession` in the GRBL
+family, hardware thread; attached by the engine, `nullptr` disables probing),
+which runs the session and
 holds its own copy of the active map. Turning compensation on sends the map
 along; a finished scan comes back as a value (`scanCompleted`). Progress
 returns to 0 whenever the map is dropped (a grid change, a new scan) or a scan
@@ -22,15 +25,17 @@ entry.
 Choose clearance above the whole surface and depth below contact. Start with a
 stopped machine; scanning explicitly stops the spindle and leaves it stopped.
 
-The engine acquires exclusive queued-command ownership and queries `$$`, `$G`,
+The backend acquires exclusive queued-command ownership and queries `$$`, `$G`,
 `$#`, then a fresh realtime status. `MachineSnapshot` converts `$13` reporting
 units independently of G20/G21 program units. Work offset includes the active
-G54–G59 offset, G92 and tool length. Invalid/incomplete snapshots abort before
+G54–G59 offset (G59.1–G59.3 on grblHAL, `[G59.1:` lines; `[G54:]`, `[G92:]` and
+`[PRB:]` carry the identity's axis count, XYZ used), G92 and tool length
+(`[TLO:]` a scalar or a list). Invalid/incomplete snapshots abort before
 motion. A scan or Find Z 0 is refused, before any command, while the snapshot's
 `$G` shows `M3`/`M4` or `M7`/`M8`: the setup line's `M5` would stop the spindle
 with no spin-down, and nothing stops the coolant. Cancellation during a query preserves its outstanding acknowledgement.
 
-The controller sets G21/G90/G94, raises to clearance, probes the Find Z 0
+The session sets G21/G90/G94, raises to clearance, probes the Find Z 0
 spot once (the zero check below) and then scans rows in serpentine order. `G4 P0` barriers wait for retract/XY motion completion. Each `G38.2` owns
 exactly one successful `[PRB:machineXYZ:1]` report; the following `ok` commits its
 sample. Reports are converted into the captured work frame and checked against
@@ -45,7 +50,7 @@ restore does the same.
 
 Each command has a deadline: G38.2 gets its travel time plus 15 s, other
 commands 300 s. Each status report of `Hold` or `Door` restarts it
-(`GrblProbeSession::holdReported`), and the controller's 30 s silence watchdog also
+(`GrblProbeSession::holdReported`; grblHAL's `Tool` too), and the backend's 30 s silence watchdog also
 applies (see the transport note).
 
 A map becomes usable only after the entire scan and restoration succeed.
@@ -117,7 +122,7 @@ system, or a total Z offset off by more than `positionTolerance(2)`, means a
 G10/G92/G43.1 since (console, job, `$N` lines) or a soft reset, which clears
 G92 and the tool length offset (`gc_init()`). The scan is refused and the
 zero forgotten. Comparing offsets needs no command parsing.
-`GrblPositionTracker` (controller-owned) forgets it where the offsets cannot show
+`GrblPositionTracker` (backend-owned) forgets it where the offsets cannot show
 the change, through `positionLost`/`homingCompleted`: disconnect, a
 reboot (`controllerRebooted`), an acknowledged `$H` (homing redefines machine
 coordinates) or `$100`–`$102` write (steps/mm rescale it), an `ALARM:` that
@@ -158,7 +163,7 @@ Maps store measured **work Z**, so generated `Z = nominal Z + measured surface Z
 for the default reference of zero: G-code Z=0 follows the measured surface without
 changing the controller's work offsets. The stored reference is zero.
 The versioned JSON schema includes mm units, dimensions, row-major heights,
-reference Z, work offset, coordinate system and report precision. `QSaveFile`
+reference Z, work offset, coordinate system (54–59, 591–593) and report precision. `QSaveFile`
 commits atomically. Successful scans auto-save to the application's data directory
 as `heightmap.json`; explicit Save/Load is available. Startup loads disabled.
 Keep the same tool/workpiece; reuse requires a fresh matching frame and reporting

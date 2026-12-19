@@ -38,17 +38,18 @@ void GrblAbstractDataModel::parseRawData(const QByteArray &data)
         return;
 
     m_raw = data;
-    if (!parseData())
+    parseData(data);
+    // An invalid report is parsed again when it repeats: each one is announced.
+    if (!m_valid)
         m_raw.clear();
-
-    emit isValidChanged();
 }
 
 void GrblAbstractDataModel::clear()
 {
     resetData();
-    if (!m_raw.isEmpty()) {
-        m_raw.clear();
+    m_raw.clear();
+    if (m_valid) {
+        m_valid = false;
         emit isValidChanged();
     }
 }

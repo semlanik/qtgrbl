@@ -3,10 +3,12 @@
 # QtGrbl
 
 QtGrbl is a desktop controller for CNC machines running
-[GRBL](https://github.com/gnea/grbl) 1.1 firmware over a serial port. It is
-written in C++17 and QML on Qt 6, and is styled like a technical drawing.
+[GRBL](https://github.com/gnea/grbl) 1.1 or [grblHAL](https://github.com/grblHAL/core)
+firmware over a serial port. It is written in C++17 and QML on Qt 6, and is
+styled like a technical drawing.
 
-Development and testing are done on Linux with GRBL 1.1h.
+Development and testing are done on Linux with GRBL 1.1h; grblHAL support is
+tested against a simulator, not yet on a real board.
 
 > **Safety:** QtGrbl moves real machines. Check limits, probe wiring and the
 > clearance and depth values before running a probe or a program, and keep the
@@ -21,6 +23,11 @@ Development and testing are done on Linux with GRBL 1.1h.
 Pick a serial port, connect and follow the machine state, the work and machine
 positions, and the active G-code modal state (motion, plane, distance, feed
 mode, units, program, spindle, coolant).
+
+The firmware selector left of the port list picks the firmware: **Auto** (the
+default) identifies it on connect (`$I`), **GRBL** or **grblHAL** force one.
+The choice is saved with the app settings; a forced choice that the controller
+contradicts is marked red and noted in the work log.
 
 ### Machine control
 
@@ -43,7 +50,8 @@ running it, the panel shows what the file asks of the machine: size, lines and
 commands, tools and tool changes, spindle direction and speed, coolant, the
 feed range, rapid, linear and arc moves, probing and dwells, units, the X/Y/Z
 extents and the program end. Files Start would refuse (too large, or with lines
-longer than GRBL's 79-character buffer or holding NUL bytes) are flagged.
+longer than the firmware's line buffer, 79 characters on GRBL, or holding NUL
+bytes) are flagged, as are commands the firmware does not accept.
 
 **View file** opens the whole program with line numbers. A regular-expression
 filter narrows it to the matching lines; clicking a line number clears the
@@ -55,7 +63,8 @@ into memory: they are scanned in the background and read on demand.
 ### GRBL settings
 
 Read the `$$` settings, edit them with their units, apply only the changed
-values, and save a copy to a `.sgrbl` file.
+values, and save a copy to a `.sgrbl` file. On grblHAL the settings list, types
+and limits come from the controller (`$ES`).
 
 ![GRBL settings dialog](readme/settings.png)
 
@@ -74,8 +83,8 @@ can be saved to a file. Raw GRBL commands can be typed directly.
 
 ### Alarms and errors
 
-GRBL alarm and error codes are shown with their descriptions until they are
-cleared.
+Alarm and error codes are shown with their descriptions until they are
+cleared; grblHAL's own codes use the texts the controller reports.
 
 ### Themes and languages
 
@@ -121,9 +130,10 @@ ctest --test-dir build --output-on-failure
 
 The tests never touch hardware. They cover the height-map math and G-code
 compensation, the probe controller and the 3D view, G-code file statistics and
-the file viewer model, and the connection state machine and its UI policies.
-On Linux they also run an integration test against a simulated GRBL on a
-pseudo-terminal.
+the file viewer model, the connection state machine and its UI policies, the
+machine backend interface, the protocol parsers and both firmware dialects.
+On Linux they also run integration tests against a simulated GRBL and grblHAL
+on a pseudo-terminal.
 
 ## Translations
 
@@ -144,6 +154,7 @@ with Qt Linguist.
 | --- | --- |
 | `src/grbl` | The application: `main.cpp`, fonts, icons and translations |
 | `src/grbl/QtGrbl` | Serial transport, GRBL models, engine, probing, the job file panel and the main QML UI |
+| `src/grbl/QtGrbl/machine` | The machine backend interface and host, the GRBL-family backend, its GRBL 1.1 and grblHAL dialects, protocol parsers and job rules |
 | `src/grbl/Blueprint`, `src/grbl/BlueprintTheme` | The Qt Quick Controls style and its theme |
 | `src/policystatemachine` | State-based enable/disable policies for controls |
 | `tests` | Unit, UI and protocol-simulator tests |

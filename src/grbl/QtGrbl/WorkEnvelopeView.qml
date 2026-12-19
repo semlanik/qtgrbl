@@ -103,8 +103,9 @@ Item {
             // sits a little above centre so its lower edge clears the title block.
             x: Theme.snap((root.width + width) / 2) - width
             y: Theme.snap((root.height - height) / 2 - Theme.grid)
-            readonly property real scaleX: width / root.travelX
-            readonly property real scaleY: height / root.travelY
+            // Unknown travel (0): hidden, and no division by zero.
+            readonly property real scaleX: root.known ? width / root.travelX : 0
+            readonly property real scaleY: root.known ? height / root.travelY : 0
 
             DashedRect {
                 anchors.fill: parent

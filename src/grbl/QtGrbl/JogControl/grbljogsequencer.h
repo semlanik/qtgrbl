@@ -41,7 +41,7 @@ namespace QtGrbl {
 //   - once cancelling, further jog presses and releases are ignored (no second
 //     0x85 and no delayed queued jog) until a fresh Idle status report confirms
 //     GRBL has left Jog (and finished st_reset() / delay_ms($1)).
-// Runs beside the transport (GrblController); GrblJogController builds the
+// Runs beside the transport (GrblFamilyBackend); GrblJogController builds the
 // jog lines.
 class GrblJogSequencer
 {

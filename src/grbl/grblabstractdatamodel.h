@@ -38,19 +38,30 @@ public:
     explicit GrblAbstractDataModel(QObject *parent = nullptr);
     Q_DISABLE_COPY_MOVE(GrblAbstractDataModel)
 
+    // Parses a raw GRBL 1.1 report and applies it; a line equal to the last valid one is
+    // skipped.
     void parseRawData(const QByteArray &data);
-    bool isValid() const { return !m_raw.isEmpty(); }
+    bool isValid() const { return m_valid; }
 
     Q_INVOKABLE void clear();
 
 signals:
+    // After every applied report, even when validity stays the same (GrblStateMachine runs
+    // its live transitions on it), and on a clear() that invalidates.
     void isValidChanged();
 
 protected:
-    virtual bool parseData() = 0;
+    // Parses data and applies the result: the subclass's apply() calls setValid() first and
+    // emits isValidChanged() last.
+    virtual void parseData(const QByteArray &data) = 0;
     // Called by clear(): forget values cached from earlier reports.
     virtual void resetData() { }
-    QByteArray m_raw;
+    // Set before a report's fields apply, so their signal handlers see the new validity.
+    void setValid(bool valid) { m_valid = valid; }
+
+private:
+    QByteArray m_raw; // The last valid raw report.
+    bool m_valid = false;
 };
 
 } // namespace QtGrbl

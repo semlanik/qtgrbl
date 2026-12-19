@@ -23,13 +23,22 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
+#include "backendselection.h"
 #include "digitalnumberdisplay.h"
+#include "grblalarmcodemapper.h"
+#include "grblbuiltinsettings.h"
 #include "grblengine.h"
+#include "grblerrorcodemapper.h"
 #include "grbllanguage.h"
 #include "grblsettingsmodel.h"
 #include "grblgcodestate.h"
+#include "grblparsers.h"
 #include "grblstatus.h"
 #include "statepolicy.h"
+#include "support/fakebackend.h"
+#include "machinebackendhost.h"
+#include "machinebackendregistry.h"
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QFontDatabase>
 #include <QGuiApplication>
@@ -43,6 +52,8 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QtTest>
+#include <algorithm>
+#include <functional>
 #include <limits>
 #include <memory>
 
@@ -145,6 +156,10 @@ class FakeEngine : public QObject
     Q_OBJECT
     Q_PROPERTY(QtGrbl::GrblStatus *grblStatus READ grblStatus CONSTANT)
     Q_PROPERTY(FakeModal *gcodeState READ gcodeState CONSTANT)
+    // As GrblEngine (design §5.5): reset on disconnect (resetState) and by requestSettings().
+    Q_PROPERTY(bool identified READ identified NOTIFY identifiedChanged)
+    Q_PROPERTY(QString firmware READ firmware NOTIFY identifiedChanged)
+    Q_PROPERTY(bool settingsLoaded READ settingsLoaded NOTIFY settingsLoadedChanged)
 public:
     explicit FakeEngine(FakeSerial *serial) : serial(serial)
     {
@@ -160,12 +175,45 @@ public:
     {
         status.clear();
         modal.receive(false);
+        if (isIdentified)
+            setIdentified(false);
+        isSettingsLoaded = false;
     }
-    Q_INVOKABLE void requestSettings() { ++settingsRequests; }
+    Q_INVOKABLE void requestSettings()
+    {
+        ++settingsRequests;
+        calls << QStringLiteral("requestSettings");
+        isSettingsLoaded = false;
+    }
     Q_INVOKABLE void updateGCodeState()
     {
         ++modalRequests;
+        calls << QStringLiteral("updateGCodeState");
         modal.receive(false);
+    }
+    // Identifies at once, so the handshake keeps its timing, unless the test holds the
+    // answer back (as FakeSerial::suppressOpenResult).
+    Q_INVOKABLE void identify()
+    {
+        ++identifyCalls;
+        calls << QStringLiteral("identify");
+        if (suppressIdentify)
+            return;
+        setIdentified(true);
+    }
+    bool identified() const { return isIdentified; }
+    QString firmware() const { return isIdentified ? QStringLiteral("Grbl 1.1h") : QString(); }
+    bool settingsLoaded() const { return isSettingsLoaded; }
+    // Emits even when unchanged: the identify state must check its guard.
+    void setIdentified(bool on)
+    {
+        isIdentified = on;
+        emit identifiedChanged();
+    }
+    void setSettingsLoaded(bool on)
+    {
+        isSettingsLoaded = on;
+        emit settingsLoadedChanged();
     }
     Q_INVOKABLE void subscribeStatusUpdate() { timer.start(); }
     Q_INVOKABLE void unsubscribeStatusUpdate() { timer.stop(); }
@@ -182,6 +230,11 @@ public:
         settingsRequests = 0;
         modalRequests = 0;
         settingsClears = 0;
+        identifyCalls = 0;
+        suppressIdentify = false;
+        isIdentified = false;
+        isSettingsLoaded = false;
+        calls.clear();
         status.parseRawData("<Invalid|MPos:0,0,0>\r\n");
         status.clear();
         modal.receive(false);
@@ -194,6 +247,15 @@ public:
     int settingsRequests = 0;
     int modalRequests = 0;
     int settingsClears = 0;
+    int identifyCalls = 0;
+    bool suppressIdentify = false;
+    bool isIdentified = false;
+    bool isSettingsLoaded = false;
+    // requestSettings, updateGCodeState and identify, in call order.
+    QStringList calls;
+signals:
+    void identifiedChanged();
+    void settingsLoadedChanged();
 };
 // The jog controller's limits and units, for the positions panel. The limits
 // are named by magnitude: the upper one is -travel (the far end), the lower
@@ -388,6 +450,40 @@ private slots:
     void latePolicyCreation();
     void policyChanges_data();
     void policyChanges();
+    // Selectable controller backend (plan task T5).
+    void handshakeTimingDefaults();
+    void handshakeIdentifyAfterStatus_data();
+    void handshakeIdentifyAfterStatus();
+    void handshakeIdentifyTimeout();
+    void handshakeAlreadyIdentified();
+    void handshakeSkipsIdentify_data();
+    void handshakeSkipsIdentify();
+    void handshakeStatusFallback();
+    void handshakeLateIdentify_data();
+    void handshakeLateIdentify();
+    void handshakeDeferredReplayOrder();
+    void handshakeLeaveIdentify_data();
+    void handshakeLeaveIdentify();
+    void handshakeSettingsLoaded();
+    void handshakeSettingsFallback();
+    void selectorInToolbar();
+    void selectorPolicy();
+    void selectorFollowsSelection();
+    void selectorMismatch();
+    void mapperErrorTexts();
+    void mapperAlarmTexts();
+    void mapperLanguageChange();
+    void mapperChangedRefreshesPopup();
+    void settingsDescriptorRows();
+    void settingsDescriptorOverlay();
+    void settingsDescriptorUnknownIds();
+    void settingsDescriptorBuiltInLimits();
+    void settingsDescriptorChanges();
+    void settingsDescriptorSerialize();
+    void settingsTextRefusesCleanedLines_data();
+    void settingsTextRefusesCleanedLines();
+    void settingsDescriptorDelegates();
+    void settingsGrblHalLayout();
 
 private:
     QString currentState() const { return machine->property("currentState").toString(); }
@@ -405,6 +501,8 @@ private:
     std::unique_ptr<QObject> createPositions(FakeTravelEngine &engine, QQuickWindow &window);
     void enterStates(const QStringList &states);
     void exitStates(const QStringList &states);
+    // Main.qml with the fixture's machine stopped, shown at 1280x800; nullptr on failure.
+    std::unique_ptr<QObject> createMainWindow();
     FakeSerial serial;
     FakeEngine driver{ &serial };
     // The policy singleton deliberately supports one QQmlEngine per process.
@@ -419,6 +517,9 @@ void TestStateMachine::initTestCase()
     QStandardPaths::setTestModeEnabled(true);
     StatePolicyCollection::instance();
     qml = std::make_unique<QQmlEngine>();
+    auto *host = new QtGrbl::MachineBackendHost(qml.get());
+    host->setFacades(QtGrbl::GrblEngine::instance(), nullptr, nullptr);
+    host->start(QtGrbl::MachineBackendRegistry::create("grbl-family"), false);
     warnings = std::make_unique<QSignalSpy>(qml.get(), &QQmlEngine::warnings);
 }
 void TestStateMachine::init()
@@ -441,6 +542,7 @@ void TestStateMachine::init()
         { "engine",                QVariant::fromValue(&driver) },
         { "portReadyDelay",        10                           },
         { "statusDelay",           10                           },
+        { "identifyDelay",         10                           },
         { "settingsDelay",         10                           },
         { "initializationTimeout", 1500                         }
     }));
@@ -460,11 +562,11 @@ void TestStateMachine::cleanup()
     // Stopping a Qt state machine need not emit each state's exited signal.
     // Clear test-owned active names so one scenario cannot influence the next.
     for (const auto *name : { "disconnected",   "connecting",   "openPort",       "portReady",
-                              "readStatus",     "readSettings", "readGCodeState", "connected",
-                              "connectedProxy", "unknown",      "idle",           "running",
-                              "hold",           "jog",          "alarm",          "door",
-                              "check",          "home",         "sleep",          "disconnecting",
-                              "policyRefresh" })
+                              "readStatus",     "identify",     "readSettings",   "readGCodeState",
+                              "connected",      "connectedProxy", "unknown",      "idle",
+                              "running",        "hold",         "jog",            "alarm",
+                              "door",           "check",        "home",           "sleep",
+                              "disconnecting",  "policyRefresh" })
         StatePolicyCollection::instance()->exitState(QString::fromLatin1(name));
     QCOMPARE(warnings->size(), 0);
 }
@@ -2006,8 +2108,8 @@ void TestStateMachine::settingEditsAtReportedPrecision()
     const int userValue = model.roleNames().key("userValue");
     const auto edit = [&](int code, const QString &text) {
         for (int row = 0; row < model.rowCount(); ++row) {
-            const auto setting = model.data(model.index(row), data).value<QtGrbl::FloatSetting>();
-            if (setting.code() == code)
+            const auto setting = model.data(model.index(row), data).value<QtGrbl::SettingData>();
+            if (setting.id() == code)
                 return model.setData(model.index(row), text, userValue);
         }
         return false;
@@ -2038,14 +2140,14 @@ void TestStateMachine::homingWrittenBeforeSoftLimits()
     const int data = model.roleNames().key("data");
     const int userValue = model.roleNames().key("userValue");
     for (int row = 0; row < model.rowCount(); ++row) {
-        const auto code = model.data(model.index(row), data).value<QtGrbl::BoolSetting>().code();
+        const auto code = model.data(model.index(row), data).value<QtGrbl::SettingData>().id();
         if (code == 20 || code == 21 || code == 22)
             QVERIFY(model.setData(model.index(row), true, userValue));
     }
     using Mode = QtGrbl::GrblSettingsModel::SerializeMode;
     QCOMPARE(model.serialize(Mode::Changed), QByteArrayList({ "$22=1", "$20=1", "$21=1" }));
     // The rows themselves stay in $ code order.
-    QCOMPARE(model.data(model.index(0), data).value<QtGrbl::IntSetting>().code(), 0);
+    QCOMPARE(model.data(model.index(0), data).value<QtGrbl::SettingData>().id(), 0);
     const auto saved = model.serialize(Mode::Saved);
     QCOMPARE(saved, QByteArrayList({ "$22=0", "$20=0", "$21=0" }));
 }
@@ -2558,6 +2660,7 @@ void TestStateMachine::jobRunTimeRow()
     const auto forget = qScopeGuard([engine, settings] {
         engine->setFilePath({ });
         settings->clear();
+        engine->setParameters({ });
     });
     // Repeater delegates are only reachable through the visual item tree.
     const auto runTime = [view] {
@@ -2588,6 +2691,11 @@ void TestStateMachine::jobRunTimeRow()
     settings->parseItemData("$110=10.000");
     settings->parseItemData("$111=10.000");
     settings->parseItemData("$112=10.000");
+    // The same rates as the backend derives them (MachineParameters), for when the
+    // engine reads them from parametersChanged instead of the settings model.
+    QtGrbl::MachineParameters parameters;
+    parameters.maxRate = { 10, 10, 10 };
+    engine->setParameters(parameters);
     QTRY_COMPARE(runTime(), QString::fromUtf8("≈ 1 h 21 min"));
     // A read file without timed moves: a dash as Feed and the extents show.
     QVERIFY(load("G21\nM3 S1000\n"));
@@ -2640,6 +2748,1151 @@ void TestStateMachine::positionsOutsideMinimumHeight()
     auto *cancel = window->findChild<QQuickItem *>("cancelOperationButton");
     QVERIFY(cancel);
     QVERIFY(cancel->mapToScene(QPointF(0, cancel->height())).y() <= many);
+}
+// ---- Selectable controller backend (plan task T5) ----------------------------------------
+// Design: docs/superpowers/specs/2026-12-19-selectable-controller-backend-design.md, §5.4,
+// §5.5 and §6 (Handshake, Settings, Codes).
+
+std::unique_ptr<QObject> TestStateMachine::createMainWindow()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/Main.qml"));
+    if (!QTest::qWaitFor([&] { return component.status() != QQmlComponent::Loading; }, 1000))
+        return nullptr;
+    if (!component.isReady()) {
+        qWarning() << component.errorString();
+        return nullptr;
+    }
+    std::unique_ptr<QObject> object(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    if (!window)
+        return nullptr;
+    window->showNormal();
+    window->resize(1280, 800);
+    if (!QTest::qWaitForWindowExposed(window))
+        return nullptr;
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    return object;
+}
+// The design's timings: identifyDelay 2000 ms; settingsDelay raised to 4000 ms (now a
+// fallback); initializationTimeout 15 s bounds 3 + 1 + 2 + 4 s of fallbacks. The others as
+// today.
+void TestStateMachine::handshakeTimingDefaults()
+{
+    machine->setProperty("running", false);
+    QTest::qWait(1);
+    QQmlComponent component(qml.get(),
+                            QUrl("qrc:/qt/qml/QtGrbl/GrblStateMachine/GrblStateMachine.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> defaults(component.createWithInitialProperties({
+        { "serial",  QVariant::fromValue(&serial) },
+        { "engine",  QVariant::fromValue(&driver) },
+        { "running", false                        }
+    }));
+    QVERIFY2(defaults, qPrintable(component.errorString()));
+    QCOMPARE(defaults->property("portReadyDelay").toInt(), 3000);
+    QCOMPARE(defaults->property("statusDelay").toInt(), 1000);
+    QCOMPARE(defaults->property("identifyDelay").toInt(), 2000);
+    QCOMPARE(defaults->property("settingsDelay").toInt(), 4000);
+    QCOMPARE(defaults->property("initializationTimeout").toInt(), 15000);
+}
+void TestStateMachine::handshakeIdentifyAfterStatus_data()
+{
+    // $I needs IDLE or ALARM (grbl/system.c:173).
+    QTest::addColumn<QByteArray>("report");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("Idle") << QByteArray("Idle") << QString("idle");
+    QTest::newRow("Alarm") << QByteArray("Alarm") << QString("alarm");
+}
+// readStatus → identify on a valid Idle/Alarm report; identify asks the engine once and
+// advances on identifiedChanged only when identified (the guard), long before identifyDelay.
+void TestStateMachine::handshakeIdentifyAfterStatus()
+{
+    QFETCH(QByteArray, report);
+    QFETCH(QString, expected);
+    machine->setProperty("statusDelay", 500);
+    machine->setProperty("identifyDelay", 1000);
+    driver.suppressIdentify = true;
+    driver.reportedState = report;
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("identify"), 400);
+    QCOMPARE(driver.identifyCalls, 1);
+    QCOMPARE(driver.settingsRequests, 0);
+    QCOMPARE(driver.modalRequests, 0);
+    // A change that is no identification keeps waiting.
+    driver.setIdentified(false);
+    QTest::qWait(50);
+    QCOMPARE(state(), QString("identify"));
+    QCOMPARE(driver.settingsRequests, 0);
+    driver.setIdentified(true);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.settingsRequests, 1, 300);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.modalRequests, 1, 300);
+    QCOMPARE(driver.calls, QStringList({ "identify", "requestSettings", "updateGCodeState" }));
+    driver.modal.receive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), expected, 500);
+    // Identified: entering idle or alarm asks no more.
+    QTest::qWait(30);
+    QCOMPARE(driver.identifyCalls, 1);
+}
+// No identification within identifyDelay: the handshake goes on (the backend never owns the
+// transport for $I), and idle asks again on entry.
+void TestStateMachine::handshakeIdentifyTimeout()
+{
+    machine->setProperty("statusDelay", 500);
+    machine->setProperty("identifyDelay", 250);
+    driver.suppressIdentify = true;
+    driver.reportedState = "Idle";
+    // Started before the connection: identify waits its full delay after this point.
+    QElapsedTimer waited;
+    waited.start();
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("identify"), 400);
+    QCOMPARE(driver.identifyCalls, 1);
+    // Still waiting well inside identifyDelay (QTRY_ polls in 50 ms steps).
+    QTest::qWait(60);
+    QCOMPARE(state(), QString("identify"));
+    QCOMPARE(driver.settingsRequests, 0);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.settingsRequests, 1, 1000);
+    QVERIFY2(waited.elapsed() >= 200, qPrintable(QString::number(waited.elapsed())));
+    QVERIFY(!driver.identified());
+    QTRY_COMPARE_WITH_TIMEOUT(driver.modalRequests, 1, 500);
+    driver.modal.receive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.identifyCalls, 2, 500);
+}
+// An AVR board resets when its port opens: the backend identifies it from the banner before
+// readStatus enters identify. identify must check the engine's identified at entry, not only
+// wait for identifiedChanged, or the connection stalls for identifyDelay.
+void TestStateMachine::handshakeAlreadyIdentified()
+{
+    machine->setProperty("statusDelay", 500);
+    machine->setProperty("identifyDelay", 1000);
+    driver.suppressIdentify = true;
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("readStatus"), 400);
+    driver.setIdentified(true);
+    driver.reportedState = "Idle";
+    // identify() emits nothing more (suppressed): only the entry check can advance.
+    QTRY_COMPARE_WITH_TIMEOUT(driver.settingsRequests, 1, 300);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.modalRequests, 1, 300);
+    QVERIFY(driver.identified());
+    driver.modal.receive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
+}
+void TestStateMachine::handshakeSkipsIdentify_data()
+{
+    // Queries work in Jog and Check, $I does not (grbl/system.c:173).
+    QTest::addColumn<QByteArray>("report");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("Jog") << QByteArray("Jog") << QString("jog");
+    QTest::newRow("Check") << QByteArray("Check") << QString("check");
+}
+void TestStateMachine::handshakeSkipsIdentify()
+{
+    QFETCH(QByteArray, report);
+    QFETCH(QString, expected);
+    machine->setProperty("statusDelay", 500);
+    machine->setProperty("identifyDelay", 1000);
+    driver.reportedState = report;
+    toggle();
+    // readStatus → readSettings directly: well before statusDelay and identifyDelay.
+    QTRY_COMPARE_WITH_TIMEOUT(driver.modalRequests, 1, 400);
+    QCOMPARE(driver.settingsRequests, 1);
+    QCOMPARE(driver.identifyCalls, 0);
+    QCOMPARE(state(), QString("readGCodeState"));
+    driver.modal.receive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), expected, 500);
+    QTest::qWait(30);
+    QCOMPARE(driver.identifyCalls, 0); // jog and check do not ask.
+    // Late identification once the controller can answer.
+    driver.reportedState = "Idle";
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.identifyCalls, 1, 500);
+    QVERIFY(driver.identified());
+    driver.reportedState = report;
+    QTRY_COMPARE_WITH_TIMEOUT(state(), expected, 500);
+    driver.reportedState = "Idle";
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
+    QTest::qWait(30);
+    QCOMPARE(driver.identifyCalls, 1);
+}
+// statusDelay without a valid report goes to readSettings as today, without identify.
+void TestStateMachine::handshakeStatusFallback()
+{
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(driver.settingsRequests, 1, 500);
+    QCOMPARE(driver.identifyCalls, 0);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.modalRequests, 1, 500);
+    driver.modal.receive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("unknown"), 500);
+    QCOMPARE(driver.identifyCalls, 0);
+    driver.report("Idle");
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.identifyCalls, 1, 500);
+}
+void TestStateMachine::handshakeLateIdentify_data()
+{
+    QTest::addColumn<QByteArray>("report");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("idle") << QByteArray("Idle") << QString("idle");
+    QTest::newRow("alarm") << QByteArray("Alarm") << QString("alarm");
+}
+// idle and alarm call identify() on entry while the engine is not identified: on every
+// entry until it is, never after.
+void TestStateMachine::handshakeLateIdentify()
+{
+    QFETCH(QByteArray, report);
+    QFETCH(QString, expected);
+    driver.suppressIdentify = true;
+    machine->setProperty("statusDelay", 500);
+    driver.reportedState = "Jog";
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(driver.modalRequests, 1, 400);
+    driver.modal.receive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("jog"), 500);
+    QCOMPARE(driver.identifyCalls, 0);
+    driver.reportedState = report;
+    QTRY_COMPARE_WITH_TIMEOUT(state(), expected, 500);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.identifyCalls, 1, 500);
+    driver.reportedState = "Jog";
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("jog"), 500);
+    driver.reportedState = report;
+    QTRY_COMPARE_WITH_TIMEOUT(state(), expected, 500);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.identifyCalls, 2, 500);
+    driver.setIdentified(true);
+    driver.reportedState = "Jog";
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("jog"), 500);
+    driver.reportedState = report;
+    QTRY_COMPARE_WITH_TIMEOUT(state(), expected, 500);
+    QTest::qWait(30);
+    QCOMPARE(driver.identifyCalls, 2);
+}
+// A suspended controller defers $$ and $G; on reaching idle the deferred queries run first,
+// then identify() (design §6: "after runDeferredQueries()"). The backend orders the wire.
+void TestStateMachine::handshakeDeferredReplayOrder()
+{
+    machine->setProperty("statusDelay", 500);
+    driver.reportedState = "Hold:0";
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("hold"), 1000);
+    QVERIFY(driver.calls.isEmpty());
+    driver.reportedState = "Idle";
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.calls.size(), 3, 500);
+    QCOMPARE(driver.calls, QStringList({ "requestSettings", "updateGCodeState", "identify" }));
+}
+void TestStateMachine::handshakeLeaveIdentify_data()
+{
+    QTest::addColumn<bool>("portLost");
+    QTest::newRow("connection-loss") << true;
+    QTest::newRow("cancel") << false;
+}
+// Leaving identify (port lost or Disconnect) ends the session like any connecting phase;
+// the next connection identifies again.
+void TestStateMachine::handshakeLeaveIdentify()
+{
+    QFETCH(bool, portLost);
+    machine->setProperty("statusDelay", 500);
+    machine->setProperty("identifyDelay", 1000);
+    driver.suppressIdentify = true;
+    driver.reportedState = "Idle";
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("identify"), 400);
+    if (portLost)
+        serial.disconnectPort();
+    else
+        toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("disconnected"), 500);
+    QVERIFY(!serial.connected);
+    QVERIFY(!driver.timer.isActive());
+    QCOMPARE(machine->property("connectionError").toString().isEmpty(), !portLost);
+    QCOMPARE(driver.settingsRequests, 0);
+    // Reconnect as connectionLoss does: no report until connectTo's, so idle identifies.
+    machine->setProperty("statusDelay", 10);
+    driver.suppressIdentify = false;
+    driver.reportedState.clear();
+    connectTo("Idle", "idle");
+    QCOMPARE(driver.identifyCalls, 2);
+    QVERIFY(driver.identified());
+}
+// readSettings advances once the engine reports the settings loaded (guarded), well before
+// settingsDelay, which is now only a fallback.
+void TestStateMachine::handshakeSettingsLoaded()
+{
+    machine->setProperty("statusDelay", 500);
+    machine->setProperty("settingsDelay", 1000);
+    driver.reportedState = "Idle";
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("readSettings"), 400);
+    QCOMPARE(driver.settingsRequests, 1);
+    QVERIFY(!driver.settingsLoaded());
+    driver.setSettingsLoaded(false);
+    QTest::qWait(50);
+    QCOMPARE(state(), QString("readSettings"));
+    QCOMPARE(driver.modalRequests, 0);
+    driver.setSettingsLoaded(true);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.modalRequests, 1, 300);
+    QCOMPARE(state(), QString("readGCodeState"));
+    driver.modal.receive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
+}
+// Settings that never load: readGCodeState after settingsDelay, as today.
+void TestStateMachine::handshakeSettingsFallback()
+{
+    machine->setProperty("statusDelay", 500);
+    machine->setProperty("settingsDelay", 250);
+    driver.reportedState = "Idle";
+    // Started before the connection: readSettings waits its full delay after this point.
+    QElapsedTimer waited;
+    waited.start();
+    toggle();
+    QTRY_COMPARE_WITH_TIMEOUT(driver.settingsRequests, 1, 400);
+    // Still waiting well inside settingsDelay (QTRY_ polls in 50 ms steps).
+    QTest::qWait(60);
+    QCOMPARE(state(), QString("readSettings"));
+    QCOMPARE(driver.modalRequests, 0);
+    QTRY_COMPARE_WITH_TIMEOUT(driver.modalRequests, 1, 1000);
+    QVERIFY2(waited.elapsed() >= 200, qPrintable(QString::number(waited.elapsed())));
+    driver.modal.receive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(state(), QString("idle"), 500);
+}
+// The firmware choice: a ComboBox of 5 grid cells in the main toolbar, left of the port
+// selector, listing Auto, GRBL and grblHAL (design §5.4).
+void TestStateMachine::selectorInToolbar()
+{
+    auto object = createMainWindow();
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    QVERIFY(object);
+    auto *selector = object->findChild<QQuickItem *>("backendSelector");
+    auto *toolBar = object->findChild<QQuickItem *>("mainToolBar");
+    auto *ports = object->findChild<QQuickItem *>("portSelector");
+    QVERIFY(selector);
+    QVERIFY(toolBar);
+    QVERIFY(ports);
+    QVERIFY(selector->inherits("QQuickComboBox"));
+    QVERIFY(toolBar->isAncestorOf(selector));
+    QVERIFY(selector->mapToScene(QPointF(selector->width(), 0)).x()
+            <= ports->mapToScene(QPointF(0, 0)).x());
+    auto *theme = qml->singletonInstance<QObject *>("BlueprintTheme", "Theme");
+    QVERIFY(theme);
+    QCOMPARE(selector->width(), 5 * theme->property("grid").toReal());
+    QCOMPARE(selector->property("count").toInt(), 3);
+    const QStringList labels{ "Auto", "GRBL", "grblHAL" };
+    for (int i = 0; i < labels.size(); ++i) {
+        QString text;
+        QVERIFY(QMetaObject::invokeMethod(selector, "textAt", Q_RETURN_ARG(QString, text),
+                                          Q_ARG(int, i)));
+        QCOMPARE(text, labels.at(i));
+    }
+}
+// The choice is changed only while disconnected (StatePolicy, as the port selector).
+void TestStateMachine::selectorPolicy()
+{
+    auto object = createMainWindow();
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    QVERIFY(object);
+    auto *selector = object->findChild<QQuickItem *>("backendSelector");
+    QVERIFY(selector);
+    auto *policy = qobject_cast<StatePolicyAttached *>(
+            qmlAttachedPropertiesObject<StatePolicy>(selector, false));
+    QVERIFY(policy);
+    QCOMPARE(policy->allowed(), QString("disconnected"));
+    QTRY_VERIFY(selector->isEnabled());
+    exitStates({ "disconnected" });
+    const QList<QStringList> others{
+        { "connecting", "openPort" },     { "connecting", "identify" },
+        { "connecting", "readSettings" }, { "connected", "idle" },
+        { "connected", "alarm" },         { "disconnecting" }
+    };
+    for (const auto &states : others) {
+        enterStates(states);
+        const bool enabled = selector->isEnabled();
+        exitStates(states);
+        QVERIFY2(!enabled, qPrintable(states.join(u'/')));
+    }
+    enterStates({ "disconnected" });
+    QVERIFY(selector->isEnabled());
+}
+// Bound to BackendSelection.selectedIndex both ways; the choice is saved in appearance.ini
+// (connection/backend).
+void TestStateMachine::selectorFollowsSelection()
+{
+    auto *selection = QtGrbl::BackendSelection::instance();
+    const auto restore = qScopeGuard([selection] { selection->setSelected("auto"); });
+    selection->setSelected("auto");
+    auto object = createMainWindow();
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    QVERIFY(object);
+    auto *selector = object->findChild<QQuickItem *>("backendSelector");
+    QVERIFY(selector);
+    QTRY_VERIFY(selector->isEnabled());
+    QCOMPARE(selector->property("currentIndex").toInt(), 0);
+    selection->setSelected("grblhal");
+    QTRY_COMPARE(selector->property("currentIndex").toInt(), 2);
+    // The user picks GRBL (one step up emits activated, as a click on the list does).
+    QVERIFY(QMetaObject::invokeMethod(selector, "decrementCurrentIndex"));
+    QTRY_COMPARE(selection->selected(), QString("grbl"));
+    QCOMPARE(selection->selectedIndex(), 1);
+    QSettings saved(QtGrbl::GrblLanguage::settingsPath(), QSettings::IniFormat);
+    QCOMPARE(saved.value("connection/backend").toString(), QString("grbl"));
+    // Still bound after the user's choice.
+    selection->setSelected("auto");
+    QTRY_COMPARE(selector->property("currentIndex").toInt(), 0);
+}
+namespace {
+// Whether the item or one inside it is painted in color (fill, text, border, Blueprint's
+// strokeColor, or the palette's button text or text).
+bool paintedIn(QQuickItem *item, const QColor &color)
+{
+    if (!item)
+        return false;
+    if (item->property("color").value<QColor>() == color)
+        return true;
+    if (item->property("strokeColor").value<QColor>() == color)
+        return true;
+    for (const char *name : { "border.color", "palette.buttonText", "palette.text" }) {
+        const QQmlProperty property(item, QString::fromLatin1(name), qmlContext(item));
+        if (property.isValid() && property.read().value<QColor>() == color)
+            return true;
+    }
+    for (auto *child : item->childItems()) {
+        if (paintedIn(child, color))
+            return true;
+    }
+    return false;
+}
+QString selectorToolTip(QQuickItem *item)
+{
+    return QQmlProperty(item, "ToolTip.text", qmlContext(item)).read().toString();
+}
+} // namespace
+// A forced choice that differs from what the controller says it is: the selector turns
+// Theme.redPencil and its tooltip gives BackendSelection.mismatch. Auto, a matching choice
+// and a disconnect show none.
+void TestStateMachine::selectorMismatch()
+{
+    auto *selection = QtGrbl::BackendSelection::instance();
+    TestSupport::FakeBackend backend;
+    selection->attach(&backend);
+    const auto restore = qScopeGuard([selection] {
+        selection->detach();
+        selection->setSelected("auto");
+    });
+    selection->setSelected("grbl");
+    auto object = createMainWindow();
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    QVERIFY(object);
+    auto *selector = object->findChild<QQuickItem *>("backendSelector");
+    QVERIFY(selector);
+    auto *theme = qml->singletonInstance<QObject *>("BlueprintTheme", "Theme");
+    QVERIFY(theme);
+    const auto red = theme->property("redPencil").value<QColor>();
+    QVERIFY(red.isValid());
+    QVERIFY(!paintedIn(selector, red));
+    QtGrbl::MachineIdentity identity;
+    identity.dialectId = "grbl"; // forced
+    identity.detectedDialectId = "grblhal";
+    identity.firmware = "grblHAL";
+    identity.version = "1.1f";
+    emit backend.identified(identity, QtGrbl::MachineCapabilities());
+    QCOMPARE(selection->detected(), QString("grblHAL"));
+    const auto warning = selection->mismatch();
+    QVERIFY(!warning.isEmpty());
+    QTRY_VERIFY(paintedIn(selector, red));
+    QCOMPARE(selectorToolTip(selector), warning);
+    // Disconnected: nothing detected, no warning.
+    emit backend.connectedChanged(false);
+    QTRY_VERIFY(selection->mismatch().isEmpty());
+    QVERIFY(selection->detected().isEmpty());
+    QTRY_VERIFY(!paintedIn(selector, red));
+    QVERIFY(selectorToolTip(selector) != warning);
+    // Auto and a matching forced choice never warn.
+    for (const char *choice : { "auto", "grblhal" }) {
+        selection->setSelected(QString::fromLatin1(choice));
+        identity.dialectId = "grblhal";
+        emit backend.identified(identity, QtGrbl::MachineCapabilities());
+        QCOMPARE(selection->detected(), QString("grblHAL"));
+        QVERIFY2(selection->mismatch().isEmpty(), choice);
+        QTest::qWait(20);
+        QVERIFY2(!paintedIn(selector, red), choice);
+        emit backend.connectedChanged(false);
+    }
+}
+namespace {
+// A dialect with its own text for code 5 only; everything else is irrelevant here.
+class TextDialect : public QtGrbl::GrblDialect
+{
+public:
+    QString id() const override { return QStringLiteral("test"); }
+    QString displayName() const override { return QStringLiteral("Test"); }
+    bool ownsBanner(QByteArrayView) const override { return false; }
+    bool ownsBuildInfo(const QList<QByteArray> &) const override { return false; }
+    QtGrbl::MachineIdentity identity(const QList<QByteArray> &) const override { return { }; }
+    QtGrbl::MachineCapabilities capabilities(const QtGrbl::MachineIdentity &) const override
+    {
+        return { };
+    }
+    QtGrbl::MachineState state(QByteArrayView) const override
+    {
+        return QtGrbl::MachineState::Invalid;
+    }
+    bool holdsMotion(QByteArrayView, int) const override { return false; }
+    bool stoppedForReset(QByteArrayView, int) const override { return false; }
+    bool ignoresStatusField(QByteArrayView) const override { return false; }
+    bool ignoresModalWord(QByteArrayView) const override { return false; }
+    QList<QtGrbl::SettingDescriptor> builtInSettings() const override { return { }; }
+    QList<QtGrbl::SettingValue> writeOrder(QList<QtGrbl::SettingValue> changes) const override
+    {
+        return changes;
+    }
+    QtGrbl::MachineParameters parameters(const QHash<int, QString> &) const override
+    {
+        return { };
+    }
+    std::optional<QtGrbl::CodeText> errorText(int code) const override { return text(code); }
+    std::optional<QtGrbl::CodeText> alarmText(int code) const override { return text(code); }
+    AlarmEffect alarmEffect(int) const override { return AlarmEffect::PositionLost; }
+    bool alarmResetsController(int) const override { return false; }
+
+private:
+    static std::optional<QtGrbl::CodeText> text(int code)
+    {
+        if (code != 5)
+            return std::nullopt;
+        return QtGrbl::CodeText{ QStringLiteral("Dialect five"),
+                                 QStringLiteral("Dialect five details") };
+    }
+};
+// The mapper's lookup (design §5.5, §6 Codes): the dialect's text (GRBL 1.1's while no
+// dialect is set), then the connection's enumerated text, then "Unknown"; changed() on every
+// change of descriptions or dialect.
+template <typename Mapper>
+void checkMapperTexts(const QString &grblFirst, const QString &unknown)
+{
+    Mapper mapper;
+    QSignalSpy changed(&mapper, &Mapper::changed);
+    QCOMPARE(mapper.getString(1), grblFirst);
+    QCOMPARE(mapper.getString(70), unknown);
+    QtGrbl::CodeDescriptions descriptions;
+    descriptions.insert(1, { QStringLiteral("Enumerated one"), QStringLiteral("One details") });
+    descriptions.insert(70, { QStringLiteral("Seventy"), QStringLiteral("Seventy details") });
+    mapper.setDescriptions(descriptions);
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(mapper.getString(1), grblFirst); // the dialect's own text wins
+    QCOMPARE(mapper.getString(70), QString("Seventy"));
+    QCOMPARE(mapper.getDetails(70), QString("Seventy details"));
+    mapper.clearDescriptions();
+    QCOMPARE(changed.count(), 2);
+    QCOMPARE(mapper.getString(70), unknown);
+    static const TextDialect dialect;
+    mapper.setDialect(&dialect);
+    QCOMPARE(changed.count(), 3);
+    QCOMPARE(mapper.getString(5), QString("Dialect five"));
+    QCOMPARE(mapper.getDetails(5), QString("Dialect five details"));
+    QCOMPARE(mapper.getString(1), unknown); // no GRBL 1.1 fallback under another dialect
+    mapper.setDescriptions(descriptions);
+    QCOMPARE(changed.count(), 4);
+    QCOMPARE(mapper.getString(1), QString("Enumerated one"));
+    QCOMPARE(mapper.getDetails(1), QString("One details"));
+    mapper.setDialect(nullptr);
+    QCOMPARE(changed.count(), 5);
+    QCOMPARE(mapper.getString(1), grblFirst);
+    QCOMPARE(mapper.getString(70), QString("Seventy"));
+}
+} // namespace
+void TestStateMachine::mapperErrorTexts()
+{
+    checkMapperTexts<GrblErrorCodeMapper>("Expected command letter", "Unknown error");
+}
+void TestStateMachine::mapperAlarmTexts()
+{
+    checkMapperTexts<GrblAlarmCodeMapper>("Hard limit triggered", "Unknown alarm");
+}
+// A language switch changes the texts: both mappers say so.
+void TestStateMachine::mapperLanguageChange()
+{
+    auto *language = QtGrbl::GrblLanguage::instance();
+    const auto restore = qScopeGuard([language] { language->setLanguage("en"); });
+    language->setLanguage("en");
+    QSignalSpy errors(GrblErrorCodeMapper::instance(), &GrblErrorCodeMapper::changed);
+    QSignalSpy alarms(GrblAlarmCodeMapper::instance(), &GrblAlarmCodeMapper::changed);
+    language->setLanguage("de");
+    QTRY_VERIFY(errors.count() >= 1);
+    QTRY_VERIFY(alarms.count() >= 1);
+}
+// Texts enumerated after the popup opened ($EE/$EA come late): the open popup re-reads them.
+void TestStateMachine::mapperChangedRefreshesPopup()
+{
+    FakeCodes codes;
+    QQuickWindow window;
+    window.resize(800, 600);
+    window.show();
+    QQmlComponent component(qml.get(), QUrl("qrc:/qt/qml/QtGrbl/GrblMessagePopup.qml"));
+    QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> popup(component.createWithInitialProperties({
+        { "serial", QVariant::fromValue(&codes)               },
+        { "parent", QVariant::fromValue(window.contentItem()) }
+    }));
+    QVERIFY2(popup, qPrintable(component.errorString()));
+    auto *errors = GrblErrorCodeMapper::instance();
+    auto *alarms = GrblAlarmCodeMapper::instance();
+    const auto forget = qScopeGuard([errors, alarms] {
+        errors->clearDescriptions();
+        alarms->clearDescriptions();
+    });
+    const auto header = [&] { return popup->property("headerText").toString(); };
+    const auto details = [&] { return popup->property("detailsText").toString(); };
+    codes.setError(70);
+    QCOMPARE(header(), QString("Error(70): Unknown error"));
+    QtGrbl::CodeDescriptions errorTexts;
+    errorTexts.insert(70, { QStringLiteral("Seventy"), QStringLiteral("Seventy details") });
+    errors->setDescriptions(errorTexts);
+    QTRY_COMPARE(header(), QString("Error(70): Seventy"));
+    QCOMPARE(details(), QString("Seventy details"));
+    codes.setError(0);
+    codes.setAlarm(12);
+    QCOMPARE(header(), QString("Alarm(12): Unknown alarm"));
+    QtGrbl::CodeDescriptions alarmTexts;
+    alarmTexts.insert(12, { QStringLiteral("Twelve"), QStringLiteral("Twelve details") });
+    alarms->setDescriptions(alarmTexts);
+    QTRY_COMPARE(header(), QString("Alarm(12): Twelve"));
+    QCOMPARE(details(), QString("Twelve details"));
+    QCOMPARE(popup->property("shown").toString(), QString("alarm"));
+    codes.setAlarm(0);
+    QTRY_VERIFY(!popup->property("visible").toBool());
+}
+namespace {
+using SettingType = QtGrbl::SettingDescriptor::Type;
+QVariant gadgetProperty(const QVariant &gadget, const char *name)
+{
+    const auto *meta = gadget.metaType().metaObject();
+    if (!meta)
+        return { };
+    const int index = meta->indexOfProperty(name);
+    if (index < 0)
+        return { };
+    return meta->property(index).readOnGadget(gadget.constData());
+}
+QVariant settingRole(const QtGrbl::GrblSettingsModel &model, int row, const QByteArray &role)
+{
+    const int key = model.roleNames().key(role, -1);
+    if (key < 0 || row < 0)
+        return { };
+    return model.data(model.index(row), key);
+}
+// A row's data gadget property ("name", "unit", "value", ...).
+QVariant settingField(const QtGrbl::GrblSettingsModel &model, int row, const char *name)
+{
+    return gadgetProperty(settingRole(model, row, "data"), name);
+}
+// The row of $id, or -1. The data gadget names it "id" (design §6 Settings); today's
+// gadgets call it "code".
+int settingRow(const QtGrbl::GrblSettingsModel &model, int id)
+{
+    for (int row = 0; row < model.rowCount(); ++row) {
+        auto value = settingField(model, row, "id");
+        if (!value.isValid())
+            value = settingField(model, row, "code");
+        if (value.isValid() && value.toInt() == id)
+            return row;
+    }
+    return -1;
+}
+bool editSetting(QtGrbl::GrblSettingsModel &model, int id, const QVariant &value)
+{
+    const int row = settingRow(model, id);
+    const int key = model.roleNames().key("userValue", -1);
+    if (row < 0 || key < 0)
+        return false;
+    return model.setData(model.index(row), value, key);
+}
+QtGrbl::SettingDescriptor descriptor(int id, int group, const QString &name, SettingType type)
+{
+    QtGrbl::SettingDescriptor result;
+    result.id = id;
+    result.group = group;
+    result.name = name;
+    result.type = type;
+    return result;
+}
+// As grblHAL describes them in $ES/$EG (names and groups abbreviated).
+QtGrbl::SettingDescriptor rateDescriptor()
+{
+    auto result = descriptor(110, 1, "X-axis maximum rate", SettingType::Decimal);
+    result.unit = "mm/min";
+    result.decimals = 3;
+    result.minimum = 1;
+    result.maximum = 100000;
+    return result;
+}
+QtGrbl::SettingDescriptor homingDescriptor()
+{
+    auto result = descriptor(22, 2, "Homing cycle", SettingType::Bitfield);
+    result.options = QStringList{ "Enable", "Enable single axis commands",
+                                  "Homing on startup required" };
+    return result;
+}
+QtGrbl::SettingDescriptor hostDescriptor()
+{
+    auto result = descriptor(300, 3, "Hostname", SettingType::String);
+    result.maximumLength = 64;
+    result.rebootRequired = true;
+    return result;
+}
+QList<QtGrbl::SettingGroup> descriptorGroups()
+{
+    return { { 1, 0, "Stepper" }, { 2, 0, "Homing" }, { 3, 0, "Networking" } };
+}
+} // namespace
+// Rows come from the descriptors, with their type, group, options, decimals, limits and
+// reboot flag as roles; values from applySetting().
+void TestStateMachine::settingsDescriptorRows()
+{
+    QtGrbl::GrblSettingsModel model;
+    const auto names = model.roleNames();
+    for (const char *role : { "type", "data", "isValid", "isChanged", "userValue", "group",
+                              "groupName", "rebootRequired", "options", "decimals", "minimum",
+                              "maximum" }) {
+        QVERIFY2(names.key(role, -1) >= 0, role);
+    }
+    model.setDescriptors({ rateDescriptor(), homingDescriptor(), hostDescriptor() },
+                         descriptorGroups());
+    QCOMPARE(model.rowCount(), 3);
+    const int rate = settingRow(model, 110);
+    const int homing = settingRow(model, 22);
+    const int host = settingRow(model, 300);
+    QVERIFY(rate >= 0 && homing >= 0 && host >= 0);
+    QCOMPARE(settingRole(model, rate, "type").toInt(), int(SettingType::Decimal));
+    QCOMPARE(settingRole(model, homing, "type").toInt(), int(SettingType::Bitfield));
+    QCOMPARE(settingRole(model, host, "type").toInt(), int(SettingType::String));
+    QCOMPARE(settingRole(model, rate, "group").toInt(), 1);
+    QCOMPARE(settingRole(model, homing, "groupName").toString(), QString("Homing"));
+    QCOMPARE(settingRole(model, host, "groupName").toString(), QString("Networking"));
+    QCOMPARE(settingRole(model, homing, "options").toStringList(), homingDescriptor().options);
+    QVERIFY(settingRole(model, rate, "options").toStringList().isEmpty());
+    QCOMPARE(settingRole(model, rate, "decimals").toInt(), 3);
+    QCOMPARE(settingRole(model, homing, "decimals").toInt(), 0);
+    QCOMPARE(settingRole(model, rate, "minimum").toDouble(), 1.0);
+    QCOMPARE(settingRole(model, rate, "maximum").toDouble(), 100000.0);
+    QVERIFY(settingRole(model, host, "rebootRequired").toBool());
+    QVERIFY(!settingRole(model, rate, "rebootRequired").toBool());
+    QCOMPARE(settingField(model, host, "name").toString(), QString("Hostname"));
+    for (int row : { rate, homing, host })
+        QVERIFY(!settingRole(model, row, "isValid").toBool());
+    model.applySetting({ 110, "500.000" });
+    model.applySetting({ 22, "5" });
+    model.applySetting({ 300, "cnc" });
+    for (int row : { rate, homing, host })
+        QVERIFY(settingRole(model, row, "isValid").toBool());
+    QCOMPARE(settingField(model, rate, "value").toDouble(), 500.0);
+    QCOMPARE(settingField(model, homing, "value").toInt(), 5);
+    QCOMPARE(settingField(model, host, "value").toString(), QString("cnc"));
+    QVERIFY(model.changes().isEmpty());
+}
+// grblHAL's $ES rows for ids of GRBL's table take the built-in translated name and unit;
+// type, options, decimals and limits stay from $ES. Other ids keep their own name.
+void TestStateMachine::settingsDescriptorOverlay()
+{
+    auto *language = QtGrbl::GrblLanguage::instance();
+    const auto restore = qScopeGuard([language] { language->setLanguage("en"); });
+    language->setLanguage("en");
+    QtGrbl::GrblSettingsModel model;
+    model.setDescriptors({ rateDescriptor(), homingDescriptor(), hostDescriptor() },
+                         descriptorGroups());
+    const int rate = settingRow(model, 110);
+    const int homing = settingRow(model, 22);
+    const int host = settingRow(model, 300);
+    QVERIFY(rate >= 0 && homing >= 0 && host >= 0);
+    QCOMPARE(settingField(model, rate, "name").toString(), QString("Max rate X"));
+    QCOMPARE(settingField(model, homing, "name").toString(), QString("Homing cycle"));
+    QCOMPARE(settingRole(model, homing, "type").toInt(), int(SettingType::Bitfield));
+    QCOMPARE(settingRole(model, homing, "options").toStringList(), homingDescriptor().options);
+    QCOMPARE(settingRole(model, rate, "maximum").toDouble(), 100000.0);
+    language->setLanguage("de");
+    QCOMPARE(settingField(model, rate, "name").toString(), QString("Max. Geschwindigkeit X"));
+    QCOMPARE(settingField(model, homing, "name").toString(), QString("Referenzfahrt"));
+    QCOMPARE(settingField(model, rate, "unit").toString(),
+             QCoreApplication::translate("GrblSettingsModel", "mm/min"));
+    QCOMPARE(settingField(model, host, "name").toString(), QString("Hostname"));
+}
+// A value without a descriptor is listed as a String row named $<id>, once.
+void TestStateMachine::settingsDescriptorUnknownIds()
+{
+    QtGrbl::GrblSettingsModel model;
+    model.setDescriptors({ rateDescriptor() }, descriptorGroups());
+    QCOMPARE(model.rowCount(), 1);
+    model.applySetting({ 481, "7" });
+    QCOMPARE(model.rowCount(), 2);
+    const int unknown = settingRow(model, 481);
+    QVERIFY(unknown >= 0);
+    QCOMPARE(settingRole(model, unknown, "type").toInt(), int(SettingType::String));
+    QCOMPARE(settingField(model, unknown, "name").toString(), QString("$481"));
+    QVERIFY(settingRole(model, unknown, "isValid").toBool());
+    QCOMPARE(settingField(model, unknown, "value").toString(), QString("7"));
+    model.applySetting({ 481, "8" });
+    QCOMPARE(model.rowCount(), 2);
+    QCOMPARE(settingField(model, settingRow(model, 481), "value").toString(), QString("8"));
+}
+// GRBL's built-in table: $0 at least 3 µs (settings.c, error:6), the byte masks at most 255,
+// decimals as GRBL reports them (report.c: $30/$31 without, others with 3).
+void TestStateMachine::settingsDescriptorBuiltInLimits()
+{
+    QtGrbl::GrblSettingsModel model;
+    model.setDescriptors(QtGrbl::grblBuiltInSettings(), { });
+    QCOMPARE(model.rowCount(), 34);
+    const int pulse = settingRow(model, 0);
+    QVERIFY(pulse >= 0);
+    QCOMPARE(settingRole(model, pulse, "minimum").toDouble(), 3.0);
+    QCOMPARE(settingRole(model, pulse, "decimals").toInt(), 0);
+    for (int mask : { 2, 3, 10, 23 }) {
+        const int row = settingRow(model, mask);
+        QVERIFY2(row >= 0, qPrintable(QString::number(mask)));
+        QCOMPARE(settingRole(model, row, "maximum").toDouble(), 255.0);
+    }
+    QCOMPARE(settingRole(model, settingRow(model, 100), "decimals").toInt(), 3);
+    QCOMPARE(settingRole(model, settingRow(model, 11), "decimals").toInt(), 3);
+    QCOMPARE(settingRole(model, settingRow(model, 30), "decimals").toInt(), 0);
+    model.applySetting({ 0, "10" });
+    model.applySetting({ 2, "0" });
+    editSetting(model, 0, "2");
+    editSetting(model, 2, "256");
+    QVERIFY(model.changes().isEmpty());
+}
+// changes(): the edits that differ from the controller's values, as raw text at the
+// setting's precision (the backend orders them).
+void TestStateMachine::settingsDescriptorChanges()
+{
+    QtGrbl::GrblSettingsModel model;
+    model.setDescriptors({ rateDescriptor(), homingDescriptor(), hostDescriptor() },
+                         descriptorGroups());
+    model.applySetting({ 110, "500.000" });
+    model.applySetting({ 22, "1" });
+    model.applySetting({ 300, "cnc" });
+    QVERIFY(editSetting(model, 110, "750.5"));
+    QVERIFY(editSetting(model, 22, "5"));
+    QVERIFY(editSetting(model, 300, "router"));
+    auto changes = model.changes();
+    std::sort(changes.begin(), changes.end(),
+              [](const auto &a, const auto &b) { return a.id < b.id; });
+    QCOMPARE(changes.size(), 3);
+    QCOMPARE(changes.at(0).id, 22);
+    QCOMPARE(changes.at(0).value, QString("5"));
+    QCOMPARE(changes.at(1).id, 110);
+    QCOMPARE(changes.at(1).value, QString("750.500"));
+    QCOMPARE(changes.at(2).id, 300);
+    QCOMPARE(changes.at(2).value, QString("router"));
+    QVERIFY(settingRole(model, settingRow(model, 110), "isChanged").toBool());
+    // Back to the controller's value: no change.
+    editSetting(model, 110, "500");
+    QCOMPARE(model.changes().size(), 2);
+    model.resetChanges();
+    QVERIFY(model.changes().isEmpty());
+}
+// Text, password and address settings go out as typed or not at all: text the transport's
+// line cleaner would change (a comment, ';', realtime characters, bytes outside printable
+// ASCII, surrounding blanks) is no edit, so Apply never stores another value.
+void TestStateMachine::settingsTextRefusesCleanedLines_data()
+{
+    QTest::addColumn<int>("type");
+    QTest::addColumn<QString>("text");
+    QTest::addColumn<bool>("accepted");
+    const auto rows = [](const char *name, SettingType type) {
+        const auto row = [name, type](const char *tag, const QString &text, bool accepted) {
+            QTest::addRow("%s %s", name, tag) << int(type) << text << accepted;
+        };
+        row("plain", QStringLiteral("router-1.local"), true);
+        row("inner space", QStringLiteral("my router"), true);
+        row("punctuation", QStringLiteral("a#b$c%d&e*f+g=h@i"), true);
+        row("comment", QStringLiteral("abc(def)ghi"), false);
+        row("semicolon", QStringLiteral("abc;ghi"), false);
+        row("status", QStringLiteral("abc?"), false);
+        row("hold", QStringLiteral("abc!"), false);
+        row("resume", QStringLiteral("a~b"), false);
+        row("tab", QStringLiteral("a\tb"), false);
+        row("leading blank", QStringLiteral(" abc"), false);
+        row("latin1", QStringLiteral("stra\u00DFe"), false);
+        row("cyrillic", QStringLiteral("\u0444"), false);
+    };
+    rows("string", SettingType::String);
+    rows("password", SettingType::Password);
+    QTest::addRow("ipv4 plain") << int(SettingType::IPv4) << QStringLiteral("192.168.5.1") << true;
+    QTest::addRow("ipv4 comment") << int(SettingType::IPv4) << QStringLiteral("192.168.5.1(x)")
+                                  << false;
+}
+void TestStateMachine::settingsTextRefusesCleanedLines()
+{
+    QFETCH(int, type);
+    QFETCH(QString, text);
+    QFETCH(bool, accepted);
+    QtGrbl::GrblSettingsModel model;
+    auto setting = descriptor(300, 3, "Text", SettingType(type));
+    model.setDescriptors({ setting }, descriptorGroups());
+    model.applySetting({ 300, "0.0.0.0" });
+    editSetting(model, 300, text);
+    QCOMPARE(model.changes().size(), accepted ? 1 : 0);
+    QCOMPARE(model.serialize(QtGrbl::GrblSettingsModel::SerializeMode::Changed).size(),
+             accepted ? 1 : 0);
+}
+// .sgrbl export over descriptors: "$<id>=<raw value>" for every type, unknown ids and ids
+// above 255 included; rows without a value are not written (design §6 Settings).
+void TestStateMachine::settingsDescriptorSerialize()
+{
+    using Mode = QtGrbl::GrblSettingsModel::SerializeMode;
+    QtGrbl::GrblSettingsModel model;
+    auto unread = rateDescriptor();
+    unread.id = 111;
+    model.setDescriptors({ rateDescriptor(), unread, homingDescriptor(), hostDescriptor() },
+                         descriptorGroups());
+    model.applySetting({ 110, "500.000" });
+    model.applySetting({ 22, "1" });
+    model.applySetting({ 300, "cnc" });
+    model.applySetting({ 481, "7" }); // No descriptor: a String row.
+    const auto sorted = [](QList<QByteArray> lines) {
+        std::sort(lines.begin(), lines.end());
+        return lines;
+    };
+    const QList<QByteArray> saved{ "$110=500.000", "$22=1", "$300=cnc", "$481=7" };
+    QCOMPARE(sorted(model.serialize(Mode::Saved)), sorted(saved));
+    QCOMPARE(sorted(model.serialize(Mode::All)), sorted(saved));
+    QVERIFY(model.serialize(Mode::Changed).isEmpty());
+
+    QVERIFY(editSetting(model, 110, "750.5"));
+    QVERIFY(editSetting(model, 22, "5"));
+    QVERIFY(editSetting(model, 300, "router"));
+    QCOMPARE(sorted(model.serialize(Mode::Saved)), sorted(saved));
+    QCOMPARE(sorted(model.serialize(Mode::All)),
+             sorted({ "$110=750.500", "$22=5", "$300=router", "$481=7" }));
+    QCOMPARE(sorted(model.serialize(Mode::Changed)),
+             sorted({ "$110=750.500", "$22=5", "$300=router" }));
+}
+// Every descriptor type gets a delegate in the settings dialog; numeric ones take minimum,
+// maximum and decimals from the model.
+void TestStateMachine::settingsDescriptorDelegates()
+{
+    auto *model = QtGrbl::GrblEngine::instance()->settings();
+    const auto restore = qScopeGuard([model] {
+        model->setDescriptors(QtGrbl::grblBuiltInSettings(), { });
+        model->clear();
+    });
+    const QList<std::pair<SettingType, QString>> types{
+        { SettingType::Bool,              "Test bool"               },
+        { SettingType::Bitfield,          "Test bitfield"           },
+        { SettingType::ExclusiveBitfield, "Test exclusive bitfield" },
+        { SettingType::RadioButtons,      "Test radio buttons"      },
+        { SettingType::AxisMask,          "Test axis mask"          },
+        { SettingType::Integer,           "Test integer"            },
+        { SettingType::Decimal,           "Test decimal"            },
+        { SettingType::String,            "Test string"             },
+        { SettingType::Password,          "Test password"           },
+        { SettingType::IPv4,              "Test address"            }
+    };
+    QList<QtGrbl::SettingDescriptor> descriptors;
+    for (int i = 0; i < types.size(); ++i) {
+        auto item = descriptor(400 + i, 1, types.at(i).second, types.at(i).first);
+        if (item.type == SettingType::Bitfield || item.type == SettingType::ExclusiveBitfield
+            || item.type == SettingType::RadioButtons || item.type == SettingType::AxisMask) {
+            item.options = QStringList{ "A", "B", "C" };
+        }
+        if (item.type == SettingType::Integer) {
+            item.minimum = 1;
+            item.maximum = 1000;
+        }
+        if (item.type == SettingType::Decimal) {
+            item.decimals = 2;
+            item.minimum = 0.5;
+            item.maximum = 99.5;
+        }
+        descriptors << item;
+    }
+    model->setDescriptors(descriptors, descriptorGroups());
+    const QStringList values{ "1",  "5",    "2",    "1",      "3",
+                              "10", "2.50", "text", "secret", "192.168.1.2" };
+    for (int i = 0; i < values.size(); ++i)
+        model->applySetting({ 400 + i, values.at(i) });
+    QCOMPARE(model->rowCount(), int(types.size()));
+
+    auto object = createMainWindow();
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    QVERIFY(object);
+    auto *dialog = object->findChild<QObject *>("settingsDialog");
+    QVERIFY(dialog);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    const auto close = qScopeGuard([dialog] { QMetaObject::invokeMethod(dialog, "close"); });
+    std::function<void(QQuickItem *, QList<QQuickItem *> &)> collect =
+            [&collect](QQuickItem *item, QList<QQuickItem *> &items) {
+                if (!item)
+                    return;
+                items.append(item);
+                for (auto *child : item->childItems())
+                    collect(child, items);
+            };
+    QList<QQuickItem *> content;
+    collect(dialog->property("contentItem").value<QQuickItem *>(), content);
+    QQuickItem *list = nullptr;
+    for (auto *item : content) {
+        if (item->inherits("QQuickListView"))
+            list = item;
+    }
+    QVERIFY(list);
+    for (int i = 0; i < types.size(); ++i) {
+        const auto &name = types.at(i).second;
+        const int row = settingRow(*model, 400 + i);
+        QVERIFY2(row >= 0, qPrintable(name));
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, row),
+                                          Q_ARG(int, 0)));
+        QQuickItem *delegate = nullptr;
+        QTRY_VERIFY2(QMetaObject::invokeMethod(list, "itemAtIndex",
+                                               Q_RETURN_ARG(QQuickItem *, delegate),
+                                               Q_ARG(int, row))
+                             && delegate,
+                     qPrintable(name));
+        QList<QQuickItem *> items;
+        collect(delegate, items);
+        QObject *validator = nullptr;
+        bool named = false;
+        for (auto *item : items) {
+            if (item->property("name").toString() == name
+                || item->property("text").toString() == name) {
+                named = true;
+            }
+            if (!validator)
+                validator = item->property("validator").value<QObject *>();
+        }
+        QVERIFY2(named, qPrintable(name));
+        if (types.at(i).first == SettingType::Integer) {
+            QVERIFY2(validator, qPrintable(name));
+            QCOMPARE(validator->property("bottom").toInt(), 1);
+            QCOMPARE(validator->property("top").toInt(), 1000);
+        }
+        if (types.at(i).first == SettingType::Decimal) {
+            QVERIFY2(validator, qPrintable(name));
+            QCOMPARE(validator->property("bottom").toDouble(), 0.5);
+            QCOMPARE(validator->property("top").toDouble(), 99.5);
+            QCOMPARE(validator->property("decimals").toInt(), 2);
+        }
+    }
+}
+// grblHAL's labelled bitfields ($10: twelve labels, $22: eight) in the settings dialog: the
+// name on top, every check box below it and inside the row's width, the row as high as its
+// wrapped boxes; a radio button choice ($32) stays on one row. Integer limits beyond 32 bits
+// (a uint32 maximum) reach the int field's validator clamped, not wrapped negative.
+void TestStateMachine::settingsGrblHalLayout()
+{
+    auto *model = QtGrbl::GrblEngine::instance()->settings();
+    const auto restore = qScopeGuard([model] {
+        model->setDescriptors(QtGrbl::grblBuiltInSettings(), { });
+        model->clear();
+    });
+    QFile file(QStringLiteral(QTGRBL_GRBLHAL_DATA_DIR "/es.txt"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QList<QtGrbl::SettingDescriptor> descriptors;
+    for (const auto &line : file.readAll().split('\n')) {
+        if (const auto setting = QtGrbl::GrblParsers::parseSettingDescription(line.trimmed()))
+            descriptors << *setting;
+    }
+    QtGrbl::SettingDescriptor wide;
+    wide.id = 998;
+    wide.name = QStringLiteral("Wide integer");
+    wide.type = SettingType::Integer;
+    wide.minimum = -1e10;
+    wide.maximum = 4294967295.0;
+    QtGrbl::SettingDescriptor mask = wide;
+    mask.id = 999;
+    mask.name = QStringLiteral("Wide mask");
+    mask.type = SettingType::Bitfield;
+    mask.minimum.reset();
+    descriptors << wide << mask;
+    model->setDescriptors(descriptors, { });
+    model->applySetting({ 10, "511" });
+    model->applySetting({ 22, "5" });
+    model->applySetting({ 32, "1" });
+
+    auto object = createMainWindow();
+    const auto clearWarnings = qScopeGuard([this] { warnings->clear(); });
+    QVERIFY(object);
+    auto *dialog = object->findChild<QObject *>("settingsDialog");
+    QVERIFY(dialog);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    const auto close = qScopeGuard([dialog] { QMetaObject::invokeMethod(dialog, "close"); });
+    std::function<void(QQuickItem *, QList<QQuickItem *> &)> collect =
+            [&collect](QQuickItem *item, QList<QQuickItem *> &items) {
+                if (!item)
+                    return;
+                items.append(item);
+                for (auto *child : item->childItems())
+                    collect(child, items);
+            };
+    QList<QQuickItem *> content;
+    collect(dialog->property("contentItem").value<QQuickItem *>(), content);
+    QQuickItem *list = nullptr;
+    for (auto *item : content) {
+        if (item->inherits("QQuickListView"))
+            list = item;
+    }
+    QVERIFY(list);
+    const auto delegateOf = [list, model](int id) {
+        QQuickItem *delegate = nullptr;
+        const int row = settingRow(*model, id);
+        QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, row), Q_ARG(int, 0));
+        QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, delegate),
+                                  Q_ARG(int, row));
+        return delegate;
+    };
+    for (const int id : { 10, 22 }) {
+        const auto setting = std::find_if(descriptors.cbegin(), descriptors.cend(),
+                                          [id](const auto &item) { return item.id == id; });
+        QVERIFY(setting != descriptors.cend());
+        QQuickItem *delegate = nullptr;
+        QTRY_VERIFY((delegate = delegateOf(id)) != nullptr);
+        QTRY_VERIFY2(delegate->height() > 50, qPrintable(setting->name));
+        // The shown name: GRBL's own (translated) for the ids of its table.
+        const auto shown = settingField(*model, settingRow(*model, id), "name").toString();
+        QList<QQuickItem *> items;
+        collect(delegate, items);
+        QQuickItem *name = nullptr;
+        QList<QQuickItem *> boxes;
+        for (auto *item : std::as_const(items)) {
+            if (!item->isVisible())
+                continue;
+            if (item->inherits("QQuickCheckBox"))
+                boxes << item;
+            else if (item->property("text").toString() == shown)
+                name = item;
+        }
+        QVERIFY2(name, qPrintable(shown));
+        QCOMPARE(boxes.size(), setting->options.size());
+        const auto nameRect = name->mapRectToItem(delegate, name->boundingRect());
+        for (auto *box : std::as_const(boxes)) {
+            const auto rect = box->mapRectToItem(delegate, box->boundingRect());
+            const auto label = box->property("text").toString();
+            QVERIFY2(rect.left() >= 0 && rect.right() <= delegate->width() + 0.5,
+                     qPrintable(label));
+            QVERIFY2(rect.top() >= nameRect.bottom() - 0.5, qPrintable(label));
+            QVERIFY2(rect.bottom() <= delegate->height() + 0.5, qPrintable(label));
+        }
+    }
+    QQuickItem *mode = nullptr;
+    QTRY_VERIFY((mode = delegateOf(32)) != nullptr);
+    QCOMPARE(mode->height(), 50.0);
+    for (const auto &[id, bottom] : { std::pair{ 998, -2147483648.0 }, std::pair{ 999, 0.0 } }) {
+        QQuickItem *delegate = nullptr;
+        QTRY_VERIFY((delegate = delegateOf(id)) != nullptr);
+        QList<QQuickItem *> items;
+        collect(delegate, items);
+        QObject *validator = nullptr;
+        for (auto *item : std::as_const(items)) {
+            if (!validator && item->isVisible())
+                validator = item->property("validator").value<QObject *>();
+        }
+        QVERIFY2(validator, qPrintable(QString::number(id)));
+        QCOMPARE(validator->property("bottom").toDouble(), bottom);
+        QCOMPARE(validator->property("top").toDouble(), 2147483647.0);
+    }
 }
 int main(int argc, char **argv)
 {

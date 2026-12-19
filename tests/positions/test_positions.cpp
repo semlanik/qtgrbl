@@ -23,6 +23,7 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
+#include "grblparsers.h"
 #include "grblpositionlist.h"
 #include "grblpositiontravel.h"
 
@@ -39,6 +40,11 @@
 using namespace QtGrbl;
 
 namespace {
+// A plan's step as the backend writes it; empty when there is none.
+QByteArray line(const std::optional<JogRequest> &step)
+{
+    return step ? GrblParsers::formatJog(*step) : QByteArray();
+}
 TravelInputs base()
 {
     TravelInputs in;
@@ -67,8 +73,8 @@ private slots:
     {
         const auto plan = planPositionTravel(base());
         QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
-        QCOMPARE(plan.raise, QByteArray("$J=G21G53Z-1.000000F500.000000"));
-        QCOMPARE(plan.move, QByteArray("$J=G21G53X-10.000000Y-20.000000F1000.000000"));
+        QCOMPARE(line(plan.raise), QByteArray("$J=G21G53Z-1.000000F500.000000"));
+        QCOMPARE(line(plan.move), QByteArray("$J=G21G53X-10.000000Y-20.000000F1000.000000"));
         QCOMPARE(plan.raiseTarget[2], -1.0);
         QCOMPARE(plan.moveTarget[0], -10.0);
         QCOMPARE(plan.moveTarget[1], -20.0);
@@ -94,7 +100,7 @@ private slots:
         in.current = { 0, 0, -1 };
         const auto plan = planPositionTravel(in);
         QVERIFY(plan.error.isEmpty());
-        QVERIFY(!plan.raise.isEmpty());
+        QVERIFY(!line(plan.raise).isEmpty());
     }
 
     void refusedNoRoomAbovePlate()
@@ -104,8 +110,8 @@ private slots:
         in.plateThickness = 2;
         const auto plan = planPositionTravel(in);
         QVERIFY(plan.error.contains("probe distance"));
-        QVERIFY(plan.raise.isEmpty());
-        QVERIFY(plan.move.isEmpty());
+        QVERIFY(line(plan.raise).isEmpty());
+        QVERIFY(line(plan.move).isEmpty());
     }
 
     // At least 1 mm between the approach height and the plate top: the
@@ -140,7 +146,7 @@ private slots:
             in.safeZ = safeZ;
             const auto plan = planPositionTravel(in);
             QVERIFY2(plan.error.contains("Clearance must be above"), qPrintable(plan.error));
-            QVERIFY(plan.raise.isEmpty());
+            QVERIFY(line(plan.raise).isEmpty());
         }
         in.safeZ = 2.001;
         QVERIFY2(planPositionTravel(in).error.isEmpty(), qPrintable(planPositionTravel(in).error));
@@ -186,7 +192,7 @@ private slots:
         in.target[axis] = value;
         const auto plan = planPositionTravel(in);
         QVERIFY(!plan.error.isEmpty());
-        QVERIFY(plan.raise.isEmpty());
+        QVERIFY(line(plan.raise).isEmpty());
     }
 
     void feedFallback()
@@ -196,8 +202,8 @@ private slots:
         in.zRate = 0;
         const auto plan = planPositionTravel(in);
         QVERIFY(plan.error.isEmpty());
-        QCOMPARE(plan.raise, QByteArray("$J=G21G53Z-1.000000F300.000000"));
-        QVERIFY(plan.move.endsWith("F300.000000"));
+        QCOMPARE(line(plan.raise), QByteArray("$J=G21G53Z-1.000000F300.000000"));
+        QVERIFY(line(plan.move).endsWith("F300.000000"));
     }
 
     void numbersFormatted()
@@ -206,8 +212,8 @@ private slots:
         in.target = { -10.1234567, -20.5, -30 };
         const auto plan = planPositionTravel(in);
         QVERIFY(plan.error.isEmpty());
-        QVERIFY(plan.move.contains("X-10.123457Y-20.500000"));
-        QVERIFY(!plan.move.contains("nan"));
+        QVERIFY(line(plan.move).contains("X-10.123457Y-20.500000"));
+        QVERIFY(!line(plan.move).contains("nan"));
     }
 
     void nanGivesError_data()
@@ -245,8 +251,8 @@ private slots:
         }
         const auto plan = planPositionTravel(in);
         QVERIFY(!plan.error.isEmpty());
-        QVERIFY(plan.raise.isEmpty());
-        QVERIFY(plan.move.isEmpty());
+        QVERIFY(line(plan.raise).isEmpty());
+        QVERIFY(line(plan.move).isEmpty());
     }
 
     void addNamesSequentially()

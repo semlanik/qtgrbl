@@ -1,0 +1,5 @@
+add_executable(test_jobrules test_jobrules.cpp)
+target_include_directories(test_jobrules PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(test_jobrules PRIVATE QtGrbl QtGrblCommon Qt6::Test Qt6::Qml)
+add_test(NAME jobrules COMMAND test_jobrules)
+set_tests_properties(jobrules PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

@@ -98,20 +98,25 @@ TravelPlan planPositionTravel(const TravelInputs &in)
 
     const double zFeed = feedFor(in.zRate, in.jogFeed);
     const double xyFeed = feedFor(in.xyRate, in.jogFeed);
-    const QByteArray top = Numeric::format(in.topZ);
-    const QByteArray x = Numeric::format(in.target[0]);
-    const QByteArray y = Numeric::format(in.target[1]);
-    const QByteArray zRateText = Numeric::format(zFeed);
-    const QByteArray xyRateText = Numeric::format(xyFeed);
-    if (top.isEmpty() || x.isEmpty() || y.isEmpty() || zRateText.isEmpty() || xyRateText.isEmpty()
-        || zFeed <= 0 || xyFeed <= 0 || Numeric::format(approach).isEmpty()
-        || !std::isfinite(in.jogFeed)) {
+    // Every number must be one the backend can write (Numeric::format()).
+    const auto writable = [](double value) { return !Numeric::format(value).isEmpty(); };
+    if (!writable(in.topZ) || !writable(in.target[0]) || !writable(in.target[1])
+        || !writable(zFeed) || !writable(xyFeed) || zFeed <= 0 || xyFeed <= 0
+        || !writable(approach) || !std::isfinite(in.jogFeed)) {
         plan.error = tr("The travel could not be planned from the current settings.");
         return plan;
     }
 
-    plan.raise = "$J=G21G53Z" + top + "F" + zRateText;
-    plan.move = "$J=G21G53X" + x + "Y" + y + "F" + xyRateText;
+    JogRequest raise;
+    raise.kind = JogRequest::Kind::Travel;
+    raise.mode = JogRequest::Mode::MachineAbsolute;
+    raise.axes[2] = in.topZ;
+    raise.feed = zFeed;
+    JogRequest move = raise;
+    move.axes = { in.target[0], in.target[1], std::nullopt };
+    move.feed = xyFeed;
+    plan.raise = raise;
+    plan.move = move;
     plan.raiseTarget = in.current;
     plan.raiseTarget[2] = in.topZ;
     plan.moveTarget = { in.target[0], in.target[1], in.topZ };

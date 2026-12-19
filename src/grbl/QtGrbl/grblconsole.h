@@ -27,12 +27,14 @@
 
 #include <QAbstractListModel>
 #include <QDateTime>
+#include <QPointer>
 #include <QUrl>
 
 #include <deque>
 #include <list>
 
 #include "grblconsolerecord.h"
+#include "machine/machinebackend.h"
 #include "qmlsingletonebase.h"
 #include "qtgrblcommon.h"
 
@@ -70,8 +72,15 @@ public:
     Q_INVOKABLE void clear();
     Q_INVOKABLE void sendCommand(const QString &command);
 
-    void writeCommand(const QByteArray &buffer);
-    void writeResponse(const QByteArray &buffer);
+    // Sends the input to backend and records its traffic from now on.
+    void attach(QtGrbl::MachineBackend *backend);
+    void detach();
+    // Records as the backend classifies them: isStatus is a status poll or
+    // report, shown only when noStatus is off.
+    void writeCommand(const QByteArray &command, bool isStatus);
+    void writeResponse(const QByteArray &response, bool isStatus);
+    // A record of the app's own (the dialect mismatch warning), not sent to the controller.
+    void writeNote(const QString &text);
 
     Q_INVOKABLE QString moveHistoryUp();
     Q_INVOKABLE QString moveHistoryDown();
@@ -85,9 +94,6 @@ public slots:
     void setNoStatus(bool noStatus);
 
 signals:
-    //! Do not use this method directly
-    void sendCommand(const QString &command, QtGrbl::CommandPriority prio);
-
     void countChanged();
     void recentInputChanged(QString recentInput);
 
@@ -100,15 +106,19 @@ private:
     struct Record
     {
         GrblConsoleRecord::Type type;
+        bool sent; // To the controller: a Status record can be either way.
+        // Serial bytes (as Latin-1), else an app's note (translated text).
+        bool serial;
         QDateTime timestamp;
         QString log;
     };
-    void addRecord(GrblConsoleRecord::Type type, const QByteArray &buffer);
+    void addRecord(GrblConsoleRecord::Type type, bool sent, bool serial, const QString &log);
     std::deque<Record> m_records;
     std::list<QString> m_inputHistory;
     std::list<QString>::const_iterator m_inputHistoryPointer;
     QString m_recentInput;
     bool m_noStatus = true;
+    QPointer<MachineBackend> m_backend;
 };
 
 class QmlGrblConsole : public QmlSingletoneBase<GrblConsole>

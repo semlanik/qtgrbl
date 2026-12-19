@@ -31,12 +31,21 @@
 #include <QSettings>
 #include <QStandardPaths>
 
+#include <algorithm>
+
 namespace QtGrbl {
 
 namespace {
 constexpr auto SettingsKey = "appearance/language";
-const QStringList SupportedLanguages = { QStringLiteral("en"), QStringLiteral("de"),
-                                         QStringLiteral("ru") };
+constexpr QLatin1StringView SupportedLanguages[] = { QLatin1StringView("en"),
+                                                     QLatin1StringView("de"),
+                                                     QLatin1StringView("ru") };
+
+bool isSupported(QStringView language)
+{
+    return std::find(std::begin(SupportedLanguages), std::end(SupportedLanguages), language)
+            != std::end(SupportedLanguages);
+}
 } // namespace
 
 GrblLanguage *GrblLanguage::instance()
@@ -47,7 +56,10 @@ GrblLanguage *GrblLanguage::instance()
 
 QStringList GrblLanguage::languages() const
 {
-    return SupportedLanguages;
+    QStringList languages;
+    for (const auto language : SupportedLanguages)
+        languages.append(language);
+    return languages;
 }
 
 QString GrblLanguage::settingsPath()
@@ -62,11 +74,11 @@ void GrblLanguage::initialize()
     QString language = QSettings(settingsPath(), QSettings::IniFormat)
                            .value(QLatin1StringView(SettingsKey))
                            .toString();
-    if (!SupportedLanguages.contains(language)) {
+    if (!isSupported(language)) {
         language = QStringLiteral("en");
         for (const QString &uiLanguage : QLocale().uiLanguages(QLocale::TagSeparator::Dash)) {
             const QString code = uiLanguage.section(u'-', 0, 0).toLower();
-            if (SupportedLanguages.contains(code)) {
+            if (isSupported(code)) {
                 language = code;
                 break;
             }
@@ -78,7 +90,7 @@ void GrblLanguage::initialize()
 
 void GrblLanguage::setLanguage(const QString &language)
 {
-    if (language == m_language || !SupportedLanguages.contains(language))
+    if (language == m_language || !isSupported(language))
         return;
     install(language);
     m_language = language;

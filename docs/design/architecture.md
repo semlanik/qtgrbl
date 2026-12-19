@@ -3,33 +3,39 @@
 ## Runtime and ownership
 
 `src/grbl/main.cpp` creates `QGuiApplication`, installs the digital display font,
-wires the C++ services, creates one `QQmlApplicationEngine`, and loads
-`QtGrbl/Main`. Everything that talks to GRBL runs in a worker thread
-(`grbl`): `GrblSerial` and `GrblController` move there before the QML engine
-loads. The GUI thread holds the facades, which mirror what that thread reports
-through queued signals carrying values and send requests with
-`QMetaObject::invokeMethod` (direct when both share a thread, as in most tests).
-On `aboutToQuit` the engine waits (blocking) for the controller's shutdown, both
-objects move back to the main thread for the static destructors, and the
-thread is joined.
+registers the machine value types, creates one `MachineBackendHost` with the
+facades (engine, connection, console) and starts it with
+`MachineBackendRegistry::create("grbl-family")`, then creates one
+`QQmlApplicationEngine` and loads `QtGrbl/Main`. The host owns the backend and
+the worker thread `grbl` it runs in: everything that talks to the controller
+lives there. The GUI thread holds the facades, which mirror what the backend
+reports through queued signals carrying values (`machine/machinetypes.h`) and
+send requests with `QMetaObject::invokeMethod` (direct when both share a
+thread, as in tests that start the host unthreaded). On `aboutToQuit`
+`MachineBackendHost::shutdown()` runs the backend's `shutdown()` blocking-queued,
+moves it back to the main thread and joins the thread.
 
 | Component | Responsibility and ownership |
 | --- | --- |
-| `GrblEngine` | GUI process singleton and QML facade; owns the controller, modal G-code state, reported machine status, settings model, jog and probe facades, the selected file and its `GrblJobFile`; mirrors the running operation (`activity`, a `GrblActivity`; `busy` is any), error, job progress and homing |
-| `GrblController` | Hardware thread; reply routing, operations and job lines, stop sequence, deadlines, 200 ms status polling, `GrblPositionTracker`, `GrblProbeSession`, `GrblJogSequencer` |
-| `GrblSerial` | Hardware thread process singleton; owns `QSerialPort`, outgoing command queue, active command, transport status and error/alarm codes |
-| `GrblConnection` | GUI process singleton, QML name `GrblSerial`; port list and selection, mirrors status/connected/error/alarm, forwards connect and clear requests |
-| `GrblConsole` | Process singleton; command/response records and interactive input history |
+| `MachineBackendHost` (`machine/`) | Owned by `main.cpp`; owns the `MachineBackend` and its thread; `start()` attaches engine, connection, console and `BackendSelection` (engine first: it attaches the probe controller to the backend's `probeSession()`); `replace()` swaps the backend only while disconnected (detach all, delete the old one in its thread, attach the new one); `shutdown()` |
+| `MachineBackendRegistry` | Backend families by id (`grbl-family`) and the firmware choices (`auto`, `grbl`, `grblhal`) |
+| `MachineBackend` | The interface every facade talks to: transport, handshake (`identify()`, `requestSettings()`), machine commands, operations, normalized reports (`MachineStatus`, `ModalState`, `SettingValue`, `MachineParameters`, identity, capabilities, descriptions) |
+| `GrblFamilyBackend` | The GRBL-family backend (hardware thread); owns its `GrblSerial` (a child, no singleton), `GrblPositionTracker`, `GrblProbeSession`, `GrblJogSequencer`; reply routing, identification, operations and job lines, stop sequence, deadlines, 200 ms status polling; what differs per firmware comes from an immutable `GrblDialect` (`grbl11Dialect()`, `grblHalDialect()`, `machine/grbldialects.h`) |
+| `GrblSerial` | Hardware thread, owned by the backend; `QSerialPort`, outgoing command queue, active command, transport status and error/alarm codes; line limits and the alarms that reset the controller come from the backend's dialect |
+| `GrblEngine` | GUI process singleton and QML facade; follows the attached backend; owns modal G-code state, reported machine status, settings model, jog and probe facades, the selected file and its `GrblJobFile`; mirrors the running operation (`activity`, a `GrblActivity`; `busy` is any), error, job progress, homing, `identified`/`firmware`, `settingsLoaded` and `MachineParameters` |
+| `GrblConnection` | GUI process singleton, QML name `GrblSerial`; port list and selection, mirrors transport status/connected/error/alarm of the attached backend, forwards connect and clear requests |
+| `GrblConsole` | Process singleton; command/response records as the backend classifies them, the app's notes, interactive input history |
+| `BackendSelection` | QML singleton; the persisted firmware choice, the detected firmware and the mismatch warning (see [UI state](ui-state.md)) |
 | QML `Main` | Window, toolbars, dialogs, connection state machine and control bindings |
-| `GrblJobFile` | GUI thread list model of the selected file (`JobControl/`): a worker-thread scan collects `GCodeStatistics` and a sparse line index; rows are read from disk in cached chunks, the file is never held in memory or kept open |
+| `GrblJobFile` | GUI thread list model of the selected file (`JobControl/`): a worker-thread scan collects `GCodeStatistics` under the backend's `JobRules` and a sparse line index; rows are read from disk in cached chunks, the file is never held in memory or kept open |
 | `StatePolicyCollection` | Process singleton; active UI state names and attached item-enabling policies |
 
-`GrblEngine::attach()` attaches the controller to the transport and connects the
-engine's plain commands (home, `$X`, `$G`, return to zero...) to it; the controller sends
-status, `$G` and `$n=` replies back (`reportReceived`) for the GUI models.
-`main.cpp` connects console input to transport and transport output to console
-records; `GrblConnection::attach()` follows the transport. Children move with
-their parent: give timers, sessions and ports in the hardware thread a parent. Singleton adapters use `QML_FOREIGN` and
+Facades know only `MachineBackend` (`attach()`/`detach()`, driven by the host);
+no GUI-side code includes the transport, `GrblResponse` or writes `$` commands
+(`tests/backend` checks the includes). The code mappers, `GrblSettingsModel` and
+`GrblJobFile` get the dialect's tables, descriptors and rules through the
+engine. Children move with their parent: give timers, sessions and ports in the
+hardware thread a parent. Singleton adapters use `QML_FOREIGN` and
 `QmlSingletoneBase` (`src/grbl/qmlsingletonebase.h`): C++ retains ownership and
 asserts one QML engine with matching thread affinity. Preserve that assumption
 when adding engine instances or moving objects between threads.
@@ -82,13 +88,17 @@ firmware and protocol reference material and is not built by the application.
 
 ## Extension points
 
-Add machine sequencing to `GrblController` and its QML entry to `GrblEngine`,
-transport framing/ordering to `GrblSerial`,
-and parsing to the appropriate model. Keep QML focused on presentation and state
-bindings. `GrblEngine.probe` exposes its uncreatable `GrblProbeController`, which
-owns measured maps and settings; `GrblProbeSession` (hardware side) runs scans
+Add machine sequencing to `GrblFamilyBackend` (behind a `MachineBackend` request)
+and its QML entry to `GrblEngine`; what differs between GRBL 1.1 and grblHAL to
+the dialects (`machine/grbl11dialect.cpp`, `machine/grblhaldialect.cpp`);
+transport framing/ordering to `GrblSerial`; reply parsing to `machine/grblparsers.*`,
+shared by the backend and `MachineSnapshot`. Another firmware family is a new
+`MachineBackend` registered in `MachineBackendRegistry`. Keep QML focused on
+presentation and state bindings. `GrblEngine.probe` exposes its uncreatable
+`GrblProbeController`, which owns measured maps and settings and talks to the
+backend's `ProbeSession`; `GrblProbeSession` (hardware side) runs scans
 and Find Z 0 and holds the active compensation map; `grblheightmapstore.h` reads
 and writes map files; `MachineSnapshot` parses fresh machine
 context and `GCodeCompensator` performs transactional file transformation. These
 plain calculation/parser components can be tested without hardware. The
-controller owns transport sessions and routes acknowledgements. See [probing](probing.md).
+backend owns transport sessions and routes acknowledgements. See [probing](probing.md).

@@ -24,6 +24,7 @@
  */
 #pragma once
 
+#include "machine/grbldialect.h"
 #include "qmlsingletonebase.h"
 
 class GrblErrorCodeMapper : public QObject
@@ -40,6 +41,22 @@ public:
 
     Q_INVOKABLE QString getString(int errorCode) const;
     Q_INVOKABLE QString getDetails(int errorCode) const;
+
+    // The texts: the dialect's own (GRBL 1.1's while none is set), then the connection's
+    // enumerated ones ($EE), then "Unknown error".
+    void setDialect(const QtGrbl::GrblDialect *dialect);
+    void setDescriptions(const QtGrbl::CodeDescriptions &descriptions);
+    void clearDescriptions();
+
+signals:
+    // The texts changed (dialect, descriptions or language): read them again.
+    void changed();
+
+private:
+    std::optional<QtGrbl::CodeText> text(int code) const;
+
+    const QtGrbl::GrblDialect *m_dialect = nullptr;
+    QtGrbl::CodeDescriptions m_descriptions;
 };
 
 class QmlGrblErrorCodeMapper : public QmlSingletoneBase<GrblErrorCodeMapper>

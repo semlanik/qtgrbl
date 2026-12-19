@@ -28,7 +28,9 @@
 #include "grblheightmap.h"
 #include "grblheightmapstore.h"
 #include "grblmachinesnapshot.h"
+#include "grblprobetypes.h"
 #include "grblresponse.h"
+#include "../machine/probesession.h"
 
 #include <QObject>
 #include <QtNumeric>
@@ -40,65 +42,17 @@
 
 namespace QtGrbl {
 
-// What a successful Find Z 0 left, in machine coordinates (mm): the active
-// coordinate system, the machine Z of the new work Z 0 (contact minus plate
-// thickness, with G92 Z at 0) and the contact's XY.
-struct ProbeZeroReference
-{
-    int coordinateSystem = 54;
-    double machineZ = 0;
-    QPointF machineXY;
-};
-
-// The probing configuration a session runs with: GrblProbeController's
-// values, copied when the operation starts.
-struct ProbeSettings
-{
-    QRectF rect{ 0, 0, 10, 10 };
-    GridSize size{ 3, 3 };
-    double safeZ = 5;
-    double probeDepth = -1;
-    double feedRate = 100;
-    double plateThickness = 0;
-    double zeroDistance = 10;
-    // Find Z 0 from a saved position (GrblEngine::findZeroAtPosition()), in
-    // machine mm: descend to approachZ at approachFeed (mm/min) first, as a
-    // probe that stops on contact (G38.3), then probe no lower than bottomZ.
-    // NaN: Find Z 0 starts at the current height, as it always did. approachXY
-    // is the machine XY the descent was planned above; the snapshot must match
-    // it.
-    QPointF approachXY{ qQNaN(), qQNaN() };
-    double approachZ = qQNaN();
-    double bottomZ = qQNaN();
-    double approachFeed = 0;
-    // Machine Z (mm) Find Z 0 retracts no higher than, unless it started
-    // higher: the top of the jog envelope (GrblJogController::zLowerLimit(),
-    // off the Z-top switch) when homed with the limits known; NaN otherwise.
-    // GrblEngine::findZero() sets it; from a saved position the start (that
-    // top) already caps the retract.
-    double ceilingZ = qQNaN();
-    // A grid scan can run with these: finite bounds, 2+ points per axis, a
-    // positive feed and clearance above depth.
-    bool valid() const;
-};
-
-// Whether a map probed against mapContext applies to a machine in context:
-// the same coordinate system, report units and offsets.
-bool probeContextMatches(const MachineSnapshot &mapContext, const MachineSnapshot &context);
-
 // Runs probing against GRBL: the grid scan (which checks the found zero
 // first) and Find Z 0, one command at a time, with their deadlines. It also
 // holds what those runs leave that later commands depend on: the found Z
 // zero and the height map that compensates jobs. It lives beside the
-// transport (GrblController); GrblProbeController shows its state in QML and
-// asks it for changes.
-class GrblProbeSession : public QObject
+// transport (GrblFamilyBackend); GrblProbeController shows its state in QML
+// and asks it for changes (ProbeSession).
+class GrblProbeSession : public ProbeSession
 {
     Q_OBJECT
 public:
-    // The scan re-probes the Find Z 0 spot first and aborts if it reads
-    // further than this (plus report and step rounding) from work Z 0.
-    static constexpr double ZeroCheckTolerance = 0.1;
+    static constexpr double ZeroCheckTolerance = ProbeZeroCheckTolerance;
 
     explicit GrblProbeSession(QObject *parent = nullptr);
 
@@ -109,16 +63,16 @@ public:
 
     bool zeroFound() const { return m_zeroFound; }
     // A non-finite reference forgets the zero instead.
-    void setZeroReference(const ProbeZeroReference &reference);
+    void setZeroReference(const ProbeZeroReference &reference) override;
     // The position or the offsets may have changed: disconnect, reboot,
     // homing, an alarm that loses position.
-    void forgetZero();
+    void forgetZero() override;
 
     // The map jobs are compensated with, while compensating().
     bool compensating() const { return m_compensating; }
     const StoredHeightMap &compensation() const { return m_compensation; }
     // Off at any time; on only with a valid map and no session running.
-    void setCompensation(bool enabled, const QtGrbl::StoredHeightMap &map = { });
+    void setCompensation(bool enabled, const QtGrbl::StoredHeightMap &map = { }) override;
     bool compensationMatches(const MachineSnapshot &context) const
     {
         return m_compensating && probeContextMatches(m_compensation.context, context);
@@ -154,15 +108,7 @@ signals:
     // (the scan) or where the descent started, with its modes restored; no
     // reset needed. error() says why; no map or zero was made.
     void endedWithError();
-
-    // State for GrblProbeController.
-    void busyChanged(bool busy, bool findingZero);
-    void samplesChanged(int samples);
-    void errorChanged(const QString &error);
-    void scanStarted(); // The old map is dropped.
-    void scanCompleted(const QtGrbl::StoredHeightMap &map);
-    void zeroReferenceChanged(bool found, const QtGrbl::ProbeZeroReference &reference);
-    void compensationChanged(bool enabled);
+    // The state for GrblProbeController: ProbeSession's signals.
 
 private:
     // What the session is doing. A grid scan first probes the Find Z 0
@@ -193,6 +139,7 @@ private:
     void zeroFinished(); // Advances Find Z 0 after an ok.
     void requestZeroProbe(); // Find Z 0's G38.2, from where it starts.
     bool zeroContact(const QByteArray &line);
+    bool probeHit(const QByteArray &line, Numeric::Position &hit) const;
     bool zeroApproach() const { return !std::isnan(m_settings.approachZ); }
     // The approach descent from context's machine Z to m_zeroStart, mm.
     double zeroDescent(const MachineSnapshot &context) const;

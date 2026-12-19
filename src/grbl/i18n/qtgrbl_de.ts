@@ -83,7 +83,7 @@
 <context>
     <name>GCodeCompensator</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblgcodecompensator.cpp" line="+56"/>
+        <location filename="../QtGrbl/ProbeControl/grblgcodecompensator.cpp" line="+57"/>
         <source>Nested comment</source>
         <translation>Verschachtelter Kommentar</translation>
     </message>
@@ -108,7 +108,7 @@
         <translation>Ungültige Zahl oder Zahl außerhalb des Bereichs</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+51"/>
         <source>Invalid map, machine snapshot or compensation limits</source>
         <translation>Ungültige Karte, ungültiger Maschinenzustand oder ungültige Kompensationsgrenzen</translation>
     </message>
@@ -119,7 +119,7 @@
     </message>
     <message>
         <location line="+15"/>
-        <location line="+616"/>
+        <location line="+618"/>
         <location line="+53"/>
         <location line="+11"/>
         <location line="+25"/>
@@ -127,7 +127,7 @@
         <translation>Ausgabelimit überschritten</translation>
     </message>
     <message>
-        <location line="-686"/>
+        <location line="-688"/>
         <source>Line %1: %2</source>
         <translation>Zeile %1: %2</translation>
     </message>
@@ -162,7 +162,7 @@
         <translation>Nicht unterstütztes Wort</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+37"/>
         <source>Tool length changes (G49) require compensation disabled</source>
         <translation>Werkzeuglängenänderungen (G49) erfordern eine deaktivierte Kompensation</translation>
     </message>
@@ -356,7 +356,7 @@
 <context>
     <name>GrblAlarmCodeMapper</name>
     <message>
-        <location filename="../QtGrbl/grblalarmcodemapper.cpp" line="+39"/>
+        <location filename="../QtGrbl/machine/grblcodetexts.cpp" line="+124"/>
         <source>Hard limit triggered</source>
         <translation>Hardware-Endschalter ausgelöst</translation>
     </message>
@@ -406,11 +406,12 @@
         <location line="+2"/>
         <location line="+2"/>
         <location line="+2"/>
+        <location line="+3"/>
         <source>Homing fail</source>
         <translation>Referenzfahrt fehlgeschlagen</translation>
     </message>
     <message>
-        <location line="-5"/>
+        <location line="-8"/>
         <source>Reset during active homing cycle.</source>
         <translation>Reset während der Referenzfahrt.</translation>
     </message>
@@ -430,20 +431,25 @@
         <translation>Endschalter innerhalb der Suchstrecke nicht gefunden: `1.5 * max_travel` beim Suchen und `5 * pulloff` beim Feinsuchen.</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+3"/>
+        <source>Second dual axis limit switch failed to trigger within configured search distance after first. Try increasing trigger fail distance or check wiring.</source>
+        <translation>Der zweite Endschalter der Doppelachse hat nach dem ersten nicht innerhalb der eingestellten Suchstrecke ausgelöst. Die Fehlerstrecke für das Auslösen erhöhen oder die Verdrahtung prüfen.</translation>
+    </message>
+    <message>
+        <location filename="../QtGrbl/grblalarmcodemapper.cpp" line="+55"/>
         <source>Unknown alarm</source>
         <translation>Unbekannter Alarm</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Alarm %1 is not described by GRBL 1.1. See the controller firmware documentation.</source>
-        <translation>Alarm %1 ist in GRBL 1.1 nicht beschrieben. Siehe Dokumentation der Controller-Firmware.</translation>
+        <location line="+7"/>
+        <source>The controller firmware does not describe alarm %1. See its documentation.</source>
+        <translation>Die Controller-Firmware beschreibt Alarm %1 nicht. Siehe ihre Dokumentation.</translation>
     </message>
 </context>
 <context>
     <name>GrblErrorCodeMapper</name>
     <message>
-        <location filename="../QtGrbl/grblerrorcodemapper.cpp" line="+39"/>
+        <location filename="../QtGrbl/machine/grblcodetexts.cpp" line="-97"/>
         <source>Expected command letter</source>
         <translation>Befehlsbuchstabe erwartet</translation>
     </message>
@@ -609,15 +615,7 @@
         <translation>Der Lasermodus erfordert einen PWM-Ausgang.</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+1"/>
-        <location line="+1"/>
-        <location line="+1"/>
-        <source>Unknown</source>
-        <translation>Unbekannt</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>Unsupported command</source>
         <translation>Nicht unterstützter Befehl</translation>
     </message>
@@ -807,20 +805,20 @@
         <translation>Werkzeugnummer größer als der maximal unterstützte Wert.</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location filename="../QtGrbl/grblerrorcodemapper.cpp" line="+55"/>
         <source>Unknown error</source>
         <translation>Unbekannter Fehler</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Error %1 is not described by GRBL 1.1. See the controller firmware documentation.</source>
-        <translation>Fehler %1 ist in GRBL 1.1 nicht beschrieben. Siehe Dokumentation der Controller-Firmware.</translation>
+        <location line="+7"/>
+        <source>The controller firmware does not describe error %1. See its documentation.</source>
+        <translation>Die Controller-Firmware beschreibt Fehler %1 nicht. Siehe ihre Dokumentation.</translation>
     </message>
 </context>
 <context>
     <name>GrblFindZero</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblnumeric.h" line="+109"/>
+        <location filename="../QtGrbl/ProbeControl/grblnumeric.h" line="+144"/>
         <source>Clearance must be above the plate thickness</source>
         <translation>Die Sicherheitshöhe muss über der Plattendicke liegen</translation>
     </message>
@@ -856,7 +854,7 @@
 <context>
     <name>GrblSettingsModel</name>
     <message>
-        <location filename="../QtGrbl/grblsettingsmodel.cpp" line="+52"/>
+        <location filename="../QtGrbl/machine/grblbuiltinsettings.cpp" line="+48"/>
         <source>Step pulse time</source>
         <translation>Schrittimpulsdauer</translation>
     </message>
@@ -1079,7 +1077,7 @@
 <context>
     <name>GrblSettingsView</name>
     <message>
-        <location filename="../QtGrbl/Settings/GrblSettingsView.qml" line="+41"/>
+        <location filename="../QtGrbl/Settings/GrblSettingsView.qml" line="+144"/>
         <source>Save GRBL settings</source>
         <translation>GRBL-Einstellungen speichern</translation>
     </message>
@@ -1104,7 +1102,7 @@
         <translation>Die Werte werden mit $$ vom Controller gelesen. Geänderte Werte werden markiert; „Übernehmen“ schreibt nur diese und liest die Einstellungen neu. „Speichern unter…“ speichert alle Einstellungen samt Änderungen in einer .sgrbl-Datei. „Abbrechen“ verwirft die Änderungen.</translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+113"/>
         <source>Apply</source>
         <translation>Übernehmen</translation>
     </message>
@@ -1122,7 +1120,7 @@
 <context>
     <name>GrblStateMachine</name>
     <message>
-        <location filename="../QtGrbl/GrblStateMachine/GrblStateMachine.qml" line="+125"/>
+        <location filename="../QtGrbl/GrblStateMachine/GrblStateMachine.qml" line="+142"/>
         <source>Timed out while initializing GRBL.</source>
         <translation>Zeitüberschreitung bei der GRBL-Initialisierung.</translation>
     </message>
@@ -1132,7 +1130,7 @@
         <translation>GRBL-Verbindung nicht verfügbar.</translation>
     </message>
     <message>
-        <location line="+186"/>
+        <location line="+223"/>
         <source>GRBL connection lost.</source>
         <translation>GRBL-Verbindung verloren.</translation>
     </message>
@@ -1285,7 +1283,7 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+117"/>
+        <location line="+124"/>
         <location line="+2"/>
         <location line="+11"/>
         <location line="+2"/>
@@ -1294,7 +1292,7 @@
         <translation>keine</translation>
     </message>
     <message>
-        <location line="-135"/>
+        <location line="-142"/>
         <source>Select G-code file</source>
         <translation>G-Code-Datei auswählen</translation>
     </message>
@@ -1330,26 +1328,34 @@
     </message>
     <message numerus="yes">
         <location line="+4"/>
-        <source>%n line(s) longer than GRBL&apos;s %1-character buffer or holding NUL bytes: Start will refuse the file.</source>
+        <source>%n line(s) longer than %1&apos;s %2-character buffer or holding NUL bytes: Start will refuse the file.</source>
         <translation>
-            <numerusform>%n Zeile ist länger als der %1-Zeichen-Puffer von GRBL oder enthält NUL-Bytes: Start wird die Datei ablehnen.</numerusform>
-            <numerusform>%n Zeilen sind länger als der %1-Zeichen-Puffer von GRBL oder enthalten NUL-Bytes: Start wird die Datei ablehnen.</numerusform>
+            <numerusform>%n Zeile ist länger als der %2-Zeichen-Puffer von %1 oder enthält NUL-Bytes: Start wird die Datei ablehnen.</numerusform>
+            <numerusform>%n Zeilen sind länger als der %2-Zeichen-Puffer von %1 oder enthalten NUL-Bytes: Start wird die Datei ablehnen.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+6"/>
-        <source>%n line(s) GRBL 1.1 does not support (%1): the job will stop there.</source>
+        <location line="+7"/>
+        <source>%n line(s) %1 does not support (%2): the job will stop there.</source>
         <translation>
-            <numerusform>%n Zeile wird von GRBL 1.1 nicht unterstützt (%1): der Auftrag stoppt dort.</numerusform>
-            <numerusform>%n Zeilen werden von GRBL 1.1 nicht unterstützt (%1): der Auftrag stoppt dort.</numerusform>
+            <numerusform>%n Zeile wird von %1 nicht unterstützt (%2): der Auftrag stoppt dort.</numerusform>
+            <numerusform>%n Zeilen werden von %1 nicht unterstützt (%2): der Auftrag stoppt dort.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+2"/>
-        <source>%n line(s) GRBL 1.1 rejects: the job will stop there.</source>
+        <location line="+3"/>
+        <source>%n line(s) %1 rejects: the job will stop there.</source>
         <translation>
-            <numerusform>%n Zeile wird von GRBL 1.1 abgelehnt: der Auftrag stoppt dort.</numerusform>
-            <numerusform>%n Zeilen werden von GRBL 1.1 abgelehnt: der Auftrag stoppt dort.</numerusform>
+            <numerusform>%n Zeile wird von %1 abgelehnt: der Auftrag stoppt dort.</numerusform>
+            <numerusform>%n Zeilen werden von %1 abgelehnt: der Auftrag stoppt dort.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+5"/>
+        <source>%n line(s) such as canned cycles are not in the extents and times.</source>
+        <translation>
+            <numerusform>%n Zeile (etwa ein Bohrzyklus) fehlt in Ausdehnung und Zeiten.</numerusform>
+            <numerusform>%n Zeilen (etwa Bohrzyklen) fehlen in Ausdehnung und Zeiten.</numerusform>
         </translation>
     </message>
     <message>
@@ -1504,7 +1510,7 @@
 <context>
     <name>MachineSnapshot</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblmachinesnapshot.cpp" line="+43"/>
+        <location filename="../QtGrbl/ProbeControl/grblmachinesnapshot.cpp" line="+42"/>
         <source>Invalid $13 report-units setting</source>
         <translation>Ungültige Berichtseinheit $13</translation>
     </message>
@@ -1534,7 +1540,7 @@
         <translation>Fehlerhafter Modalbericht</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+54"/>
         <source>Invalid modal feed rate</source>
         <translation>Ungültiger modaler Vorschub</translation>
     </message>
@@ -1549,12 +1555,12 @@
         <translation>Unvollständiger oder nicht unterstützter Modalbericht</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>Invalid work coordinate parameters</source>
         <translation>Ungültige Werkstückkoordinatenparameter</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+13"/>
         <source>Invalid tool length offset</source>
         <translation>Ungültige Werkzeuglängenkorrektur</translation>
     </message>
@@ -1637,7 +1643,7 @@
         <translation>Befehlszeile</translation>
     </message>
     <message>
-        <location line="+124"/>
+        <location line="+158"/>
         <source>Update</source>
         <translation>Aktualisieren</translation>
     </message>
@@ -2085,161 +2091,28 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zu wenig Platz über der Platte: den Tastweg vergrößern.</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+11"/>
         <source>The travel could not be planned from the current settings.</source>
         <translation>Die Fahrt ließ sich mit den aktuellen Einstellungen nicht planen.</translation>
     </message>
 </context>
 <context>
-    <name>QtGrbl::GrblController</name>
+    <name>QtGrbl::BackendSelection</name>
     <message>
-        <location filename="../QtGrbl/grblcontroller.cpp" line="+108"/>
-        <location line="+12"/>
-        <source>Controller response timed out</source>
-        <translation>Zeitüberschreitung bei der Controller-Antwort</translation>
-    </message>
-    <message>
-        <location line="+39"/>
-        <source>Engine shutting down</source>
-        <translation>Wird beendet</translation>
-    </message>
-    <message>
-        <location line="+57"/>
-        <source>Application closing</source>
-        <translation>Anwendung wird beendet</translation>
-    </message>
-    <message>
-        <location line="+37"/>
-        <source>Settings can only be applied while the machine is idle</source>
-        <translation>Einstellungen können nur übernommen werden, wenn die Maschine im Leerlauf ist</translation>
-    </message>
-    <message>
-        <location line="+71"/>
-        <source>Operation cancelled</source>
-        <translation>Vorgang abgebrochen</translation>
-    </message>
-    <message>
-        <location line="-13"/>
-        <source>An operation is already active</source>
-        <translation>Es läuft bereits ein Vorgang</translation>
-    </message>
-    <message>
-        <location line="-14"/>
-        <source>The travel could not be planned</source>
-        <translation>Die Fahrt ließ sich nicht planen</translation>
-    </message>
-    <message>
-        <location line="+18"/>
-        <location line="+654"/>
-        <source>Wait until the machine has stopped</source>
-        <translation>Warten, bis die Maschine steht</translation>
-    </message>
-    <message>
-        <location line="-583"/>
-        <source>Select a G-code file first</source>
-        <translation>Zuerst eine G-Code-Datei wählen</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Run Find Z 0 before probing the grid</source>
-        <translation>Vor dem Rasterscan „Z 0 finden“ ausführen</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Connect to an idle controller with an empty command queue first</source>
-        <translation>Zuerst mit einem bereiten Controller mit leerer Befehlswarteschlange verbinden</translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <source>Controller interrupted the operation: %1</source>
-        <translation>Der Controller hat den Vorgang unterbrochen: %1</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>A complete, idle machine snapshot is required</source>
-        <translation>Ein vollständiger Maschinenzustand im Zustand Bereit ist erforderlich</translation>
-    </message>
-    <message>
-        <location line="+41"/>
-        <source>Controller rejected a command: %1</source>
-        <translation>Der Controller hat einen Befehl abgelehnt: %1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Unexpected acknowledgement while acquiring machine state</source>
-        <translation>Unerwartete Bestätigung beim Lesen des Maschinenzustands</translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>Unexpected acknowledgement while travelling</source>
-        <translation>Unerwartete Bestätigung während der Fahrt</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Unexpected acknowledgement while streaming</source>
-        <translation>Unerwartete Bestätigung beim Senden des Programms</translation>
-    </message>
-    <message>
-        <location line="+34"/>
-        <source>The machine moved since the travel was planned</source>
-        <translation>Die Maschine hat sich seit der Planung der Fahrt bewegt</translation>
-    </message>
-    <message>
-        <location line="+40"/>
-        <source>The machine stopped before reaching the position</source>
-        <translation>Die Maschine hat vor Erreichen der Position angehalten</translation>
-    </message>
-    <message>
-        <location line="+19"/>
-        <source>G-code file is too large or cannot be rewound</source>
-        <translation>Die G-Code-Datei ist zu groß oder kann nicht zurückgespult werden</translation>
-    </message>
-    <message>
-        <location line="-4"/>
-        <location line="+9"/>
-        <source>Unable to read G-code file</source>
-        <translation>G-Code-Datei kann nicht gelesen werden</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Stored map belongs to a different work offset; probe again or select the matching frame</source>
-        <translation>Die gespeicherte Karte gehört zu einer anderen Nullpunktverschiebung; erneut abtasten oder das passende Koordinatensystem wählen</translation>
-    </message>
-    <message>
-        <location line="+28"/>
-        <source>G-code line/output size limit exceeded</source>
-        <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
-    </message>
-    <message>
-        <location line="-457"/>
-        <source>Serial port disconnected</source>
-        <translation>Serielle Schnittstelle getrennt</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>Command queue cleared</source>
-        <translation>Befehlswarteschlange geleert</translation>
-    </message>
-    <message>
-        <location line="+797"/>
-        <source>Operation stopped</source>
-        <translation>Vorgang gestoppt</translation>
-    </message>
-    <message>
-        <location line="+17"/>
-        <source>Controller reset</source>
-        <translation>Controller zurückgesetzt</translation>
+        <location filename="../QtGrbl/machine/backendselection.cpp" line="+165"/>
+        <source>The controller reports %1, but %2 is selected: QtGrbl follows %2.</source>
+        <translation>Der Controller meldet %1, aber %2 ist gewählt: QtGrbl folgt %2.</translation>
     </message>
 </context>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+138"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+96"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Die Karte ist im Speicher, aber das automatische Speichern ist fehlgeschlagen: %1</translation>
     </message>
     <message>
-        <location line="+149"/>
+        <location line="+116"/>
         <source>Wait for the current operation before selecting a file</source>
         <translation>Vor der Dateiauswahl den laufenden Vorgang abwarten</translation>
     </message>
@@ -2249,7 +2122,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Datei nicht gefunden: %1</translation>
     </message>
     <message>
-        <location line="+165"/>
+        <location line="+160"/>
         <source>Wait for the current operation to finish</source>
         <translation>Den laufenden Vorgang abwarten</translation>
     </message>
@@ -2281,7 +2154,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Ungültige Maschinenposition</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+39"/>
         <source>No saved position to probe at</source>
         <translation>Keine gespeicherte Position zum Antasten</translation>
     </message>
@@ -2297,9 +2170,150 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
 </context>
 <context>
+    <name>QtGrbl::GrblFamilyBackend</name>
+    <message>
+        <location filename="../QtGrbl/machine/grblfamilybackend.cpp" line="+119"/>
+        <location line="+12"/>
+        <source>Controller response timed out</source>
+        <translation>Zeitüberschreitung bei der Controller-Antwort</translation>
+    </message>
+    <message>
+        <location line="+47"/>
+        <source>Serial port disconnected</source>
+        <translation>Serielle Schnittstelle getrennt</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Command queue cleared</source>
+        <translation>Befehlswarteschlange geleert</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Engine shutting down</source>
+        <translation>Wird beendet</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Application closing</source>
+        <translation>Anwendung wird beendet</translation>
+    </message>
+    <message>
+        <location line="+65"/>
+        <source>The travel could not be planned</source>
+        <translation>Die Fahrt ließ sich nicht planen</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>An operation is already active</source>
+        <translation>Es läuft bereits ein Vorgang</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+720"/>
+        <source>Wait until the machine has stopped</source>
+        <translation>Warten, bis die Maschine steht</translation>
+    </message>
+    <message>
+        <location line="-711"/>
+        <source>Operation cancelled</source>
+        <translation>Vorgang abgebrochen</translation>
+    </message>
+    <message>
+        <location line="+62"/>
+        <source>Select a G-code file first</source>
+        <translation>Zuerst eine G-Code-Datei wählen</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Run Find Z 0 before probing the grid</source>
+        <translation>Vor dem Rasterscan „Z 0 finden“ ausführen</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Connect to an idle controller with an empty command queue first</source>
+        <translation>Zuerst mit einem bereiten Controller mit leerer Befehlswarteschlange verbinden</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Controller interrupted the operation: %1</source>
+        <translation>Der Controller hat den Vorgang unterbrochen: %1</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>A complete, idle machine snapshot is required</source>
+        <translation>Ein vollständiger Maschinenzustand im Zustand Bereit ist erforderlich</translation>
+    </message>
+    <message>
+        <location line="+61"/>
+        <source>Controller rejected a command: %1</source>
+        <translation>Der Controller hat einen Befehl abgelehnt: %1</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Unexpected acknowledgement while acquiring machine state</source>
+        <translation>Unerwartete Bestätigung beim Lesen des Maschinenzustands</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Unexpected acknowledgement while travelling</source>
+        <translation>Unerwartete Bestätigung während der Fahrt</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Unexpected acknowledgement while streaming</source>
+        <translation>Unerwartete Bestätigung beim Senden des Programms</translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>The machine moved since the travel was planned</source>
+        <translation>Die Maschine hat sich seit der Planung der Fahrt bewegt</translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>The machine stopped before reaching the position</source>
+        <translation>Die Maschine hat vor Erreichen der Position angehalten</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <location line="+9"/>
+        <source>Unable to read G-code file</source>
+        <translation>G-Code-Datei kann nicht gelesen werden</translation>
+    </message>
+    <message>
+        <location line="-5"/>
+        <source>G-code file is too large or cannot be rewound</source>
+        <translation>Die G-Code-Datei ist zu groß oder kann nicht zurückgespult werden</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Stored map belongs to a different work offset; probe again or select the matching frame</source>
+        <translation>Die gespeicherte Karte gehört zu einer anderen Nullpunktverschiebung; erneut abtasten oder das passende Koordinatensystem wählen</translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>G-code line/output size limit exceeded</source>
+        <translation>Zeilen- oder Größenlimit des G-Codes überschritten</translation>
+    </message>
+    <message>
+        <location line="+391"/>
+        <source>Operation stopped</source>
+        <translation>Vorgang gestoppt</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Controller reset</source>
+        <translation>Controller zurückgesetzt</translation>
+    </message>
+    <message>
+        <location line="+322"/>
+        <source>Settings can only be applied while the machine is idle</source>
+        <translation>Einstellungen können nur übernommen werden, wenn die Maschine im Leerlauf ist</translation>
+    </message>
+</context>
+<context>
     <name>QtGrbl::GrblGCodeState</name>
     <message>
-        <location filename="../QtGrbl/grblgcodestate.cpp" line="+381"/>
+        <location filename="../QtGrbl/grblgcodestate.cpp" line="+223"/>
         <source>rapid</source>
         <translation>Eilgang</translation>
     </message>
@@ -2427,7 +2441,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblJobFile</name>
     <message>
-        <location filename="../QtGrbl/JobControl/grbljobfile.cpp" line="+82"/>
+        <location filename="../QtGrbl/JobControl/grbljobfile.cpp" line="+91"/>
         <source>Not a regular file: %1</source>
         <translation>Keine reguläre Datei: %1</translation>
     </message>
@@ -2448,7 +2462,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblProbeController</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+156"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+162"/>
         <source>Map dimensions must be finite and positive</source>
         <translation>Kartenabmessungen müssen endlich und positiv sein</translation>
     </message>
@@ -2468,7 +2482,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Eine vollständige Karte und eine lokale Datei sind erforderlich</translation>
     </message>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+76"/>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+78"/>
         <source>Unable to save height map: %1</source>
         <translation>Höhenkarte kann nicht gespeichert werden: %1</translation>
     </message>
@@ -2548,13 +2562,13 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     <message>
         <location line="+10"/>
         <location line="+64"/>
-        <location line="+60"/>
+        <location line="+67"/>
         <location line="+21"/>
         <source>Invalid Find Z 0 approach</source>
         <translation>Ungültige Anfahrt für „Z 0 finden“</translation>
     </message>
     <message>
-        <location line="-136"/>
+        <location line="-143"/>
         <source>The machine moved away from the saved position</source>
         <translation>Die Maschine hat die gespeicherte Position verlassen</translation>
     </message>
@@ -2575,7 +2589,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+193"/>
+        <location line="+200"/>
         <source>Invalid Find Z 0 configuration</source>
         <translation>Ungültige Einstellungen für „Z 0 finden“</translation>
     </message>
@@ -2655,7 +2669,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblStatus</name>
     <message>
-        <location filename="../QtGrbl/grblstatus.cpp" line="+268"/>
+        <location filename="../QtGrbl/grblstatus.cpp" line="+163"/>
         <source>Idle</source>
         <translation>Bereit</translation>
     </message>

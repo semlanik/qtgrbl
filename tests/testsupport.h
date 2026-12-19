@@ -30,6 +30,11 @@
 #include <QRegularExpression>
 #include <cmath>
 
+namespace QtGrbl {
+class GrblFamilyBackend;
+class GrblSerial;
+} // namespace QtGrbl
+
 namespace TestSupport {
 // A probe controller with its own session in this thread, driven as
 // GrblEngine drives the session: the operation's settings are the
@@ -57,6 +62,21 @@ public:
 private:
     QtGrbl::GrblProbeSession m_session;
 };
+// The host's backend when it is the GRBL family's, else nullptr. Templates over the
+// MachineBackendHost, so suites without the backend's headers can include this file; a
+// caller includes grblfamilybackend.h and machinebackendhost.h.
+template<typename Host>
+QtGrbl::GrblFamilyBackend *familyBackend(const Host &host)
+{
+    return qobject_cast<QtGrbl::GrblFamilyBackend *>(host.backend());
+}
+// The transport of the host's GRBL family backend, else nullptr.
+template<typename Host>
+QtGrbl::GrblSerial *serial(const Host &host)
+{
+    auto *backend = familyBackend(host);
+    return backend ? backend->serial() : nullptr;
+}
 inline QByteArray number(double value)
 {
     return QByteArray::number(value, 'g', 17);

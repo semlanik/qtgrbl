@@ -27,6 +27,7 @@
 
 #include <QDebug>
 #include <QSerialPort>
+#include <algorithm>
 #include <qloggingcategory.h>
 #include <utility>
 
@@ -35,7 +36,7 @@ Q_STATIC_LOGGING_CATEGORY(SerialDumps, "qtgrbl.serial.dump")
 
 using namespace QtGrbl;
 
-GrblSerial::GrblSerial() : QObject() { }
+GrblSerial::GrblSerial(QObject *parent) : QObject(parent) { }
 
 GrblSerial::~GrblSerial()
 {
@@ -109,13 +110,13 @@ bool GrblSerial::connectPortName(const QString &name)
                 const int alarmCode = reply.code();
                 setStatus(Status::Alarm);
                 setAlarmCode(alarmCode);
-                // A failed homing (6-9) resets GRBL (limits.c), and ALARM:3
-                // comes from a reset: a banner follows. A hard or soft limit
-                // (1, 2) does not: GRBL cancels its reset and waits for ours
-                // (protocol.c, "Reset to continue"), whose 0x18 expects the
-                // banner. Nor does a probe failure (4, 5), nor may codes of
-                // other firmware.
-                if (alarmCode == 3 || (alarmCode >= 6 && alarmCode <= 9))
+                // GRBL resets itself after a failed homing (6-10, limits.c)
+                // and ALARM:3 comes from a reset: a banner follows. A hard or
+                // soft limit (1, 2) does not: GRBL cancels its reset and waits
+                // for ours (protocol.c, "Reset to continue"), whose 0x18
+                // expects the banner. Nor does a probe failure (4, 5). The
+                // dialect knows its firmware's codes.
+                if (reply.codeValid() && m_dialect->alarmResetsController(alarmCode))
                     m_bannerExpected = true;
                 const auto command = m_activeCommand;
                 discardPendingCommands();
@@ -136,7 +137,7 @@ bool GrblSerial::connectPortName(const QString &name)
                 discardPendingCommands();
                 // No feed hold here: a rejected line while idle would leave
                 // GRBL in Hold. A running job or scan is stopped by its owner
-                // (GrblController holds, then resets once stopped).
+                // (GrblFamilyBackend holds, then resets once stopped).
                 emit commandFinished(command, false);
                 break;
             }
@@ -317,16 +318,22 @@ void GrblSerial::sendCommand(const QByteArray &command, QtGrbl::CommandPriority 
     sendCommand(QByteArrayList() << command, prio);
 }
 
+void GrblSerial::setLineLimits(int line, int command)
+{
+    m_lineLimit = line;
+    m_commandLimit = command;
+}
+
 void GrblSerial::processQueue()
 {
     switch (m_status) {
     case Status::Idle:
         if (m_queue.size() > 0) {
             auto buffer = m_queue.takeFirst();
-            if (buffer.size() > GrblMaxCommandLineSize
-                || grblEffectiveLength(buffer) > GrblLineBufferChars) {
+            if (buffer.size() > m_commandLimit || grblEffectiveLength(buffer) > m_lineLimit) {
                 qCritical() << "Invalid command size: " << buffer.size() << "Maximum command size"
-                            << "is" << GrblMaxCommandLineSize << "bytes";
+                            << "is" << m_commandLimit << "bytes," << m_lineLimit
+                            << "effective characters";
                 // Report it as GRBL reports its own line overflow (error:11),
                 // so the error popup shows and clearing it resumes sending.
                 discardPendingCommands();
@@ -374,10 +381,14 @@ void GrblSerial::resync()
     // GRBL answers an empty line with "ok", and a newline also ends a line
     // whose own newline was lost. Either way the awaited reply arrives.
     // Only for a query: a newline after a user's line could add a second ok.
+    // The snapshot's queries, and the identification's ($I, grblHAL's $E*).
+    static constexpr QByteArrayView Queries[] = { "$$", "$G", "$#", "$I",
+                                                  "$EA", "$EE", "$EG", "$ES" };
     const auto active = m_activeCommand.trimmed();
     if (m_status == Status::Busy
-        && (active == "$$" || active == "$G" || active == "$#"))
+        && std::find(std::begin(Queries), std::end(Queries), active) != std::end(Queries)) {
         write("\n");
+    }
 }
 
 void GrblSerial::clearError()

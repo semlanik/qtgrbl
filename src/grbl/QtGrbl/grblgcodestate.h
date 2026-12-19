@@ -25,6 +25,8 @@
 
 #pragma once
 
+#include "machine/machinetypes.h"
+
 #include "grblabstractdatamodel.h"
 
 #include <QByteArray>
@@ -136,7 +138,7 @@ public:
 
     QtGrbl::GrblGCodeState::UnitsMode unitsMode() const { return m_unitsMode; }
 
-    // Active work coordinate system: 54..59 for G54..G59.
+    // Active work coordinate system: 54..59 for G54..G59, 591..593 for G59.1..G59.3.
     int coordinateSystem() const { return m_coordinateSystem; }
 
     QtGrbl::GrblGCodeState::ProgramMode programMode() const { return m_programMode; }
@@ -168,6 +170,8 @@ public:
     void setProgramMode(QtGrbl::GrblGCodeState::ProgramMode programMode);
     void setSpindleState(QtGrbl::GrblGCodeState::SpindleState spindleState);
     void setCoolantState(QtGrbl::GrblGCodeState::CoolantState coolantState);
+    // A parsed [GC:] report; an invalid one invalidates the model and applies nothing.
+    void apply(const QtGrbl::ModalState &state);
 
 signals:
     void toolNumberChanged();
@@ -184,7 +188,7 @@ signals:
     void coolantStateChanged();
 
 protected:
-    bool parseData() override;
+    void parseData(const QByteArray &data) override;
 
 private:
     int m_toolNumber;
@@ -202,3 +206,9 @@ private:
     bool m_wasValid = false;
 };
 } // namespace QtGrbl
+
+static_assert(QtGrbl::ModalState{}.spindleState == QtGrbl::GrblGCodeState::SpindleStop
+              && QtGrbl::ModalState{}.coolantState == QtGrbl::GrblGCodeState::CoolantOff
+              && QtGrbl::ModalState{}.unitsMode == QtGrbl::GrblGCodeState::Millimeters
+              && QtGrbl::ModalState{}.feedRateMode == QtGrbl::GrblGCodeState::PerMinute,
+              "ModalState defaults must match GrblGCodeState's enums");
