@@ -145,6 +145,7 @@ private:
     void zeroFinished(); // Advances Find Z 0 after an ok.
     void requestZeroProbe(); // Find Z 0's G38.2, from where it starts.
     bool zeroContact(const QByteArray &line);
+    bool probeHit(const QByteArray &line, Numeric::Position &hit) const;
     bool zeroApproach() const { return !std::isnan(m_settings.approachZ); }
     // The approach descent from context's machine Z to m_zeroStart, mm.
     double zeroDescent(const MachineSnapshot &context) const;

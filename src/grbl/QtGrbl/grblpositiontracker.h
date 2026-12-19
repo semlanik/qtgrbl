@@ -26,6 +26,7 @@
 #pragma once
 
 #include "JogControl/grblmachinereference.h"
+#include "machine/grbldialects.h"
 #include "machine/machinetypes.h"
 
 #include <QByteArray>
@@ -59,6 +60,9 @@ public:
     // Every line from GRBL: status reports, alarms, banners, sleep and $RST
     // messages.
     void receiveReply(const GrblResponse &reply);
+    // Which alarms keep the position. GRBL 1.1 until the backend sets the
+    // dialect in effect.
+    void setDialect(const QtGrbl::GrblDialect &dialect) { m_dialect = &dialect; }
     // What the reported settings mean, after each $n= line.
     void setParameters(const QtGrbl::MachineParameters &parameters);
     // Every acknowledged line: $H, $X and steps/mm writes.
@@ -95,6 +99,7 @@ private:
     QByteArray m_state; // The last reported state name; empty when unknown.
     bool m_homingEnabled = false;
     bool m_expectOwnBanner = false;
+    const GrblDialect *m_dialect = &grbl11Dialect();
 };
 
 } // namespace QtGrbl

@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include "machine/grbldialects.h"
 #include "machine/machinetypes.h"
 
 #include <QObject>
@@ -72,6 +73,10 @@ public:
     // longer queued line fails as error:11. GRBL 1.1's 79/126 until the backend
     // sets the dialect's JobRules limits. Call from the serial's thread.
     void setLineLimits(int line, int command);
+    // Which alarms make the controller reset itself (a banner follows, no
+    // reboot). GRBL 1.1 until the backend sets the dialect in effect; a
+    // static that outlives the serial. Call from the serial's thread.
+    void setDialect(const QtGrbl::GrblDialect &dialect) { m_dialect = &dialect; }
 
     void clearCommandQueue();
     // An attempt to open emits isConnectedChanged() either way, so a failure
@@ -137,11 +142,13 @@ private:
     int m_errorCode = 0;
     int m_alarmCode = 0;
     // A reset is under way whose startup banner has not arrived: our 0x18,
-    // or one GRBL makes itself (after ALARM:3/6-9, $C off or $RST).
+    // or one the controller makes itself (after the alarms the dialect
+    // names, $C off or $RST).
     bool m_bannerExpected = false;
     QPointer<QObject> m_owner;
     int m_lineLimit = GrblLineBufferChars;
     int m_commandLimit = int(GrblMaxCommandLineSize);
+    const GrblDialect *m_dialect = &grbl11Dialect();
 };
 
 } // namespace QtGrbl

@@ -185,6 +185,14 @@ private:
     void setParameters(const QtGrbl::MachineParameters &parameters);
     void finishIdentify();
     void forgetConnection();
+    // The dialect in effect, for the transport and the position tracker too.
+    void useDialect(const GrblDialect &dialect);
+    // A state name as the dialect in effect maps it; Invalid when unknown.
+    MachineState stateOf(const GrblResponse &reply) const
+    {
+        return m_dialect->state(reply.stateName());
+    }
+    MachineState machineState() const { return m_dialect->state(m_state); }
     // The rules in effect: the transport's line limits follow them.
     void applyCapabilities(const QtGrbl::MachineCapabilities &capabilities);
     void receiveOperationResponse(const GrblResponse &reply);
@@ -254,6 +262,7 @@ private:
     MachineCapabilities m_capabilities;
     IdentifyStep m_identifyStep = IdentifyStep::None;
     QList<QByteArray> m_buildInfo; // $I's lines so far.
+    int m_axisCount = 3; // The identity's axes, for the snapshot ([G54:], [PRB:]).
     // The $n= values reported on this connection, and what they mean.
     QHash<int, QString> m_settingValues;
     MachineParameters m_parameters;

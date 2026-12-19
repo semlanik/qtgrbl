@@ -109,13 +109,13 @@ bool GrblSerial::connectPortName(const QString &name)
                 const int alarmCode = reply.code();
                 setStatus(Status::Alarm);
                 setAlarmCode(alarmCode);
-                // A failed homing (6-9) resets GRBL (limits.c), and ALARM:3
-                // comes from a reset: a banner follows. A hard or soft limit
-                // (1, 2) does not: GRBL cancels its reset and waits for ours
-                // (protocol.c, "Reset to continue"), whose 0x18 expects the
-                // banner. Nor does a probe failure (4, 5), nor may codes of
-                // other firmware.
-                if (alarmCode == 3 || (alarmCode >= 6 && alarmCode <= 9))
+                // GRBL resets itself after a failed homing (6-10, limits.c)
+                // and ALARM:3 comes from a reset: a banner follows. A hard or
+                // soft limit (1, 2) does not: GRBL cancels its reset and waits
+                // for ours (protocol.c, "Reset to continue"), whose 0x18
+                // expects the banner. Nor does a probe failure (4, 5). The
+                // dialect knows its firmware's codes.
+                if (reply.codeValid() && m_dialect->alarmResetsController(alarmCode))
                     m_bannerExpected = true;
                 const auto command = m_activeCommand;
                 discardPendingCommands();

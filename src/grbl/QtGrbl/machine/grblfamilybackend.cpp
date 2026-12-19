@@ -231,7 +231,8 @@ void GrblFamilyBackend::shutdown()
     m_jog.reset();
     // Planned motion a hold would leave queued in GRBL: sent session lines
     // (not the $$/$G/$# queries before them), a console move, Return to 0.
-    const bool planned = (busy() && m_sessionCommands) || stopping() || m_state == "Run";
+    const bool planned = (busy() && m_sessionCommands) || stopping()
+            || machineState() == MachineState::Run;
     if (busy())
         abortOperation(tr("Application closing"));
     if (planned) {
@@ -256,7 +257,7 @@ void GrblFamilyBackend::shutdown()
         deadline.start(ShutdownStopTimeout);
         check.start(20);
         wait.exec();
-    } else if (m_state == "Jog") {
+    } else if (machineState() == MachineState::Jog) {
         // A hold cancels a jog and flushes the planner (protocol.c).
         send(QByteArray("!"), CommandPriority::Realtime);
     }
@@ -269,7 +270,8 @@ void GrblFamilyBackend::applySettings(const QByteArrayList &settings)
 {
     // GRBL writes settings to EEPROM only while idle (or locked): it refuses
     // them in motion (error:8), and $$ is not answered while held.
-    if (busy() || stopping() || (m_state != "Idle" && m_state != "Alarm")) {
+    const auto state = machineState();
+    if (busy() || stopping() || (state != MachineState::Idle && state != MachineState::Alarm)) {
         setError(tr("Settings can only be applied while the machine is idle"));
         return;
     }
@@ -417,6 +419,7 @@ void GrblFamilyBackend::beginOperation(Operation operation)
     }
     setError({ });
     m_snapshot = { };
+    m_snapshot.axisCount = m_axisCount;
     m_snapshotStep = SnapshotStep::Settings;
     m_sessionCommands = false;
     m_job.clear();
@@ -460,7 +463,7 @@ void GrblFamilyBackend::receiveOperationResponse(const GrblResponse &reply)
     } else if (m_operation == Operation::Travel && reply.is(Kind::Status)) {
         receiveTravelStatus(reply);
     } else if (m_operation == Operation::Finish && reply.is(Kind::Status)
-               && reply.state() == "Idle") {
+               && stateOf(reply) == MachineState::Idle) {
         finishOperation();
     }
 }
@@ -596,8 +599,10 @@ void GrblFamilyBackend::receiveTravelStatus(const GrblResponse &reply)
         return;
     }
     // A report sent before the ok may still say Idle where the jog started.
-    if (reply.stateName() != "Idle" || m_travelProgress == TravelProgress::AwaitingOk)
+    if (stateOf(reply) != MachineState::Idle
+        || m_travelProgress == TravelProgress::AwaitingOk) {
         return;
+    }
     const auto &target = m_travelTargets[int(m_travelStep)];
     for (int axis = 0; axis < 3; ++axis) {
         if (m_snapshot.machineAt(axis, target[axis]))
@@ -639,6 +644,7 @@ void GrblFamilyBackend::prepareJob()
         }
         const auto &compensation = m_probeSession->compensation();
         GCodeCompensator::Options options;
+        options.rules = m_capabilities.job;
         options.referenceZ = compensation.referenceZ;
         options.maximumSegmentLength = m_maximumSegmentLength;
         QString error;
@@ -660,7 +666,8 @@ void GrblFamilyBackend::prepareJob()
             const auto line = grblLine(raw);
             if (grblJobLineSkipped(line))
                 continue;
-            if (grblJobLineRefused(raw, line) || m_job.size() >= GrblMaximumJobLines) {
+            if (GrblParsers::jobLineRefused(raw, line, m_capabilities.job)
+                || m_job.size() >= GrblMaximumJobLines) {
                 abortOperation(tr("G-code line/output size limit exceeded"));
                 return;
             }
@@ -676,6 +683,7 @@ void GrblFamilyBackend::prepareJob()
         m_job.append("G4 P0");
     // Timed as sent (compensated or not), from the machine's modal state.
     GCodeStatisticsBuilder estimate;
+    estimate.setJobRules(m_capabilities.job);
     estimate.setStart(m_snapshot);
     estimate.setRapidRates(m_snapshot.maxRate);
     m_jobSeconds.reserve(m_job.size());
@@ -790,7 +798,8 @@ void GrblFamilyBackend::abortOperation(const QString &reason, bool controllerSto
 // is complete (Hold:0), the door retract is done (Door:0/1), or nothing moves.
 void GrblFamilyBackend::beginStop()
 {
-    m_stopState = m_state == "Jog" ? StopState::HoldingSawJog : StopState::Holding;
+    m_stopState = machineState() == MachineState::Jog ? StopState::HoldingSawJog
+                                                       : StopState::Holding;
     send(QByteArray("!"), CommandPriority::Realtime);
     updatePolling(); // A stop waits for a stopped report.
     m_stopTimeout.start(StopTimeout);
@@ -810,7 +819,7 @@ void GrblFamilyBackend::receiveStopResponse(const GrblResponse &reply)
     }
     if (!reply.is(Kind::Status))
         return;
-    const auto state = reply.stateName();
+    const auto state = stateOf(reply);
     // These states persist until GRBL is told otherwise, so even a report
     // sent before the '!' is still true. Idle is not: a report already in
     // flight may precede motion. After '!' GRBL reaches Idle only when the
@@ -818,20 +827,17 @@ void GrblFamilyBackend::receiveStopResponse(const GrblResponse &reply)
     // An alarm stopped and locked GRBL already, as the ALARM: line says (which
     // may have been lost): a reset would clear G92 and the tool length
     // offset, and the position may be lost, so the map no longer applies.
-    if (state == "Alarm") {
+    if (state == MachineState::Alarm) {
         m_positionTracker->alarmDuringStop();
         endStop();
         return;
     }
-    if (state == "Jog")
+    if (state == MachineState::Jog)
         m_stopState = StopState::HoldingSawJog;
     // Stopped: the hold is complete (Hold:0), the door retract is done
-    // (Door:0/1), or nothing moves (Check, Sleep).
-    const int sub = reply.subState();
-    const bool stopped = (state == "Hold" && sub == 0)
-            || (state == "Door" && (sub == 0 || sub == 1))
-            || reply.state() == "Check" || reply.state() == "Sleep";
-    if (stopped || (state == "Idle" && m_stopState == StopState::HoldingSawJog))
+    // (Door:0/1), or nothing moves (Check, Sleep), as the dialect says.
+    const bool stopped = m_dialect->stoppedForReset(reply.stateName(), reply.subState());
+    if (stopped || (state == MachineState::Idle && m_stopState == StopState::HoldingSawJog))
         resetStoppedMachine();
 }
 
@@ -882,14 +888,17 @@ void GrblFamilyBackend::watchResponse(const GrblResponse &reply)
         m_silenceTimeout.start(m_silenceLimit);
     if (!reply.is(GrblResponse::Kind::Status))
         return;
-    const auto state = reply.stateName();
-    const bool held = state == "Hold" || state == "Door";
+    const auto state = stateOf(reply);
+    // Hold and Door (and grblHAL's Tool): the machine waits with its motion planned.
+    const bool held = m_dialect->holdsMotion(reply.stateName(), reply.subState());
     // GRBL holds the ok while its planner is full or for a syncing line
     // (M3/M5/G4/M0...), for as long as the machine moves. The line deadline
     // is for a lost ok, which leaves GRBL Idle: restart it while it moves.
     if (!held && m_operation != Operation::Probe
-        && (state == "Run" || state == "Jog" || state == "Home"))
+        && (state == MachineState::Run || state == MachineState::Jog
+            || state == MachineState::Home)) {
         startLineTimeout();
+    }
     if (!held)
         return;
     // Polled every 200 ms, a held machine keeps its deadline from running out;
@@ -928,9 +937,11 @@ void GrblFamilyBackend::receiveReply(const GrblResponse &reply)
         // (Hold/Door), asleep or waiting for planner space, it still has the
         // query and answers it later; a newline would add an ok for the next
         // command.
-        const auto state = reply.stateName();
-        if (state == "Idle" || state == "Alarm" || state == "Check")
+        const auto state = stateOf(reply);
+        if (state == MachineState::Idle || state == MachineState::Alarm
+            || state == MachineState::Check) {
             m_serial->resync();
+        }
     }
     receiveOperationResponse(reply);
     switch (reply.kind()) {
@@ -1201,13 +1212,21 @@ void GrblFamilyBackend::forgetConnection()
 {
     m_identifyStep = IdentifyStep::None;
     m_buildInfo.clear();
+    m_axisCount = 3;
     m_settingValues.clear();
     const auto *forced = grblDialect(m_dialectChoice);
-    m_dialect = forced ? forced : &grbl11Dialect();
+    useDialect(forced ? *forced : grbl11Dialect());
     setParameters(m_dialect->parameters(m_settingValues));
     applyCapabilities(m_dialect->capabilities({ }));
     emit capabilitiesChanged(m_capabilities);
     emit settingsDescribed(m_dialect->builtInSettings(), { });
+}
+
+void GrblFamilyBackend::useDialect(const GrblDialect &dialect)
+{
+    m_dialect = &dialect;
+    m_serial->setDialect(dialect);
+    m_positionTracker->setDialect(dialect);
 }
 
 void GrblFamilyBackend::applyCapabilities(const MachineCapabilities &capabilities)
@@ -1231,6 +1250,8 @@ void GrblFamilyBackend::finishIdentify()
 {
     m_identifyStep = IdentifyStep::Done;
     const auto identity = m_dialect->identity(std::exchange(m_buildInfo, { }));
+    // Positions and probe reports carry one value per axis.
+    m_axisCount = std::max(int(identity.axes.size()), 3);
     applyCapabilities(m_dialect->capabilities(identity));
     emit identified(identity, m_capabilities);
     emit capabilitiesChanged(m_capabilities);

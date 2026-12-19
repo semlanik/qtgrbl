@@ -308,11 +308,18 @@ bool GrblProbeSession::beginFindZero(const ProbeSettings &settings, const Machin
     return true;
 }
 
+// "[PRB:x,y,z(,more axes):result]": one value per axis of the connected
+// machine (the snapshot's axis count), X, Y and Z kept.
+bool GrblProbeSession::probeHit(const QByteArray &line, Numeric::Position &hit) const
+{
+    return Numeric::axes(line.mid(5, line.size() - 8), m_context.axisCount, hit,
+                         m_context.reportScale);
+}
+
 bool GrblProbeSession::zeroContact(const QByteArray &line)
 {
     Numeric::Position hit;
-    if (!Numeric::triplet(line.mid(5, line.size() - 8), hit, m_context.reportScale)
-        || !Numeric::finite(hit)) {
+    if (!probeHit(line, hit) || !Numeric::finite(hit)) {
         abort(tr("Malformed probe coordinates"));
         return false;
     }
@@ -555,7 +562,7 @@ void GrblProbeSession::receiveResponse(const GrblResponse &reply)
         return;
     }
     Numeric::Position hit;
-    if (!Numeric::triplet(line.mid(5, line.size() - 8), hit, m_context.reportScale)) {
+    if (!probeHit(line, hit)) {
         abort(tr("Malformed probe coordinates"));
         return;
     }

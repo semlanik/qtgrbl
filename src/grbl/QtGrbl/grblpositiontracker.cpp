@@ -62,8 +62,9 @@ void GrblPositionTracker::receiveReply(const GrblResponse &reply)
         // Even an alarm that keeps the position stops the job the map was for.
         emit compensationLost();
         // A failed probe (ALARM:4/5) or a soft limit (ALARM:2, held first)
-        // keeps the position, and so the found zero.
-        const bool keeps = reply.codeValid() && alarmKeepsPosition(reply.code());
+        // keeps the position, and so the found zero (the dialect's effect).
+        const bool keeps = reply.codeValid()
+                && m_dialect->alarmEffect(reply.code()) == GrblDialect::AlarmEffect::PositionKept;
         update(keeps ? MachineReferenceEvent::AlarmKeepsPosition
                      : MachineReferenceEvent::AlarmLosesPosition);
         if (!keeps)
