@@ -35,7 +35,7 @@ namespace QtGrbl {
 
 namespace {
 
-const QString SettingsKey = QStringLiteral("connection/backend");
+constexpr QLatin1StringView SettingsKey("connection/backend");
 
 // The id itself when it is one of the choices, else "auto".
 QString knownChoice(const QString &id)

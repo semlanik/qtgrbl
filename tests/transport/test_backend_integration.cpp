@@ -60,8 +60,29 @@ using namespace QtGrbl;
 namespace {
 // The handshake of each dialect when nothing defers it (design §6): $I, the enumerations
 // with grblHAL's ENUMS, $ES before $$ when settings are described, then $G.
-const QByteArrayList GrblHandshake{ "$I", "$$", "$G" };
-const QByteArrayList GrblHalHandshake{ "$I", "$EA", "$EE", "$EG", "$ES", "$$", "$G" };
+constexpr QByteArrayView GrblHandshakeCommands[] = { "$I", "$$", "$G" };
+constexpr QByteArrayView GrblHalHandshakeCommands[] = { "$I", "$EA", "$EE", "$EG",
+                                                       "$ES", "$$", "$G" };
+
+// The commands as the simulator records them, to compare with its list.
+template <std::size_t N>
+QByteArrayList commandList(const QByteArrayView (&commands)[N])
+{
+    QByteArrayList list;
+    for (const auto command : commands)
+        list.append(command.toByteArray());
+    return list;
+}
+
+QByteArrayList GrblHandshake()
+{
+    return commandList(GrblHandshakeCommands);
+}
+
+QByteArrayList GrblHalHandshake()
+{
+    return commandList(GrblHalHandshakeCommands);
+}
 // Short: a test must fail, never hang.
 constexpr int Timeout = 3000;
 // Long enough for a few 200 ms status polls: nothing more may be sent meanwhile.
@@ -223,8 +244,8 @@ void TestBackendIntegration::connectIdentified(SimulatedGrbl::Dialect dialect, i
     m_fake->axes = axes;
     CHECKED(openPort());
     CHECKED(handshake());
-    CHECKED(expectCommands(dialect == SimulatedGrbl::Dialect::GrblHal ? GrblHalHandshake
-                                                                      : GrblHandshake));
+    CHECKED(expectCommands(dialect == SimulatedGrbl::Dialect::GrblHal ? GrblHalHandshake()
+                                                                      : GrblHandshake()));
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->identified(), Timeout);
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->settingsLoaded(), Timeout);
 }
@@ -243,7 +264,7 @@ void TestBackendIntegration::grblIdentifiesWithoutBanner()
     QSignalSpy identified(m_backend, &MachineBackend::identified);
     CHECKED(openPort());
     CHECKED(handshake());
-    CHECKED(expectCommands(GrblHandshake));
+    CHECKED(expectCommands(GrblHandshake()));
     QCOMPARE(identified.size(), 1);
     const auto identity = lastArgument<MachineIdentity>(identified);
     QCOMPARE(identity.dialectId, QStringLiteral("grbl"));
@@ -280,7 +301,7 @@ void TestBackendIntegration::grblIdentifiesWithBanner()
     m_engine->updateGCodeState();
     m_engine->subscribeStatusUpdate();
     m_fake->releaseReplies();
-    CHECKED(expectCommands(GrblHandshake));
+    CHECKED(expectCommands(GrblHandshake()));
     QCOMPARE(identified.size(), 1);
     const auto identity = lastArgument<MachineIdentity>(identified);
     QCOMPARE(identity.dialectId, QStringLiteral("grbl"));
@@ -325,7 +346,7 @@ void TestBackendIntegration::grblIdentifyErrorStillIdentifies()
     // As the user dismisses the error popup (GrblSerial stops sending on an error).
     if (m_backend->transportStatus() == TransportStatus::Error)
         m_backend->clearError();
-    CHECKED(expectCommands(GrblHandshake));
+    CHECKED(expectCommands(GrblHandshake()));
     QCOMPARE(identified.size(), 1);
 }
 
@@ -343,7 +364,7 @@ void TestBackendIntegration::grblIdentifyTimeoutKeepsOrder()
     m_engine->updateGCodeState();
     CHECKED(expectCommands({ "$I" }));
     m_fake->releaseReplies();
-    CHECKED(expectCommands(GrblHandshake));
+    CHECKED(expectCommands(GrblHandshake()));
     QTRY_VERIFY_WITH_TIMEOUT(m_engine->identified(), Timeout);
 }
 
@@ -354,11 +375,11 @@ void TestBackendIntegration::grblRebootIdentifiesBeforeRefresh()
     CHECKED(connectIdentified(SimulatedGrbl::Dialect::Grbl11));
     m_fake->heldReplies = { "$$" };
     m_engine->requestSettings();
-    CHECKED(expectCommands(GrblHandshake + QByteArrayList{ "$$" }));
+    CHECKED(expectCommands(GrblHandshake() + QByteArrayList{ "$$" }));
     m_fake->commands.clear();
     m_fake->heldReplies.clear();
     m_fake->reboot(); // Drops the held $$ unanswered.
-    CHECKED(expectCommands(GrblHandshake));
+    CHECKED(expectCommands(GrblHandshake()));
 }
 
 // $I's reply never comes (its newline lost) while status reports go on: the backend's
@@ -469,7 +490,7 @@ void TestBackendIntegration::grblHalConnectOrder()
     m_engine->requestSettings();
     m_engine->updateGCodeState();
     m_fake->releaseReplies();
-    CHECKED(expectCommands(GrblHalHandshake));
+    CHECKED(expectCommands(GrblHalHandshake()));
 
     QCOMPARE(identified.size(), 1);
     const auto identity = lastArgument<MachineIdentity>(identified);
@@ -528,7 +549,7 @@ void TestBackendIntegration::grblHalIdentifiesInAlarm()
     QSignalSpy status(m_backend, &MachineBackend::statusReported);
     CHECKED(openPort());
     CHECKED(handshake());
-    CHECKED(expectCommands(GrblHalHandshake));
+    CHECKED(expectCommands(GrblHalHandshake()));
     const auto last = lastArgument<MachineStatus>(status);
     QCOMPARE(last.state, MachineState::Alarm);
     QCOMPARE(last.subState, 11);
@@ -574,7 +595,7 @@ void TestBackendIntegration::grblHalForcedGrblDetectsGrblHal()
     QSignalSpy identified(m_backend, &MachineBackend::identified);
     CHECKED(openPort());
     CHECKED(handshake());
-    CHECKED(expectCommands(GrblHandshake));
+    CHECKED(expectCommands(GrblHandshake()));
     QCOMPARE(identified.size(), 1);
     const auto identity = lastArgument<MachineIdentity>(identified);
     QCOMPARE(identity.dialectId, QStringLiteral("grbl"));
@@ -731,7 +752,7 @@ void TestBackendIntegration::grblHalMismatchNotedOncePerConnection()
     m_fake->dialect = SimulatedGrbl::Dialect::GrblHal;
     CHECKED(openPort());
     CHECKED(handshake());
-    CHECKED(expectCommands(GrblHandshake));
+    CHECKED(expectCommands(GrblHandshake()));
     QTRY_VERIFY_WITH_TIMEOUT(!selection->mismatch().isEmpty(), Timeout);
     const auto note = selection->mismatch();
     QTRY_COMPARE_WITH_TIMEOUT(consoleRecords(note), 1, Timeout);
@@ -745,7 +766,7 @@ void TestBackendIntegration::grblHalMismatchNotedOncePerConnection()
     CHECKED(replaceBoard(SimulatedGrbl::Dialect::GrblHal));
     CHECKED(openPort());
     CHECKED(handshake());
-    CHECKED(expectCommands(GrblHandshake));
+    CHECKED(expectCommands(GrblHandshake()));
     QTRY_COMPARE_WITH_TIMEOUT(consoleRecords(note), 2, Timeout);
 }
 

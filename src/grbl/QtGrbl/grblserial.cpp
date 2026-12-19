@@ -27,6 +27,7 @@
 
 #include <QDebug>
 #include <QSerialPort>
+#include <algorithm>
 #include <qloggingcategory.h>
 #include <utility>
 
@@ -381,9 +382,13 @@ void GrblSerial::resync()
     // whose own newline was lost. Either way the awaited reply arrives.
     // Only for a query: a newline after a user's line could add a second ok.
     // The snapshot's queries, and the identification's ($I, grblHAL's $E*).
-    static const QByteArrayList Queries{ "$$", "$G", "$#", "$I", "$EA", "$EE", "$EG", "$ES" };
-    if (m_status == Status::Busy && Queries.contains(m_activeCommand.trimmed()))
+    static constexpr QByteArrayView Queries[] = { "$$", "$G", "$#", "$I",
+                                                  "$EA", "$EE", "$EG", "$ES" };
+    const auto active = m_activeCommand.trimmed();
+    if (m_status == Status::Busy
+        && std::find(std::begin(Queries), std::end(Queries), active) != std::end(Queries)) {
         write("\n");
+    }
 }
 
 void GrblSerial::clearError()
