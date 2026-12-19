@@ -24,87 +24,15 @@
  */
 
 #include "grblgcodestate.h"
-#include "qtgrblcommon.h"
+
+#include "machine/grbldialects.h"
+#include "machine/grblparsers.h"
 
 #include <QLoggingCategory>
-
 
 Q_STATIC_LOGGING_CATEGORY(GCodeStateTrace, "qtgrbl.gcodestate", QtWarningMsg)
 
 namespace QtGrbl {
-
-namespace {
-// The modal group a $G token sets, and the value it sets it to.
-enum class Field : uint8_t {
-    Motion,
-    CoordinateSystem,
-    Plane,
-    Distance,
-    FeedRateMode,
-    Units,
-    Program,
-    Spindle,
-    Coolant,
-    Ignored,
-};
-struct Token
-{
-    const char *code;
-    Field field;
-    int value;
-};
-// clang-format off: one token per line, kept as a table.
-constexpr Token Tokens[] = {
-    { "G0",    Field::Motion,           GrblGCodeState::RapidPositioning },
-    { "G1",    Field::Motion,           GrblGCodeState::LinearInterpolation },
-    { "G2",    Field::Motion,           GrblGCodeState::CircularInterpolationCW },
-    { "G3",    Field::Motion,           GrblGCodeState::CircularInterpolationCCW },
-    { "G38.2", Field::Motion,           GrblGCodeState::ProbeToward },
-    { "G38.3", Field::Motion,           GrblGCodeState::ProbeTowardNoError },
-    { "G38.4", Field::Motion,           GrblGCodeState::ProbeAway },
-    { "G38.5", Field::Motion,           GrblGCodeState::ProbeAwayNoError },
-    { "G80",   Field::Motion,           GrblGCodeState::CancelCannedCycle },
-    { "G54",   Field::CoordinateSystem, 54 },
-    { "G55",   Field::CoordinateSystem, 55 },
-    { "G56",   Field::CoordinateSystem, 56 },
-    { "G57",   Field::CoordinateSystem, 57 },
-    { "G58",   Field::CoordinateSystem, 58 },
-    { "G59",   Field::CoordinateSystem, 59 },
-    { "G17",   Field::Plane,            GrblGCodeState::XYPlane },
-    { "G18",   Field::Plane,            GrblGCodeState::ZXPlane },
-    { "G19",   Field::Plane,            GrblGCodeState::YZPlane },
-    { "G90",   Field::Distance,         GrblGCodeState::AbsoluteProgramming },
-    { "G91",   Field::Distance,         GrblGCodeState::IncrementalProgramming },
-    { "G93",   Field::FeedRateMode,     GrblGCodeState::InverseTime },
-    { "G94",   Field::FeedRateMode,     GrblGCodeState::PerMinute },
-    { "G20",   Field::Units,            GrblGCodeState::Inches },
-    { "G21",   Field::Units,            GrblGCodeState::Millimeters },
-    { "M0",    Field::Program,          GrblGCodeState::CompulsoryStop },
-    { "M1",    Field::Program,          GrblGCodeState::OptionalStop },
-    { "M2",    Field::Program,          GrblGCodeState::EndOfProgram },
-    { "M30",   Field::Program,          GrblGCodeState::EndOfProgramWithReturn },
-    { "M3",    Field::Spindle,          GrblGCodeState::SpindleOnCW },
-    { "M4",    Field::Spindle,          GrblGCodeState::SpindleOnCCW },
-    { "M5",    Field::Spindle,          GrblGCodeState::SpindleStop },
-    { "M7",    Field::Coolant,          GrblGCodeState::CoolantMist },
-    { "M8",    Field::Coolant,          GrblGCodeState::CoolantFlood },
-    { "M9",    Field::Coolant,          GrblGCodeState::CoolantOff },
-    // The only modes GRBL has (cutter compensation off, incremental arc
-    // centres): GRBL 1.1 does not report them, other firmware may.
-    { "G40",   Field::Ignored,          0 },
-    { "G91.1", Field::Ignored,          0 },
-};
-// clang-format on
-
-const Token *findToken(QByteArrayView code)
-{
-    for (const auto &token : Tokens) {
-        if (code == QByteArrayView(token.code))
-            return &token;
-    }
-    return nullptr;
-}
-}
 
 GrblGCodeState::GrblGCodeState(const QByteArray &stateData, QObject *parent)
     : GrblAbstractDataModel(parent), m_motionMode(CancelCannedCycle), m_planeSelect(XYPlane),
@@ -139,120 +67,34 @@ void GrblGCodeState::retranslate()
     emit coolantStateChanged();
 }
 
-bool GrblGCodeState::parseData()
+void GrblGCodeState::parseData(const QByteArray &data)
 {
-    auto stateData = m_raw;
-    qCDebug(GCodeStateTrace) << "GrblGCodeState::parseData";
+    qCDebug(GCodeStateTrace) << "GrblGCodeState::parseData" << data;
+    const auto state = GrblParsers::parseModalState(data, grbl11Dialect());
+    apply(state.value_or(ModalState{}));
+}
 
-    if (!stateData.startsWith(GCodeStatePrefix)) {
-
-        return false;
+void GrblGCodeState::apply(const ModalState &state)
+{
+    if (!state.valid) {
+        setValid(false);
+        emit isValidChanged();
+        return;
     }
-
-    stateData = stateData.trimmed();
-    // A complete report ends with ']': a line cut short by a noisy link would
-    // otherwise lose the last character of its last value.
-    if (!stateData.endsWith(GCodeStatePostfix)) {
-        qWarning() << "Incomplete G-code state report" << stateData;
-        return false;
-    }
-    int dataLen = stateData.size() - GCodeStatePrefix.size() - GCodeStatePostfix.size();
-    if (dataLen <= 0) {
-        return false;
-    }
-
-    stateData = stateData.mid(GCodeStatePrefix.size(), dataLen);
-    auto params = stateData.split(' ');
-    // Tokens GRBL leaves out when not in effect: program flow (M0/M1/M2/M30)
-    // and the coolant pair (M7 and M8 can both be on; M9 when neither is).
-    ProgramMode programMode = ProgramRunning;
-    bool mist = false;
-    bool flood = false;
-    for (auto param : params) {
-        if (param.isEmpty()) {
-            continue;
-        }
-
-        bool ok = false;
-        switch (param[0]) {
-        case 'S': {
-            qreal val = param.mid(1, param.size() - 1).toDouble(&ok);
-            if (ok) {
-                setSpindleSpeed(val);
-            } else {
-                qWarning() << "Invalid spindle speed value received from machine: " << param;
-            }
-        }
-            continue;
-        case 'F': {
-            qreal val = param.mid(1, param.size() - 1).toDouble(&ok);
-            if (ok) {
-                setFeedRate(val);
-            } else {
-                qWarning() << "Invalid feed rate value received from machine: " << param;
-            }
-        }
-            continue;
-        case 'T': {
-            qreal val = param.mid(1, param.size() - 1).toInt(&ok);
-            if (ok) {
-                setToolNumber(val);
-            } else {
-                qWarning() << "Invalid tool number received from machine: " << param;
-            }
-        }
-            continue;
-        default:
-            break;
-        }
-
-        const auto *token = findToken(param);
-        if (!token) {
-            qWarning() << "Unknown token in G-code state report" << param;
-            continue;
-        }
-        qCDebug(GCodeStateTrace) << "Token" << param << "sets field" << int(token->field)
-                                 << "to" << token->value;
-        switch (token->field) {
-        case Field::Motion:
-            setMotionMode(MotionMode(token->value));
-            break;
-        case Field::CoordinateSystem:
-            setCoordinateSystem(token->value);
-            break;
-        case Field::Plane:
-            setPlaneSelect(PlaneSelect(token->value));
-            break;
-        case Field::Distance:
-            setDistanceMode(DistanceMode(token->value));
-            break;
-        case Field::FeedRateMode:
-            setFeedRateMode(FeedRateMode(token->value));
-            break;
-        case Field::Units:
-            setUnitsMode(UnitsMode(token->value));
-            break;
-        case Field::Program:
-            programMode = ProgramMode(token->value);
-            break;
-        case Field::Spindle:
-            setSpindleState(SpindleState(token->value));
-            break;
-        case Field::Coolant:
-            mist = mist || token->value == CoolantMist;
-            flood = flood || token->value == CoolantFlood;
-            break;
-        case Field::Ignored:
-            break;
-        }
-    }
-
-    setProgramMode(programMode);
-    setCoolantState(mist && flood ? CoolantMistAndFlood
-                        : mist    ? CoolantMist
-                        : flood   ? CoolantFlood
-                                  : CoolantOff);
-    return true;
+    setValid(true);
+    setMotionMode(MotionMode(state.motionMode));
+    setCoordinateSystem(state.coordinateSystem);
+    setPlaneSelect(PlaneSelect(state.planeSelect));
+    setDistanceMode(DistanceMode(state.distanceMode));
+    setFeedRateMode(FeedRateMode(state.feedRateMode));
+    setUnitsMode(UnitsMode(state.unitsMode));
+    setProgramMode(ProgramMode(state.programMode));
+    setSpindleState(SpindleState(state.spindleState));
+    setCoolantState(CoolantState(state.coolantState));
+    setToolNumber(state.toolNumber);
+    setFeedRate(state.feedRate);
+    setSpindleSpeed(state.spindleSpeed);
+    emit isValidChanged();
 }
 
 void GrblGCodeState::setToolNumber(int toolNumber)
@@ -489,9 +331,5 @@ QString GrblGCodeState::coolantStateString() const
     }
     return display(isValid(), "?");
 }
-
-// Wave 0 stubs (contract only).
-
-void GrblGCodeState::apply(const ModalState &) { }
 
 } // namespace QtGrbl

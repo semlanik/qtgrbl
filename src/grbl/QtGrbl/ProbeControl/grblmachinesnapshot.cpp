@@ -26,7 +26,6 @@
 #include "grblmachinesnapshot.h"
 
 #include <QCoreApplication>
-#include <QRegularExpression>
 
 namespace QtGrbl {
 bool MachineSnapshot::consume(const QByteArray &response, QString *error)
@@ -113,10 +112,8 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
                 coolantOn = coolantOn || token != "M9"; // M7 and M8 may both be on.
                 coolantFound = true;
             } else if (token.startsWith('G')) {
-                bool ok = false;
-                int code = token.mid(1).toInt(&ok);
-                if (ok && code >= 54 && code <= 59) {
-                    coordinateSystem = code;
+                if (const auto system = Numeric::wcsFromWord(token)) {
+                    coordinateSystem = *system;
                     wcs = true;
                 }
             } else if (token.startsWith('F')) {
@@ -139,13 +136,14 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
     } else if (line.startsWith("[G") || line.startsWith("[TLO:")) {
         if (!m_reporting || !m_modal)
             return true;
-        const QByteArray wcsPrefix = "[G" + QByteArray::number(coordinateSystem) + ':';
+        // "[G59.1:" for 591: the line of the selected system, whatever the others say.
+        const QByteArray wcsPrefix = '[' + Numeric::wcsWord(coordinateSystem) + ':';
         auto readVector = [&](const QByteArray &prefix, Numeric::Position &target, bool &flag) {
             if (!line.startsWith(prefix))
                 return true;
             if (!line.endsWith(']')
-                || !Numeric::triplet(line.mid(prefix.size(), line.size() - prefix.size() - 1),
-                                     target, reportScale))
+                || !Numeric::axes(line.mid(prefix.size(), line.size() - prefix.size() - 1),
+                                  axisCount, target, reportScale))
                 return false;
             flag = true;
             return true;
@@ -153,8 +151,16 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
         if (!readVector(wcsPrefix, m_wcsValue, m_wcs) || !readVector("[G92:", m_g92Value, m_g92))
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid work coordinate parameters"));
         if (line.startsWith("[TLO:")) {
+            // GRBL reports the Z offset alone; grblHAL may report one per axis (Z third).
+            const auto value = line.mid(5, line.size() - 6);
             bool ok = false;
-            m_tloValue = line.mid(5, line.size() - 6).toDouble(&ok) * reportScale;
+            if (value.contains(',')) {
+                Numeric::Position offsets{ };
+                ok = Numeric::axes(value, axisCount, offsets, reportScale);
+                m_tloValue = offsets[2];
+            } else {
+                m_tloValue = value.toDouble(&ok) * reportScale;
+            }
             if (!line.endsWith(']') || !ok || !std::isfinite(m_tloValue))
                 return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid tool length offset"));
             m_tlo = true;
@@ -175,7 +181,7 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
         for (const auto &field : fields) {
             if (field.startsWith("MPos:") || field.startsWith("WPos:")) {
                 Numeric::Position p;
-                if (found || !Numeric::triplet(field.mid(5), p, reportScale))
+                if (found || !Numeric::axes(field.mid(5), axisCount, p, reportScale))
                     return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Malformed position report"));
                 position = p;
                 if (field.startsWith("MPos:")) {

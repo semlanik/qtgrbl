@@ -25,8 +25,6 @@
 
 #pragma once
 
-#include "machine/machinetypes.h"
-
 #include "grblabstractdatamodel.h"
 #include "machine/machinetypes.h"
 
@@ -145,7 +143,8 @@ public:
     // Re-announces the state text after a language change.
     void retranslate() { emit grblStateStringChanged(); }
     void setFeedSpeed(qreal newFeedSpeed);
-    // Wave 0 stub (plan I1): a parsed status report.
+    // A parsed status report. An Invalid state invalidates the model and applies nothing
+    // else; the positions keep the last work offset (GRBL sends WCO only now and then).
     void apply(const QtGrbl::MachineStatus &status);
 
 signals:
@@ -158,7 +157,7 @@ signals:
     void posChanged();
 
 protected:
-    bool parseData() override;
+    void parseData(const QByteArray &data) override;
     void resetData() override;
 
 private:
@@ -170,10 +169,6 @@ private:
             emit grblStateChanged();
         }
     }
-
-    struct Fields;
-    bool parseState(QByteArrayView state, GrblState &result) const;
-    void parseStatusField(QByteArrayView data, Fields &fields) const;
 
     GrblState m_grblState = GrblState::Invalid;
     GrblCoordinates m_mPos;
