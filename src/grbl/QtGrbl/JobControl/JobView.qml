@@ -42,6 +42,10 @@ Column {
     readonly property int nameWidth: 8 * Theme.grid
 
     signal viewRequested()
+    // Job recovery (design 2026-12-20 §6.4): open JobRecoveryDialog for the checkpoint, or
+    // for the selected file from a line.
+    signal recoverRequested()
+    signal startFromLineRequested()
 
     spacing: Theme.grid
 
@@ -120,13 +124,14 @@ Column {
     Item {
         objectName: "jobFileRow"
         width: parent.width
-        height: Math.max(selectFileButton.height, viewFileButton.height)
+        height: Math.max(selectFileButton.height, viewFileButton.height,
+                         startFromLineButton.height)
         // Idle, and no operation (snapshot, probing) running, or GrblEngine
         // refuses the selection: as Find Z 0. StatePolicy sets enabled, so it
         // sits on a wrapper.
         Item {
             objectName: "selectFilePolicy"
-            width: Math.max(0, viewFileButton.x - Theme.grid)
+            width: Math.max(0, startFromLineButton.x - Theme.grid)
             height: selectFileButton.height
             StatePolicy.allowed: "idle"
             Button {
@@ -152,12 +157,65 @@ Column {
             }
         }
         Button {
+            id: startFromLineButton
+            objectName: "startFromLineButton"
+            x: viewFileButton.x - Theme.grid - width
+            text: qsTr("Start from…")
+            enabled: !GrblEngine.busy && root.job.ready
+            onClicked: root.startFromLineRequested()
+        }
+        Button {
             id: viewFileButton
             objectName: "viewFileButton"
             x: parent.width - width
             text: qsTr("View file")
             enabled: root.job.ready && root.stats.lines > 0
             onClicked: root.viewRequested()
+        }
+    }
+
+    // The interrupted job: Recover… and Discard while nothing runs (no state policy: the
+    // dialog explains what else is missing). Whole grid rows.
+    Rectangle {
+        id: recoveryStrip
+        objectName: "jobRecoveryStrip"
+        readonly property var recovery: GrblEngine.recovery
+        visible: recovery.available
+        width: parent.width
+        height: Theme.snapUp(stripRow.implicitHeight + Theme.padding)
+        color: "transparent"
+        border.color: Theme.redPencil
+        border.width: 1
+        Row {
+            id: stripRow
+            anchors.verticalCenter: parent.verticalCenter
+            x: Theme.padding
+            width: parent.width - 2 * Theme.padding
+            spacing: Theme.grid
+            Label {
+                width: Math.max(0, stripRow.width - recoverButton.width - discardButton.width
+                                - 2 * stripRow.spacing)
+                anchors.verticalCenter: parent.verticalCenter
+                elide: Text.ElideMiddle
+                color: Theme.redPencil
+                text: qsTr("Interrupted · %1 · line %2")
+                      .arg(recoveryStrip.recovery.checkpointPath.split("/").pop())
+                      .arg(recoveryStrip.recovery.ackedLine)
+            }
+            Button {
+                id: recoverButton
+                objectName: "recoverButton"
+                text: qsTr("Recover…")
+                enabled: !GrblEngine.busy
+                onClicked: root.recoverRequested()
+            }
+            Button {
+                id: discardButton
+                objectName: "discardRecoveryButton"
+                text: qsTr("Discard")
+                enabled: !GrblEngine.busy
+                onClicked: GrblEngine.recovery.discard()
+            }
         }
     }
 

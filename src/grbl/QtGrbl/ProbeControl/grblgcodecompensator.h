@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include "../JobControl/grblgcodestatistics.h"
 #include "../machine/machinetypes.h"
 #include "grblheightmap.h"
 #include "grblmachinesnapshot.h"
@@ -43,10 +44,17 @@ public:
         int maximumOutputLines = int(GrblMaximumJobLines);
         // Line limits (GRBL 1.1 by default); G59.1-G59.3 only if its G table has them.
         QtGrbl::JobRules rules;
+        // Resume (job recovery design 2026-12-20 §5.3): the nominal (uncompensated) state
+        // program starts in; its position must be inside the map, initial's need not be.
+        // Unset: initial is the start, as for a whole job.
+        std::optional<GCodeModalState> start;
     };
     // Transactional: on failure output is empty and no serial commands are sent.
+    // sourceLines, when given, receives the 1-based line of program each output line comes
+    // from (0 for generated lines such as the G21 G90 G94 header).
     static bool transform(const QByteArray &program, const HeightMap &map,
                           const MachineSnapshot &initial, const Options &options,
-                          QByteArrayList &output, QString &error);
+                          QByteArrayList &output, QString &error,
+                          QList<int> *sourceLines = nullptr);
 };
 } // namespace QtGrbl

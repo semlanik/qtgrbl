@@ -69,6 +69,13 @@ class GrblProbeController : public QObject
     // A Find Z 0 succeeded and nothing since has made its zero stale; the
     // grid scan requires it (GrblProbeSession::begin()).
     Q_PROPERTY(bool zeroFound READ zeroFound NOTIFY zeroFoundChanged)
+    // Job recovery (design 2026-12-20 §5.8). canRebind: the map has a zero and the found
+    // zero is at its machine XY (ZeroCheckTolerance) in its WCS. needsRebind: a map with a
+    // zero and a found zero whose machine Z differs from the map's Z offset beyond the report
+    // tolerance. rebindPending: armed, adopted at the next job start.
+    Q_PROPERTY(bool canRebind READ canRebind NOTIFY rebindChanged)
+    Q_PROPERTY(bool needsRebind READ needsRebind NOTIFY rebindChanged)
+    Q_PROPERTY(bool rebindPending READ rebindPending NOTIFY rebindChanged)
 public:
     using ZeroReference = ProbeZeroReference;
     static constexpr double ZeroCheckTolerance = ProbeZeroCheckTolerance;
@@ -125,6 +132,13 @@ public:
         return hasMap() && probeContextMatches(m_mapContext, context);
     }
     void setError(const QString &error);
+    bool canRebind() const;
+    bool needsRebind() const;
+    bool rebindPending() const { return m_rebindPending; }
+    // The zero the stored map was made from, if known.
+    const std::optional<ZeroReference> &mapZero() const { return m_mapZero; }
+    // Asks the session to compensate with the map re-bound to the found zero.
+    Q_INVOKABLE void rebind();
     Q_INVOKABLE bool configure(double x, double y, double width, double height, int columns,
                                int rows, double clearance, double depth, double feed);
     Q_INVOKABLE bool save(const QUrl &url);
@@ -146,6 +160,12 @@ signals:
     void mapChanged();
     void errorChanged();
     void zeroFoundChanged();
+    // Every new zero reference, also one replacing a found zero (zeroFound stays true).
+    void zeroEstablished();
+    void rebindChanged();
+    // A re-bind was adopted at a job start: map() holds the re-bound map (GrblEngine saves
+    // it as after a scan).
+    void mapRebound();
     // A scan completed: its map is here, and jobs are compensated with it.
     void mapProbed();
 
@@ -153,8 +173,12 @@ signals:
     void compensationRequested(bool enabled, const QtGrbl::StoredHeightMap &map);
     void zeroReferenceRequested(const QtGrbl::ProbeZeroReference &reference);
     void forgetZeroRequested();
+    void rebindRequested(const QtGrbl::StoredHeightMap &map);
 
 private:
+    StoredHeightMap stored() const { return { m_map, m_mapContext, m_referenceZ, m_mapZero }; }
+    void rebindPendingChanged(bool pending);
+    void compensationRebound(const StoredHeightMap &map);
     void sessionChanged(bool busy, bool findingZero);
     void setSamples(int samples);
     void scanStarted();
@@ -173,6 +197,8 @@ private:
     bool m_enabled = false;
     bool m_zeroFound = false;
     ZeroReference m_zeroReference;
+    std::optional<ZeroReference> m_mapZero;
+    bool m_rebindPending = false;
     int m_samples = 0;
     QString m_error;
     QPointer<ProbeSession> m_session;

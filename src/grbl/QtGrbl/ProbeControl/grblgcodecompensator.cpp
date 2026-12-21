@@ -126,12 +126,15 @@ Position along(const Position &a, const Position &b, double t)
 
 bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map,
                                  const MachineSnapshot &initial, const Options &opt,
-                                 QByteArrayList &output, QString &error)
+                                 QByteArrayList &output, QString &error,
+                                 QList<int> *sourceLines)
 {
     output.clear();
     error.clear();
     auto fail = [&](const QString &message) {
         output.clear();
+        if (sourceLines)
+            sourceLines->clear();
         error = message;
         return false;
     };
@@ -143,12 +146,29 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                         translate("GCodeCompensator",
                                   "Invalid map, machine snapshot or compensation limits"));
     }
-    if (!map.contains(initial.position[0], initial.position[1])) {
+    if (!opt.start && !map.contains(initial.position[0], initial.position[1])) {
         return fail(QCoreApplication::translate("GCodeCompensator",
                                                 "Current XY position is outside the probed area; "
                                                 "move inside before starting"));
     }
+    // Resume (design §5.3): the tail starts from the nominal state the file had reached.
+    if (opt.start) {
+        const auto &start = *opt.start;
+        const bool known = start.known[0] && start.known[1] && start.known[2];
+        if (!known || !Numeric::finite(start.position) || start.motion < 0 || start.frameUnknown
+            || start.programEnded || start.coordinateSystem != initial.coordinateSystem) {
+            return fail(QCoreApplication::translate("GCodeCompensator",
+                                                    "The resume state is not fully known"));
+        }
+        if (!map.contains(start.position[0], start.position[1])) {
+            return fail(QCoreApplication::translate("GCodeCompensator",
+                                                    "The resume position is outside the "
+                                                    "probed area"));
+        }
+    }
     QByteArrayList generated;
+    QList<int> generatedSources;
+    int sourceLine = 0;
     auto append = [&](const QByteArray &line) {
         if (line.isEmpty())
             return true;
@@ -156,6 +176,7 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
             || generated.size() >= opt.maximumOutputLines)
             return false;
         generated.append(line);
+        generatedSources.append(sourceLine);
         return true;
     };
     if (!append("G21 G90 G94"))
@@ -165,18 +186,29 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
         q[2] += map.interpolateBilinear(p[0], p[1]) - opt.referenceZ;
         return q;
     };
-    Position position = initial.position;
-    position[2] -= map.interpolateBilinear(position[0], position[1]) - opt.referenceZ;
+    Position position = opt.start ? opt.start->position : initial.position;
+    if (!opt.start)
+        position[2] -= map.interpolateBilinear(position[0], position[1]) - opt.referenceZ;
     double unit = initial.unitScale;
     double feed = initial.feed;
     bool incremental = initial.incremental;
     bool inverse = initial.inverseTime;
     int motion = initial.motion;
     int plane = initial.plane;
+    if (opt.start) {
+        // Already nominal (no map height to take off); its own modes.
+        unit = opt.start->inches ? 25.4 : 1;
+        feed = opt.start->feed;
+        incremental = opt.start->relative;
+        inverse = opt.start->inverseTime;
+        motion = opt.start->motion;
+        plane = opt.start->plane;
+    }
     bool ended = false;
     int lineNumber = 0;
     for (const auto &raw : grblLines(program)) {
         ++lineNumber;
+        sourceLine = lineNumber;
         auto lineFail = [&](const QString &message) {
             return fail(QCoreApplication::translate("GCodeCompensator", "Line %1: %2")
                             .arg(lineNumber)
@@ -848,6 +880,7 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
     // Restore the final source units/distance/feed mode for later interactive use.
     // After M2/M30 (which reset all of these but the units, restored above)
     // append nothing past program end.
+    sourceLine = 0;
     if (!ended) {
         // G1 needs a positive feed on GRBL (error:22); without one (G93
         // zeroes it after each block), or one too small or large to write,
@@ -869,6 +902,8 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
             return fail(QCoreApplication::translate("GCodeCompensator", "Output budget exceeded"));
     }
     output = std::move(generated);
+    if (sourceLines)
+        *sourceLines = std::move(generatedSources);
     return true;
 }
 } // namespace QtGrbl

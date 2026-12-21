@@ -86,7 +86,9 @@ public:
     virtual void cancelJog() = 0;
 
     // Operations; activityChanged() reports their start and end.
-    virtual void startFile(const QString &path, double maximumSegmentLength) = 0;
+    // start: JobStart{} runs the whole file; a recovery resumes it (design 2026-12-20 §6.1).
+    virtual void startFile(const QString &path, double maximumSegmentLength,
+                           const QtGrbl::JobStart &start) = 0;
     virtual void startProbing(const QtGrbl::ProbeSettings &settings) = 0;
     virtual void findZero(const QtGrbl::ProbeSettings &settings) = 0;
     // One step per request (Travel kind) and its machine target (mm).
@@ -136,6 +138,15 @@ signals:
     void jobProgressChanged(double progress);
     void jobEstimateChanged(double doneSeconds, double totalSeconds);
     void operationCompleted();
+    // Jobs only (design 2026-12-20 §5.2). Just before the first line is sent.
+    void jobStarted(const QtGrbl::JobStartReport &report);
+    // Source lines (1-based) of the last acknowledged line and of the first line that may not
+    // have run yet (rolled back by the planner depth); on every acknowledgement changing either.
+    void jobLinesChanged(int ackedLine, int resumeLine);
+    // Before activityChanged(None) when a job that sent lines ends unfinished.
+    void jobInterrupted(QtGrbl::JobInterruption kind, const QString &reason);
+    // Before activityChanged(None) and operationCompleted() when a job ran to its end.
+    void jobCompleted();
     void referenceChanged(bool homed, bool homingEnabled);
 };
 

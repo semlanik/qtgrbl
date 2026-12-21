@@ -28,6 +28,7 @@ moves it back to the main thread and joins the thread.
 | `BackendSelection` | QML singleton; the persisted firmware choice, the detected firmware and the mismatch warning (see [UI state](ui-state.md)) |
 | QML `Main` | Window, toolbars, dialogs, connection state machine and control bindings |
 | `GrblJobFile` | GUI thread list model of the selected file (`JobControl/`): a worker-thread scan collects `GCodeStatistics` under the backend's `JobRules` and a sparse line index; rows are read from disk in cached chunks, the file is never held in memory or kept open |
+| `GrblJobRecovery` | GUI thread, owned by `GrblEngine` (`recovery`); the job checkpoint on disk from the backend's job signals, resume previews and nearest-line search on its own pool (see [UI state](ui-state.md#job-recovery)) |
 | `StatePolicyCollection` | Process singleton; active UI state names and attached item-enabling policies |
 
 Facades know only `MachineBackend` (`attach()`/`detach()`, driven by the host);

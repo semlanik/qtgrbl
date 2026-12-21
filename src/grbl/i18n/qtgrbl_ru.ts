@@ -108,7 +108,7 @@
         <translation>Некорректное число или число вне диапазона</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+54"/>
         <source>Invalid map, machine snapshot or compensation limits</source>
         <translation>Некорректная карта, снимок состояния станка или пределы компенсации</translation>
     </message>
@@ -118,16 +118,26 @@
         <translation>Текущая позиция XY вне измеренной области; переместитесь внутрь перед запуском</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <location line="+618"/>
+        <location line="+10"/>
+        <source>The resume state is not fully known</source>
+        <translation>Состояние в точке продолжения известно не полностью</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The resume position is outside the probed area</source>
+        <translation>Точка продолжения вне ощупанной области</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <location line="+629"/>
         <location line="+53"/>
         <location line="+11"/>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Output budget exceeded</source>
         <translation>Превышен лимит вывода</translation>
     </message>
     <message>
-        <location line="-688"/>
+        <location line="-689"/>
         <source>Line %1: %2</source>
         <translation>Строка %1: %2</translation>
     </message>
@@ -298,6 +308,64 @@
         <location line="+21"/>
         <source>Compensated feed out of range</source>
         <translation>Скомпенсированная подача вне диапазона</translation>
+    </message>
+</context>
+<context>
+    <name>GCodeResume</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/grbljobresume.cpp" line="+419"/>
+        <source>G92 origin</source>
+        <translation>начало G92</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>G10 offset write</source>
+        <translation>запись смещения G10</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>tool length change</source>
+        <translation>изменение длины инструмента</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>G28/G30 move</source>
+        <translation>перемещение G28/G30</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>G53 move</source>
+        <translation>перемещение G53</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>probing</source>
+        <translation>щупирование</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>$ command</source>
+        <translation>команда $</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>tool change</source>
+        <translation>смена инструмента</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>coordinate system change</source>
+        <translation>смена системы координат</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>unsupported command</source>
+        <translation>неподдерживаемая команда</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>scaling</source>
+        <translation>масштабирование</translation>
     </message>
 </context>
 <context>
@@ -1161,7 +1229,7 @@
 <context>
     <name>JobFileDialog</name>
     <message>
-        <location filename="../QtGrbl/JobControl/JobFileDialog.qml" line="+81"/>
+        <location filename="../QtGrbl/JobControl/JobFileDialog.qml" line="+86"/>
         <source>G-code file</source>
         <translation>Файл G-кода</translation>
     </message>
@@ -1215,7 +1283,190 @@
         <translation>из %1</translation>
     </message>
     <message>
+        <location line="+7"/>
+        <source>Use this line</source>
+        <translation>Взять эту строку</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Start from this line…</source>
+        <translation>Запуск с этой строки…</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+</context>
+<context>
+    <name>JobRecoveryDialog</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/JobRecoveryDialog.qml" line="+59"/>
+        <source>Connect to the machine and wait until it is idle.</source>
+        <translation>Подключитесь к станку и дождитесь состояния Idle.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Home the machine ($H) first: the resume moves in machine coordinates.</source>
+        <translation>Сначала выполните поиск нуля ($H): продолжение движется в машинных координатах.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The job file is missing.</source>
+        <translation>Файл задания отсутствует.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The job file changed since the job ran: tick &quot;Start the changed file&quot; to continue.</source>
+        <translation>Файл задания изменился после запуска: отметьте «Запустить изменённый файл», чтобы продолжить.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The job ran with surface compensation: turn it on again.</source>
+        <translation>Задание шло с компенсацией поверхности: включите её снова.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Z 0 changed since the height map was probed: re-bind the map first.</source>
+        <translation>Z 0 изменился после снятия карты высот: сначала перепривяжите карту.</translation>
+    </message>
+    <message>
+        <location line="+113"/>
+        <source>Start from a line</source>
+        <translation>Запуск со строки</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Recover the interrupted job</source>
+        <translation>Восстановление прерванного задания</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Runs the selected file from the line below: the modes before it are restored, the tool moves above the entry at safe Z and plunges at the plunge feed.</source>
+        <translation>Запускает выбранный файл с указанной строки: режимы до неё восстанавливаются, инструмент выходит на безопасной высоте над точкой входа и опускается с подачей врезания.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 — stopped at line %2: %3</source>
+        <translation>%1 — остановлено на строке %2: %3</translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>The controller may have lost power with the tool in the work: free it before homing.</source>
+        <translation>Контроллер мог потерять питание с инструментом в заготовке: освободите его перед поиском нуля.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Laser mode ($32=1): the restored M3/M4 fires the laser at the entry; check the power and the pause before starting.</source>
+        <translation>Режим лазера ($32=1): восстановленный M3/M4 включит лазер в точке входа; проверьте мощность и паузу перед запуском.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Re-bind map to new Z 0</source>
+        <translation>Перепривязать карту к новому Z 0</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Re-bind armed: it is adopted at start.</source>
+        <translation>Перепривязка подготовлена: применится при запуске.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Start the changed file</source>
+        <translation>Запустить изменённый файл</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Start frame (%1): G92 X %2, Y %3, Z %4; tool length %5</source>
+        <translation>Начальная система (%1): G92 X %2, Y %3, Z %4; длина инструмента %5</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Restore</source>
+        <translation>Восстановить</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Line</source>
+        <translation>Строка</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Suggested</source>
+        <translation>Предложенная</translation>
+    </message>
+    <message>
         <location line="+5"/>
+        <source>Previous retract</source>
+        <translation>Предыдущий отвод</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Pick in file…</source>
+        <translation>Выбрать в файле…</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Near stop position</source>
+        <translation>У точки остановки</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Near current position</source>
+        <translation>У текущей позиции</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Searching…</source>
+        <translation>Поиск…</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>line %1 · %2 mm · Z %3</source>
+        <translation>строка %1 · %2 мм · Z %3</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Safe Z</source>
+        <translation>Безопасная Z</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Approach margin</source>
+        <translation>Запас подхода</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Plunge feed (mm/min)</source>
+        <translation>Подача врезания (мм/мин)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Spin-up (s)</source>
+        <translation>Разгон шпинделя (с)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Pause above the entry (M0), then Resume to plunge</source>
+        <translation>Пауза над точкой входа (M0), затем «Продолжить» для врезания</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Planning…</source>
+        <translation>Планирование…</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Resumes at line %1</source>
+        <translation>Продолжение со строки %1</translation>
+    </message>
+    <message>
+        <location line="+41"/>
+        <source>Start</source>
+        <translation>Запуск</translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>Close</source>
         <translation>Закрыть</translation>
     </message>
@@ -1223,7 +1474,7 @@
 <context>
     <name>JobView</name>
     <message>
-        <location filename="../QtGrbl/JobControl/JobView.qml" line="+56"/>
+        <location filename="../QtGrbl/JobControl/JobView.qml" line="+60"/>
         <source>%1 B</source>
         <translation>%1 Б</translation>
     </message>
@@ -1284,7 +1535,7 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+124"/>
+        <location line="+178"/>
         <location line="+2"/>
         <location line="+11"/>
         <location line="+2"/>
@@ -1293,7 +1544,7 @@
         <translation>нет</translation>
     </message>
     <message>
-        <location line="-142"/>
+        <location line="-196"/>
         <source>Select G-code file</source>
         <translation>Выбор файла G-кода</translation>
     </message>
@@ -1308,7 +1559,7 @@
         <translation>Все файлы (*)</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Select file…</source>
         <translation>Выбрать файл…</translation>
     </message>
@@ -1319,11 +1570,31 @@
     </message>
     <message>
         <location line="+17"/>
+        <source>Start from…</source>
+        <translation>Запуск с…</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>View file</source>
         <translation>Просмотр файла</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+30"/>
+        <source>Interrupted · %1 · line %2</source>
+        <translation>Прервано · %1 · строка %2</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Recover…</source>
+        <translation>Восстановить…</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Discard</source>
+        <translation>Отбросить</translation>
+    </message>
+    <message>
+        <location line="+25"/>
         <source>Larger than one job can be (%1, %2 commands): Start will refuse it.</source>
         <translation>Больше, чем допускает одно задание (%1, %2 команд): запуск будет отклонён.</translation>
     </message>
@@ -1560,7 +1831,8 @@
         <translation>Неполный или неподдерживаемый отчёт о модальном состоянии</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+24"/>
+        <location line="+5"/>
         <source>Invalid work coordinate parameters</source>
         <translation>Неверные параметры рабочей системы координат</translation>
     </message>
@@ -1575,12 +1847,12 @@
         <translation>Бесконечное рабочее смещение</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+27"/>
         <source>Malformed position report</source>
         <translation>Некорректный отчёт о позиции</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+11"/>
         <source>Missing machine position</source>
         <translation>Нет позиции станка</translation>
     </message>
@@ -1593,7 +1865,7 @@
         <translation>QtGrbl</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+94"/>
         <source>Work zero</source>
         <translation>Ноль заготовки</translation>
     </message>
@@ -1638,12 +1910,12 @@
         <translation>Задание</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+23"/>
         <source>Work log</source>
         <translation>Журнал</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+94"/>
         <source>Command line</source>
         <translation>Командная строка</translation>
     </message>
@@ -1716,7 +1988,7 @@
 <context>
     <name>OperationView</name>
     <message>
-        <location filename="../QtGrbl/OperationView.qml" line="+53"/>
+        <location filename="../QtGrbl/OperationView.qml" line="+55"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
@@ -1726,7 +1998,12 @@
         <translation>%1 · %2 (%3)</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
+        <source>Running %1 (from line %2)</source>
+        <translation>Выполняется %1 (со строки %2)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Running %1</source>
         <translation>Выполняется %1</translation>
     </message>
@@ -2100,6 +2377,122 @@ Drag to rotate · Scroll to zoom</source>
         <source>The travel could not be planned from the current settings.</source>
         <translation>Не удалось спланировать перемещение по текущим настройкам.</translation>
     </message>
+    <message>
+        <location filename="../QtGrbl/JobControl/grbljobresume.cpp" line="-347"/>
+        <source>Cancelled.</source>
+        <translation>Отменено.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>The file ends (M2/M30) at line %1, before line %2.</source>
+        <translation>Файл заканчивается (M2/M30) на строке %1, до строки %2.</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>The file reaches line %1 by relative, G28/G53 or probing moves: its position there is unknown.</source>
+        <translation>Файл приходит к строке %1 относительными перемещениями, G28/G53 или щупированием: позиция там неизвестна.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Line %1 continues a probing or unsupported motion.</source>
+        <translation>Строка %1 продолжает щупирование или неподдерживаемое движение.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The file changes its coordinate frame (G10, G92 on an unknown axis, G43, G51) before line %1.</source>
+        <translation>Файл меняет систему координат (G10, G92 по неизвестной оси, G43, G51) до строки %1.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Line %1 starts outside the height map.</source>
+        <translation>Строка %1 начинается вне карты высот.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Set a safe Z: the file has no rapid move before line %1.</source>
+        <translation>Задайте безопасную Z: в файле нет ускоренного перемещения до строки %1.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The safe Z must be above the entry Z plus the approach margin.</source>
+        <translation>Безопасная Z должна быть выше Z входа плюс запас подхода.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The plunge feed must be above 0.</source>
+        <translation>Подача врезания должна быть больше 0.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The spindle spin-up must be 0 to 30 s.</source>
+        <translation>Разгон шпинделя должен быть от 0 до 30 с.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The approach margin must not be negative.</source>
+        <translation>Запас подхода не может быть отрицательным.</translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <location line="+48"/>
+        <source>The offset of %1 is unknown.</source>
+        <translation>Смещение %1 неизвестно.</translation>
+    </message>
+    <message>
+        <location line="-4"/>
+        <source>Restoring the job&apos;s start frame needs a homed machine: home it first.</source>
+        <translation>Для восстановления начальной системы задания нужен поиск нуля: выполните его сначала.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>The work zero X/Y of %1 changed since the job started.</source>
+        <translation>Рабочий ноль X/Y %1 изменился с начала задания.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Stop the spindle and coolant first.</source>
+        <translation>Сначала остановите шпиндель и охлаждение.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Line %1 is outside the machine&apos;s travel (soft limits).</source>
+        <translation>Строка %1 выходит за ход станка (программные пределы).</translation>
+    </message>
+    <message>
+        <location line="+139"/>
+        <source>The resume line &quot;%1&quot; has a value out of range.</source>
+        <translation>В строке продолжения «%1» значение вне диапазона.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The resume line &quot;%1&quot; is too long for the controller.</source>
+        <translation>Строка продолжения «%1» слишком длинна для контроллера.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Line %1 is too long for the controller once %2 is added.</source>
+        <translation>Строка %1 слишком длинна для контроллера после добавления %2.</translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Line %1: %2 before the resumed line; check the machine is as the file expects.</source>
+        <translation>Строка %1: %2 до строки продолжения; проверьте, что станок в ожидаемом файлом состоянии.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Verify that tool T%1 is in the spindle.</source>
+        <translation>Проверьте, что в шпинделе инструмент T%1.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The file does not run the spindle here: make sure it runs.</source>
+        <translation>Файл здесь не запускает шпиндель: убедитесь, что он вращается.</translation>
+    </message>
+    <message>
+        <location line="+125"/>
+        <source>Line %1 is not in the file, or no command follows it.</source>
+        <translation>Строки %1 нет в файле, или после неё нет команд.</translation>
+    </message>
 </context>
 <context>
     <name>QtGrbl::BackendSelection</name>
@@ -2112,12 +2505,12 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+96"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+107"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation>Карта есть в памяти, но автосохранение не удалось: %1</translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+161"/>
         <source>Wait for the current operation before selecting a file</source>
         <translation>Дождитесь завершения текущей операции перед выбором файла</translation>
     </message>
@@ -2127,7 +2520,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Файл не найден: %1</translation>
     </message>
     <message>
-        <location line="+160"/>
+        <location line="+163"/>
         <source>Wait for the current operation to finish</source>
         <translation>Дождитесь завершения текущей операции</translation>
     </message>
@@ -2177,7 +2570,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblFamilyBackend</name>
     <message>
-        <location filename="../QtGrbl/machine/grblfamilybackend.cpp" line="+130"/>
+        <location filename="../QtGrbl/machine/grblfamilybackend.cpp" line="+147"/>
         <location line="+24"/>
         <source>Controller response timed out</source>
         <translation>Истекло время ожидания ответа контроллера</translation>
@@ -2188,7 +2581,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Последовательный порт отключён</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Command queue cleared</source>
         <translation>Очередь команд очищена</translation>
     </message>
@@ -2203,7 +2596,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Приложение закрывается</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+67"/>
         <source>The travel could not be planned</source>
         <translation>Не удалось спланировать перемещение</translation>
     </message>
@@ -2214,12 +2607,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+756"/>
+        <location line="+899"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="-749"/>
+        <location line="-892"/>
         <source>The machine must be idle</source>
         <translation>Станок должен быть в ожидании (Idle)</translation>
     </message>
@@ -2229,7 +2622,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Операция отменена</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+63"/>
         <source>Select a G-code file first</source>
         <translation>Сначала выберите файл G-кода</translation>
     </message>
@@ -2244,7 +2637,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Сначала подключитесь к контроллеру в ожидании с пустой очередью команд</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+33"/>
         <source>Controller interrupted the operation: %1</source>
         <translation>Контроллер прервал операцию: %1</translation>
     </message>
@@ -2295,17 +2688,28 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Файл G-кода слишком большой или не перематывается</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-631"/>
         <source>Stored map belongs to a different work offset; probe again or select the matching frame</source>
         <translation>Сохранённая карта относится к другому рабочему смещению; измерьте заново или выберите соответствующую систему координат</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+642"/>
+        <source>The G-code file changed since it was checked</source>
+        <translation>Файл G-кода изменился после проверки</translation>
+    </message>
+    <message>
+        <location line="+72"/>
+        <location line="+29"/>
         <source>G-code line/output size limit exceeded</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
     </message>
     <message>
-        <location line="+408"/>
+        <location line="+20"/>
+        <source>Home the machine ($H) first</source>
+        <translation>Сначала выполните поиск нуля ($H)</translation>
+    </message>
+    <message>
+        <location line="+451"/>
         <source>Operation stopped</source>
         <translation>Операция остановлена</translation>
     </message>
@@ -2462,6 +2866,99 @@ Drag to rotate · Scroll to zoom</source>
     </message>
 </context>
 <context>
+    <name>QtGrbl::GrblJobRecovery</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/grbljobcheckpoint.cpp" line="+215"/>
+        <source>Refusing to save an invalid job checkpoint</source>
+        <translation>Некорректная контрольная точка задания не сохранена</translation>
+    </message>
+    <message>
+        <location line="+44"/>
+        <source>Unable to save the job checkpoint: %1</source>
+        <translation>Не удалось сохранить контрольную точку задания: %1</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Unable to read the job checkpoint</source>
+        <translation>Не удалось прочитать контрольную точку задания</translation>
+    </message>
+    <message>
+        <location line="+45"/>
+        <source>Invalid or incomplete job checkpoint</source>
+        <translation>Некорректная или неполная контрольная точка задания</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Unable to remove the job checkpoint: %1</source>
+        <translation>Не удалось удалить контрольную точку задания: %1</translation>
+    </message>
+    <message>
+        <location filename="../QtGrbl/JobControl/grbljobrecovery.cpp" line="+50"/>
+        <source>Select a G-code file first</source>
+        <translation>Сначала выберите файл G-кода</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Unable to read the G-code file: %1</source>
+        <translation>Не удалось прочитать файл G-кода: %1</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The G-code file is too large</source>
+        <translation>Файл G-кода слишком большой</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>The job checkpoint %1 was not loaded: %2</source>
+        <translation>Контрольная точка задания %1 не загружена: %2</translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <source>QtGrbl or the computer stopped while the job ran</source>
+        <translation>QtGrbl или компьютер остановились во время выполнения задания</translation>
+    </message>
+    <message>
+        <location line="+89"/>
+        <source>The job checkpoint was not saved: %1</source>
+        <translation>Контрольная точка задания не сохранена: %1</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>The job checkpoint was not removed: %1</source>
+        <translation>Контрольная точка задания не удалена: %1</translation>
+    </message>
+    <message>
+        <location line="+136"/>
+        <source>The controller was detached while the job ran</source>
+        <translation>Контроллер отключён во время выполнения задания</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>QtGrbl was closed while the job ran</source>
+        <translation>QtGrbl закрыт во время выполнения задания</translation>
+    </message>
+    <message>
+        <location line="+276"/>
+        <source>The job file is missing</source>
+        <translation>Файл задания отсутствует</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The preview is not ready yet</source>
+        <translation>Предпросмотр ещё не готов</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The job file is still being checked</source>
+        <translation>Файл задания ещё проверяется</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The job file changed since the job ran: confirm to start it anyway</source>
+        <translation>Файл задания изменился после запуска: подтвердите запуск</translation>
+    </message>
+</context>
+<context>
     <name>QtGrbl::GrblPositionList</name>
     <message>
         <location filename="../QtGrbl/JogControl/grblpositionlist.cpp" line="+86"/>
@@ -2472,7 +2969,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblProbeController</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+162"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+174"/>
         <source>Map dimensions must be finite and positive</source>
         <translation>Размеры карты должны быть конечными и положительными</translation>
     </message>
@@ -2492,12 +2989,17 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Нужны готовая карта и локальный файл</translation>
     </message>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+78"/>
+        <location line="+73"/>
+        <source>A height map is required, and no probing may be running</source>
+        <translation>Нужна карта высот, и щупирование не должно выполняться</translation>
+    </message>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+87"/>
         <source>Unable to save height map: %1</source>
         <translation>Не удалось сохранить карту высот: %1</translation>
     </message>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+14"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="-59"/>
         <source>A local map file is required</source>
         <translation>Нужен локальный файл карты</translation>
     </message>
@@ -2507,7 +3009,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Не удалось прочитать файл карты, или он слишком большой</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Invalid/incomplete height-map file</source>
         <translation>Неверный или неполный файл карты высот</translation>
     </message>
@@ -2520,7 +3022,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Истекло время команды щупа</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+71"/>
         <source>Stop the spindle and coolant before probing</source>
         <translation>Перед измерением остановите шпиндель и охлаждение</translation>
     </message>
@@ -2572,13 +3074,13 @@ Drag to rotate · Scroll to zoom</source>
     <message>
         <location line="+10"/>
         <location line="+64"/>
-        <location line="+67"/>
+        <location line="+68"/>
         <location line="+21"/>
         <source>Invalid Find Z 0 approach</source>
         <translation>Некорректный подвод «Найти Z 0»</translation>
     </message>
     <message>
-        <location line="-143"/>
+        <location line="-144"/>
         <source>The machine moved away from the saved position</source>
         <translation>Станок ушёл с сохранённой позиции</translation>
     </message>
@@ -2599,7 +3101,7 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+200"/>
+        <location line="+201"/>
         <source>Invalid Find Z 0 configuration</source>
         <translation>Недопустимые настройки «Найти Z 0»</translation>
     </message>
@@ -2632,7 +3134,17 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Измерение не удалось или получен повторный результат</translation>
     </message>
     <message>
-        <location line="-234"/>
+        <location line="+186"/>
+        <source>Find Z 0 at the spot the height map was made from before re-binding it</source>
+        <translation>Перед перепривязкой карты найдите Z 0 в точке, от которой снималась карта</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>The height map cannot be re-bound now</source>
+        <translation>Сейчас карту высот перепривязать нельзя</translation>
+    </message>
+    <message>
+        <location line="-426"/>
         <location line="+243"/>
         <source>Malformed probe coordinates</source>
         <translation>Некорректные координаты щупа</translation>

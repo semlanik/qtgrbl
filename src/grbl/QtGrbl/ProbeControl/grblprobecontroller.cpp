@@ -39,6 +39,7 @@ void GrblProbeController::attach(ProbeSession *session)
         disconnect(this, nullptr, m_session, nullptr);
     }
     m_session = session;
+    rebindPendingChanged(false);
     if (!session)
         return;
     connect(session, &ProbeSession::busyChanged, this, &GrblProbeController::sessionChanged);
@@ -55,6 +56,12 @@ void GrblProbeController::attach(ProbeSession *session)
     connect(this, &GrblProbeController::zeroReferenceRequested, session,
             &ProbeSession::setZeroReference);
     connect(this, &GrblProbeController::forgetZeroRequested, session, &ProbeSession::forgetZero);
+    connect(session, &ProbeSession::rebindPendingChanged, this,
+            &GrblProbeController::rebindPendingChanged);
+    connect(session, &ProbeSession::compensationRebound, this,
+            &GrblProbeController::compensationRebound);
+    connect(this, &GrblProbeController::rebindRequested, session,
+            &ProbeSession::rebindCompensation);
 }
 
 void GrblProbeController::setError(const QString &error)
@@ -69,9 +76,7 @@ void GrblProbeController::setEnabled(bool enabled)
     // Always asked, even when it looks unchanged: in another thread the
     // session may not have answered an earlier request yet.
     enabled = enabled && hasMap() && !busy();
-    emit compensationRequested(enabled,
-                               enabled ? StoredHeightMap{ m_map, m_mapContext, m_referenceZ }
-                                       : StoredHeightMap{ });
+    emit compensationRequested(enabled, enabled ? stored() : StoredHeightMap{ });
 }
 void GrblProbeController::compensationChanged(bool enabled)
 {
@@ -106,6 +111,7 @@ void GrblProbeController::scanCompleted(const StoredHeightMap &map)
     m_map = map.map;
     m_mapContext = map.context;
     m_referenceZ = map.referenceZ;
+    m_mapZero = map.zero;
     // The scan used the grid it was started with. A change made before this
     // side heard it had started is overruled, as a loaded map does.
     const bool rectChanged = m_settings.rect != m_map.rect();
@@ -117,6 +123,7 @@ void GrblProbeController::scanCompleted(const StoredHeightMap &map)
     if (sizeChanged)
         emit gridSizeChanged();
     emit mapChanged();
+    emit rebindChanged();
     emit progressChanged();
     emit mapProbed();
 }
@@ -125,6 +132,9 @@ void GrblProbeController::zeroReferenceChanged(bool found, const ZeroReference &
     m_zeroReference = reference;
     if (std::exchange(m_zeroFound, found) != found)
         emit zeroFoundChanged();
+    if (found)
+        emit zeroEstablished();
+    emit rebindChanged();
 }
 void GrblProbeController::setZeroReference(const ZeroReference &reference)
 {
@@ -138,7 +148,9 @@ void GrblProbeController::invalidate()
 {
     setEnabled(false);
     m_map.clear();
+    m_mapZero.reset();
     emit mapChanged();
+    emit rebindChanged();
     resetProgress(); // Its samples belonged to the map just dropped.
 }
 void GrblProbeController::resetProgress()
@@ -250,7 +262,7 @@ bool GrblProbeController::save(const QUrl &url)
         return false;
     }
     QString error;
-    if (!saveHeightMap(url.toLocalFile(), { m_map, m_mapContext, m_referenceZ }, &error)) {
+    if (!saveHeightMap(url.toLocalFile(), stored(), &error)) {
         setError(error);
         return false;
     }
@@ -275,13 +287,54 @@ bool GrblProbeController::load(const QUrl &url)
     m_settings.rect = m_map.rect();
     m_settings.size = m_map.size();
     m_referenceZ = stored.referenceZ;
+    m_mapZero = stored.zero;
     m_samples = m_settings.size.columns * m_settings.size.rows;
     setError({ });
     emit dimentionsChanged();
     emit gridSizeChanged();
     emit mapChanged();
+    emit rebindChanged();
     emit progressChanged();
     // Loaded maps require explicit enablement, and a fresh frame match before use.
     return true;
 }
+
+void GrblProbeController::rebindPendingChanged(bool pending)
+{
+    if (std::exchange(m_rebindPending, pending) != pending)
+        emit rebindChanged();
+}
+void GrblProbeController::compensationRebound(const StoredHeightMap &map)
+{
+    m_map = map.map;
+    m_mapContext = map.context;
+    m_referenceZ = map.referenceZ;
+    m_mapZero = map.zero;
+    emit mapChanged();
+    emit rebindChanged();
+    emit mapRebound();
+}
+bool GrblProbeController::canRebind() const
+{
+    return hasMap() && m_mapZero && m_zeroFound
+           && probeZeroRebindable(m_zeroReference, *m_mapZero);
+}
+
+bool GrblProbeController::needsRebind() const
+{
+    // Negated so that a non-finite difference counts as one to re-bind.
+    return hasMap() && m_mapZero && m_zeroFound
+           && !(std::abs(m_zeroReference.machineZ - m_mapContext.offset[2])
+                <= m_mapContext.reportTolerance());
+}
+
+void GrblProbeController::rebind()
+{
+    if (busy() || !hasMap()) {
+        setError(tr("A height map is required, and no probing may be running"));
+        return;
+    }
+    emit rebindRequested(stored());
+}
+
 } // namespace QtGrbl

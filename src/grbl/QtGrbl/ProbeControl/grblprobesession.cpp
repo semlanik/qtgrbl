@@ -81,8 +81,15 @@ void GrblProbeSession::setSession(Session session)
     m_receivedProbe = false;
 }
 
+void GrblProbeSession::dropRebind()
+{
+    if (std::exchange(m_rebindPending, false))
+        emit rebindPendingChanged(false);
+}
+
 void GrblProbeSession::setZeroReference(const ProbeZeroReference &reference)
 {
+    dropRebind();
     if (!std::isfinite(reference.machineZ) || !std::isfinite(reference.machineXY.x())
         || !std::isfinite(reference.machineXY.y())) {
         forgetZero();
@@ -95,12 +102,14 @@ void GrblProbeSession::setZeroReference(const ProbeZeroReference &reference)
 
 void GrblProbeSession::forgetZero()
 {
+    dropRebind();
     if (std::exchange(m_zeroFound, false))
         emit zeroReferenceChanged(false, m_zeroReference);
 }
 
 void GrblProbeSession::setCompensation(bool enabled, const StoredHeightMap &map)
 {
+    dropRebind();
     if (enabled && (busy() || !map.map.isValid()))
         return;
     if (enabled)
@@ -286,6 +295,7 @@ bool GrblProbeSession::beginFindZero(const ProbeSettings &settings, const Machin
     m_zeroTravel = travel;
     m_zeroTop = top;
     m_checkFailure.clear();
+    dropRebind();
     setSession(Session::FindZero);
     emit busyChanged(true, true);
     setError({ });
@@ -658,6 +668,7 @@ void GrblProbeSession::commandFinished(const QByteArray &command, bool success)
         endSession();
         emit busyChanged(false, false);
         StoredHeightMap map{ std::exchange(m_scan, { }), m_context, 0 };
+        map.zero = m_zeroReference;
         emit scanCompleted(map);
         setCompensation(true, map);
         emit completed();
@@ -698,6 +709,44 @@ void GrblProbeSession::abort(const QString &reason)
     setError(reason);
     emit busyChanged(false, false);
     emit abortRequested();
+}
+
+
+// Design §5.8: a pending re-bind is accepted only at the map's own zero.
+bool GrblProbeSession::matchCompensation(const MachineSnapshot &context)
+{
+    if (!m_rebindPending)
+        return compensationMatches(context);
+    auto expected = m_compensation.context;
+    expected.offset[2] = context.offset[2];
+    if (!m_compensating || !probeContextMatches(expected, context)
+        || !(std::abs(context.offset[2] - m_zeroReference.machineZ)
+             <= context.positionTolerance(2)))
+        return false;
+    m_compensation.context.offset[2] = context.offset[2];
+    m_compensation.zero = m_zeroReference;
+    m_rebindPending = false;
+    emit compensationRebound(m_compensation);
+    emit rebindPendingChanged(false);
+    return true;
+}
+
+// Design §5.8: re-bind only from the spot the height map was made from.
+void GrblProbeSession::rebindCompensation(const StoredHeightMap &map)
+{
+    if (!m_zeroFound || !map.zero
+        || !probeZeroRebindable(m_zeroReference, *map.zero)) {
+        setError(tr("Find Z 0 at the spot the height map was made from before "
+                    "re-binding it"));
+        return;
+    }
+    setCompensation(true, map);
+    if (!m_compensating) {
+        setError(tr("The height map cannot be re-bound now"));
+        return;
+    }
+    m_rebindPending = true;
+    emit rebindPendingChanged(true);
 }
 
 } // namespace QtGrbl

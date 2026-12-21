@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include "../JobControl/grblgcodestatistics.h"
 #include "../JogControl/grbljogsequencer.h"
 #include "../ProbeControl/grblmachinesnapshot.h"
 #include "../ProbeControl/grblprobesession.h"
@@ -80,7 +81,8 @@ public:
     void cancelJog() override;
     // A G-code job from the file at path (empty: none selected). Jobs are
     // compensated with the probe session's map while it compensates.
-    void startFile(const QString &path, double maximumSegmentLength) override;
+    void startFile(const QString &path, double maximumSegmentLength,
+                   const QtGrbl::JobStart &start) override;
     void startProbing(const QtGrbl::ProbeSettings &settings) override;
     // Probes down at the current XY and sets the active WCS's Z zero there
     // (GrblProbeSession::beginFindZero()).
@@ -180,6 +182,19 @@ private:
     void beginOperation(Operation operation);
     void prepareOperation();
     void prepareJob();
+    // Fills m_job, m_jobSourceLines and m_jobReport's frame with the preamble and tail
+    // of a recovery (design 2026-12-20 §6.1); false after abortOperation() with the refusal.
+    // lines: grblLines(program).
+    bool prepareRecovery(const QByteArray &program, const QList<QByteArray> &lines);
+    // Append to m_job and m_jobSourceLines; false after abortOperation(). appendPlain():
+    // lines from index first, prefix put before line prefixedLine (1-based; 0 none).
+    bool appendPlain(const QList<QByteArray> &lines, qsizetype first, int prefixedLine,
+                     const QByteArray &prefix);
+    // program transformed against frame from start (unset: frame's state); its line n
+    // is the file's line n + lineOffset.
+    bool appendCompensated(const QByteArray &program, const MachineSnapshot &frame,
+                           const std::optional<QtGrbl::GCodeModalState> &start,
+                           int lineOffset);
     void prepareTravel();
     void sendTravelStep();
     void receiveTravelStatus(const GrblResponse &reply);
@@ -217,7 +232,13 @@ private:
     // Ends the session without a stop: the controller left GRBL idle at
     // clearance with its modes restored, having failed for `error`.
     void endOperationWithError(const QString &error);
-    void abortOperation(const QString &reason, bool controllerStopped = false);
+    // kind: why a running job (Stream, Finish) ended; jobInterrupted() is emitted first.
+    void abortOperation(const QString &reason, bool controllerStopped = false,
+                        QtGrbl::JobInterruption kind = QtGrbl::JobInterruption::ControllerError);
+    bool streamingJob() const
+    {
+        return m_operation == Operation::Stream || m_operation == Operation::Finish;
+    }
     void startWatch();
     void watchResponse(const GrblResponse &reply);
     void startLineTimeout();
@@ -229,6 +250,8 @@ private:
     void endStop();
     void setError(const QString &error);
     void setJobIndex(qsizetype index);
+    // From m_jobIndex: emits jobLinesChanged() when the acked or resume line changed.
+    void updateJobLines();
     double jobDoneSeconds() const;
     double jobTotalSeconds() const { return m_jobSeconds.isEmpty() ? 0 : m_jobSeconds.last(); }
     double jobProgress() const;
@@ -244,8 +267,16 @@ private:
     QString m_error;
     QString m_jobPath;
     double m_maximumSegmentLength = 1;
+    JobStart m_jobStart; // Copied when a job starts.
     ProbeSettings m_probeSettings; // Copied when an operation starts.
     QByteArrayList m_job;
+    // The source line of each m_job line (grblLines() numbering); 0 for generated lines.
+    QList<int> m_jobSourceLines;
+    // The last jobLinesChanged() values.
+    int m_ackedLine = 0;
+    int m_resumeLine = 0;
+    // Emitted as jobStarted() before the first line.
+    JobStartReport m_jobReport;
     // Estimated seconds from the job's start to the end of each m_job line.
     QList<double> m_jobSeconds;
     qsizetype m_jobIndex = 0;

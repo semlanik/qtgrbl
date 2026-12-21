@@ -47,6 +47,9 @@ void registerMachineTypes()
     qRegisterMetaType<MachineParameters>();
     qRegisterMetaType<JogRequest>();
     qRegisterMetaType<QList<JogRequest>>();
+    qRegisterMetaType<JobStart>();
+    qRegisterMetaType<JobInterruption>();
+    qRegisterMetaType<JobStartReport>();
 }
 
 } // namespace QtGrbl

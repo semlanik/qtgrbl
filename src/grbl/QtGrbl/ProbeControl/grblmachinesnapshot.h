@@ -77,6 +77,18 @@ struct MachineSnapshot
     Numeric::Position maxTravel{ }; // 0 when not reported.
     Numeric::Position maxRate{ }; // $110-$112, mm/minute; 0 when not reported.
     const Numeric::Position &g92Offset() const { return m_g92Value; }
+    // Every coordinate system's offset $# reported (job recovery design 2026-12-20 §6.7),
+    // by wcsIndex(): G54..G59 are 0..5, G59.1..G59.3 are 6..8.
+    static constexpr int WcsCount = 9;
+    // -1 for anything but 54..59 and 591..593.
+    static int wcsIndex(int coordinateSystem);
+    std::array<Numeric::Position, WcsCount> wcsOffsets{ };
+    std::array<bool, WcsCount> wcsKnown{ };
+    // A copy in coordinateSystem (whose offset must be known) with this G92 offset and
+    // TLO: offset, position (machine - offset), toolLengthOffset and coordinateSystem
+    // follow; ready() as this one. Not ready when the system's offset is unknown.
+    MachineSnapshot withFrame(int coordinateSystem, const Numeric::Position &g92,
+                              double tlo) const;
     bool incremental = false;
     bool inverseTime = false;
     int motion = 0;

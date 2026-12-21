@@ -99,6 +99,23 @@ private slots:
     void snapshotAccessoryReportCountsAsOn_data();
     void snapshotAccessoryReportCountsAsOn();
     void snapshotAccessoryReportDuringParameters();
+    void zeroJsonRoundTrip();
+    void zeroAbsentInOldFile();
+    void zeroInvalidRefused();
+    void rebindRefusedWithoutZero();
+    void rebindRefusedElsewhere();
+    void rebindRefusedMapWithoutZero();
+    void rebindAccepted();
+    void rebindPendingCleared();
+    void rebindAdoptedAtJobStart();
+    void rebindRefusedAtJobStart();
+    void matchWithoutRebind();
+    void canRebindRules();
+    void needsRebindRules();
+    void zeroEstablishedEveryTime();
+    void rebindMirrorsAndRequests();
+    void mapZeroKeptAndDropped();
+    void mapReboundUpdatesMap();
 };
 
 namespace {
@@ -676,6 +693,10 @@ void TestProbeController::findZeroKeepsMap()
     QVERIFY(TestSupport::completeScan(probe, TestSupport::snapshot()));
     QVERIFY(probe.enabled());
     QCOMPARE(probe.progress(), 1.0);
+    // The scan stores the zero it checked with the map (job recovery re-bind, design §5.8).
+    QVERIFY(probe.mapZero().has_value());
+    QCOMPARE(probe.mapZero()->coordinateSystem, probe.zeroReference().coordinateSystem);
+    QCOMPARE(probe.mapZero()->machineZ, probe.zeroReference().machineZ);
     QSignalSpy mapChanged(&probe, &QtGrbl::GrblProbeController::mapChanged);
     QSignalSpy progress(&probe, &QtGrbl::GrblProbeController::progressChanged);
     QVERIFY(runFindZero(probe, zeroSnapshot(-4), -6).zeroSet);
@@ -1460,6 +1481,402 @@ void TestProbeController::snapshotAccessoryReportDuringParameters()
     QVERIFY(!probe.beginFindZero(state));
     QVERIFY(!probe.busy());
     QCOMPARE(commands.size(), 0);
+}
+
+static QtGrbl::StoredHeightMap rebindMap()
+{
+    QtGrbl::StoredHeightMap stored;
+    stored.map = TestSupport::map();
+    stored.context = TestSupport::snapshot();
+    stored.referenceZ = 0;
+    stored.zero = QtGrbl::ProbeZeroReference{
+        54, 30.125, QPointF(10.123 + TestSupport::ZeroCheckX, -20.765)
+    };
+    return stored;
+}
+
+void TestProbeController::zeroJsonRoundTrip()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("m.json");
+    QString error;
+    const auto stored = rebindMap();
+    QVERIFY(QtGrbl::saveHeightMap(path, stored, &error));
+    QtGrbl::StoredHeightMap loaded;
+    QVERIFY(QtGrbl::loadHeightMap(path, &loaded, &error));
+    QVERIFY(loaded.zero.has_value());
+    QCOMPARE(loaded.zero->coordinateSystem, 54);
+    QCOMPARE(loaded.zero->machineZ, 30.125);
+    QVERIFY(TestSupport::near(loaded.zero->machineXY.x(), stored.zero->machineXY.x(), 1e-12));
+    QVERIFY(TestSupport::near(loaded.zero->machineXY.y(), stored.zero->machineXY.y(), 1e-12));
+
+    QFile file(path);
+    QVERIFY(file.open(QFile::ReadOnly));
+    const auto document = QJsonDocument::fromJson(file.readAll());
+    QVERIFY(document.isObject());
+    const auto object = document.object();
+    QVERIFY(object.contains("zero"));
+    const auto zero = object.value("zero").toObject();
+    QCOMPARE(zero.value("machineZ").toDouble(), 30.125);
+}
+
+void TestProbeController::zeroAbsentInOldFile()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("m.json");
+    QString error;
+    auto stored = rebindMap();
+    stored.zero = std::nullopt;
+    QVERIFY(QtGrbl::saveHeightMap(path, stored, &error));
+
+    QFile file(path);
+    QVERIFY(file.open(QFile::ReadOnly));
+    const auto document = QJsonDocument::fromJson(file.readAll());
+    QVERIFY(document.isObject());
+    QVERIFY(!document.object().contains("zero"));
+
+    QtGrbl::StoredHeightMap loaded;
+    loaded.zero = rebindMap().zero;
+    QVERIFY(QtGrbl::loadHeightMap(path, &loaded, &error));
+    QVERIFY(!loaded.zero.has_value());
+}
+
+void TestProbeController::zeroInvalidRefused()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("m.json");
+    QString error;
+    QVERIFY(QtGrbl::saveHeightMap(path, rebindMap(), &error));
+
+    QFile file(path);
+    QVERIFY(file.open(QFile::ReadOnly));
+    const auto original = QJsonDocument::fromJson(file.readAll()).object();
+    file.close();
+    QVERIFY(original.contains("zero"));
+
+    const std::function<void(QJsonObject &)> edits[] = {
+        [](QJsonObject &zero) { zero.insert("machineZ", QString("nan")); },
+        [](QJsonObject &zero) { zero.remove("machineX"); },
+        [](QJsonObject &zero) { zero.insert("coordinateSystem", 53); },
+    };
+    for (const auto &edit : edits) {
+        auto object = original;
+        auto zero = object.value("zero").toObject();
+        edit(zero);
+        object.insert("zero", zero);
+        QVERIFY(file.open(QFile::WriteOnly | QFile::Truncate));
+        const auto bytes = QJsonDocument(object).toJson();
+        QCOMPARE(file.write(bytes), qint64(bytes.size()));
+        file.close();
+
+        QtGrbl::StoredHeightMap target;
+        target.referenceZ = 7;
+        error.clear();
+        QVERIFY(!QtGrbl::loadHeightMap(path, &target, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(target.referenceZ, 7);
+    }
+}
+
+// The session refused a re-bind: nothing armed or enabled, an error, no pending signal.
+static bool rebindRefused(const QtGrbl::GrblProbeSession &session, const QSignalSpy &pending)
+{
+    return !session.rebindPending() && !session.compensating() && !session.error().isEmpty()
+        && pending.isEmpty();
+}
+
+void TestProbeController::rebindRefusedWithoutZero()
+{
+    TestSupport::ProbeHarness probe;
+    auto *session = probe.session();
+    QSignalSpy pending(session, &QtGrbl::ProbeSession::rebindPendingChanged);
+    session->rebindCompensation(rebindMap());
+    QVERIFY(rebindRefused(*session, pending));
+}
+
+void TestProbeController::rebindRefusedElsewhere()
+{
+    const auto map = rebindMap();
+    const QtGrbl::ProbeZeroReference elsewhere{ 54, 25.0,
+                                                map.zero->machineXY + QPointF(0.2, 0) };
+    const QtGrbl::ProbeZeroReference otherWcs{ 55, 25.0, map.zero->machineXY };
+    for (const auto &reference : { elsewhere, otherWcs }) {
+        TestSupport::ProbeHarness probe;
+        auto *session = probe.session();
+        session->setZeroReference(reference);
+        QSignalSpy pending(session, &QtGrbl::ProbeSession::rebindPendingChanged);
+        session->rebindCompensation(map);
+        QVERIFY(rebindRefused(*session, pending));
+    }
+}
+
+void TestProbeController::rebindRefusedMapWithoutZero()
+{
+    TestSupport::ProbeHarness probe;
+    auto *session = probe.session();
+    auto map = rebindMap();
+    session->setZeroReference(QtGrbl::ProbeZeroReference{ 54, 25.0, map.zero->machineXY });
+    map.zero = std::nullopt;
+    QSignalSpy pending(session, &QtGrbl::ProbeSession::rebindPendingChanged);
+    session->rebindCompensation(map);
+    QVERIFY(rebindRefused(*session, pending));
+}
+
+// Arms a re-bind of map (rebindMap() by default) to a zero found at reference.
+static void armRebind(TestSupport::ProbeHarness &probe, const QtGrbl::ProbeZeroReference &reference,
+                      QtGrbl::StoredHeightMap map = rebindMap())
+{
+    probe.session()->setZeroReference(reference);
+    probe.session()->rebindCompensation(map);
+}
+static QtGrbl::ProbeZeroReference refoundZero()
+{
+    return { 54, 25.0, rebindMap().zero->machineXY };
+}
+
+void TestProbeController::rebindAccepted()
+{
+    TestSupport::ProbeHarness probe;
+    auto *session = probe.session();
+    session->setZeroReference(refoundZero());
+    QSignalSpy pending(session, &QtGrbl::ProbeSession::rebindPendingChanged);
+    session->rebindCompensation(rebindMap());
+    QVERIFY(session->rebindPending());
+    QVERIFY(session->compensating());
+    QVERIFY(session->compensation().map.isValid());
+    QCOMPARE(pending.size(), 1);
+    QVERIFY(pending.at(0).at(0).toBool());
+}
+
+void TestProbeController::rebindPendingCleared()
+{
+    using Clearer = std::function<bool(TestSupport::ProbeHarness &)>;
+    const auto state = TestSupport::snapshot();
+    // begin() needs the zero found at its Find Z 0 spot for state.
+    const QtGrbl::ProbeZeroReference scanZero{
+        54, state.offset[2], QPointF(TestSupport::ZeroCheckX + state.offset[0], state.offset[1])
+    };
+    const struct
+    {
+        const char *name;
+        QtGrbl::ProbeZeroReference zero;
+        Clearer clear;
+    } cases[] = {
+        { "forgetZero", refoundZero(),
+          [](auto &probe) { probe.session()->forgetZero(); return true; } },
+        { "setCompensation", refoundZero(),
+          [](auto &probe) { probe.session()->setCompensation(false); return true; } },
+        { "setZeroReference", refoundZero(),
+          [](auto &probe) { probe.session()->setZeroReference(refoundZero()); return true; } },
+        { "beginFindZero", refoundZero(),
+          [state](auto &probe) { return probe.beginFindZero(state); } },
+        { "begin", scanZero, [state](auto &probe) { return probe.begin(state); } },
+    };
+    for (const auto &test : cases) {
+        TestSupport::ProbeHarness probe;
+        QVERIFY(probe.configure(0, 0, 2, 1, 3, 2, 5, -2, 100));
+        auto map = rebindMap();
+        map.zero = test.zero;
+        armRebind(probe, test.zero, map);
+        QVERIFY2(probe.session()->rebindPending(), test.name);
+        QSignalSpy pending(probe.session(), &QtGrbl::ProbeSession::rebindPendingChanged);
+        QVERIFY2(test.clear(probe), test.name);
+        QVERIFY2(!probe.session()->rebindPending(), test.name);
+        QVERIFY2(!pending.isEmpty(), test.name);
+        QVERIFY2(!pending.last().at(0).toBool(), test.name);
+    }
+}
+
+void TestProbeController::rebindAdoptedAtJobStart()
+{
+    TestSupport::ProbeHarness probe;
+    auto *session = probe.session();
+    armRebind(probe, refoundZero());
+    QSignalSpy rebound(session, &QtGrbl::ProbeSession::compensationRebound);
+    QSignalSpy pending(session, &QtGrbl::ProbeSession::rebindPendingChanged);
+    auto context = TestSupport::snapshot();
+    context.offset[2] = 25.0005;
+    QVERIFY(session->matchCompensation(context));
+    QVERIFY(!session->rebindPending());
+    QCOMPARE(rebound.size(), 1);
+    const auto map = qvariant_cast<QtGrbl::StoredHeightMap>(rebound.at(0).at(0));
+    QVERIFY(TestSupport::near(map.context.offset[2], 25.0005, 1e-12));
+    QVERIFY(map.zero.has_value());
+    QVERIFY(TestSupport::near(map.zero->machineZ, 25.0, 1e-12));
+    QVERIFY(TestSupport::near(session->compensation().context.offset[2], 25.0005, 1e-12));
+    QVERIFY(session->compensationMatches(context));
+    QVERIFY(!pending.isEmpty());
+    QVERIFY(!pending.last().at(0).toBool());
+}
+
+void TestProbeController::rebindRefusedAtJobStart()
+{
+    const char *const names[] = { "Z offset too far", "X offset moved", "other WCS" };
+    for (int test = 0; test < 3; ++test) {
+        TestSupport::ProbeHarness probe;
+        auto *session = probe.session();
+        armRebind(probe, refoundZero());
+        QSignalSpy rebound(session, &QtGrbl::ProbeSession::compensationRebound);
+        auto context = TestSupport::snapshot();
+        context.offset[2] = 25.0005;
+        if (test == 0)
+            context.offset[2] = 25.01;
+        else if (test == 1)
+            context.offset[0] += 0.01;
+        else
+            context.coordinateSystem = 55;
+        QVERIFY2(!session->matchCompensation(context), names[test]);
+        QVERIFY2(session->rebindPending(), names[test]);
+        QVERIFY2(rebound.isEmpty(), names[test]);
+    }
+}
+
+void TestProbeController::matchWithoutRebind()
+{
+    TestSupport::ProbeHarness probe;
+    auto *session = probe.session();
+    session->setCompensation(true, rebindMap());
+    const auto context = TestSupport::snapshot();
+    QCOMPARE(session->matchCompensation(context), session->compensationMatches(context));
+    QVERIFY(session->matchCompensation(context));
+    auto moved = context;
+    moved.offset[2] = 25.0005;
+    QCOMPARE(session->matchCompensation(moved), session->compensationMatches(moved));
+    QVERIFY(!session->matchCompensation(moved));
+}
+
+void TestProbeController::canRebindRules()
+{
+    TestSupport::ProbeHarness probe;
+    emit probe.session()->scanCompleted(rebindMap());
+    QVERIFY(probe.hasMap());
+    QVERIFY(probe.mapZero().has_value());
+    QVERIFY(!probe.canRebind());
+
+    const auto sameXY = rebindMap().zero->machineXY;
+    probe.setZeroReference(refoundZero());
+    QVERIFY(probe.canRebind());
+    probe.setZeroReference(QtGrbl::ProbeZeroReference{ 54, 25.0, sameXY + QPointF(0.2, 0) });
+    QVERIFY(!probe.canRebind());
+    probe.setZeroReference(QtGrbl::ProbeZeroReference{ 55, 25.0, sameXY });
+    QVERIFY(!probe.canRebind());
+
+    TestSupport::ProbeHarness withoutZero;
+    auto stored = rebindMap();
+    stored.zero = std::nullopt;
+    emit withoutZero.session()->scanCompleted(stored);
+    QVERIFY(withoutZero.hasMap());
+    QVERIFY(!withoutZero.mapZero().has_value());
+    withoutZero.setZeroReference(refoundZero());
+    QVERIFY(!withoutZero.canRebind());
+}
+
+void TestProbeController::needsRebindRules()
+{
+    TestSupport::ProbeHarness probe;
+    emit probe.session()->scanCompleted(rebindMap());
+    QVERIFY(probe.hasMap());
+    QVERIFY(probe.mapZero().has_value());
+    const auto sameXY = rebindMap().zero->machineXY;
+
+    probe.setZeroReference(refoundZero());
+    QVERIFY(probe.needsRebind());
+    probe.setZeroReference(QtGrbl::ProbeZeroReference{ 54, 30.125, sameXY });
+    QVERIFY(!probe.needsRebind());
+    probe.setZeroReference(QtGrbl::ProbeZeroReference{ 54, 30.126, sameXY });
+    QVERIFY(!probe.needsRebind());
+}
+
+// Recovery counts every new zero, also one that replaces a found zero.
+void TestProbeController::zeroEstablishedEveryTime()
+{
+    TestSupport::ProbeHarness probe;
+    QSignalSpy established(&probe, &QtGrbl::GrblProbeController::zeroEstablished);
+    QSignalSpy foundChanged(&probe, &QtGrbl::GrblProbeController::zeroFoundChanged);
+    probe.setZeroReference(refoundZero());
+    probe.setZeroReference(refoundZero());
+    QCOMPARE(established.size(), 2);
+    QCOMPARE(foundChanged.size(), 1);
+    probe.forgetZero();
+    QCOMPARE(established.size(), 2);
+}
+
+void TestProbeController::rebindMirrorsAndRequests()
+{
+    TestSupport::ProbeHarness probe;
+    emit probe.session()->scanCompleted(rebindMap());
+    QVERIFY(probe.hasMap());
+    QVERIFY(probe.mapZero().has_value());
+    probe.setZeroReference(refoundZero());
+
+    QSignalSpy changed(&probe, &QtGrbl::GrblProbeController::rebindChanged);
+    QSignalSpy requested(&probe, &QtGrbl::GrblProbeController::rebindRequested);
+    emit probe.session()->rebindPendingChanged(true);
+    QVERIFY(probe.rebindPending());
+    QVERIFY(!changed.isEmpty());
+    emit probe.session()->rebindPendingChanged(false);
+    QVERIFY(!probe.rebindPending());
+
+    probe.rebind();
+    QCOMPARE(requested.size(), 1);
+    const auto map = qvariant_cast<QtGrbl::StoredHeightMap>(requested.takeFirst().at(0));
+    QVERIFY(map.zero.has_value());
+    QCOMPARE(map.zero->machineZ, 30.125);
+    QVERIFY(map.map.isValid());
+}
+
+void TestProbeController::mapZeroKeptAndDropped()
+{
+    TestSupport::ProbeHarness probe;
+    emit probe.session()->scanCompleted(rebindMap());
+    QVERIFY(probe.mapZero().has_value());
+
+    QSignalSpy requested(&probe, &QtGrbl::GrblProbeController::compensationRequested);
+    probe.setEnabled(true);
+    QVERIFY(!requested.isEmpty());
+    const auto enabledMap = qvariant_cast<QtGrbl::StoredHeightMap>(requested.last().at(1));
+    QVERIFY(enabledMap.zero.has_value());
+    QCOMPARE(enabledMap.zero->machineZ, 30.125);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(probe.save(QUrl::fromLocalFile(dir.filePath("m.json"))));
+    TestSupport::ProbeHarness loaded;
+    QVERIFY(loaded.load(QUrl::fromLocalFile(dir.filePath("m.json"))));
+    QVERIFY(loaded.mapZero().has_value());
+    QCOMPARE(loaded.mapZero()->machineZ, 30.125);
+
+    probe.clear();
+    QVERIFY(!probe.mapZero().has_value());
+
+    emit probe.session()->scanCompleted(rebindMap());
+    QVERIFY(probe.mapZero().has_value());
+    probe.setGridSize({ 4, 4 });
+    QVERIFY(!probe.mapZero().has_value());
+}
+
+void TestProbeController::mapReboundUpdatesMap()
+{
+    TestSupport::ProbeHarness probe;
+    emit probe.session()->scanCompleted(rebindMap());
+    QVERIFY(probe.hasMap());
+
+    auto rebound = rebindMap();
+    rebound.context.offset[2] = 25.0;
+    rebound.zero->machineZ = 25.0;
+
+    QSignalSpy reboundSpy(&probe, &QtGrbl::GrblProbeController::mapRebound);
+    emit probe.session()->compensationRebound(rebound);
+    QCOMPARE(reboundSpy.size(), 1);
+    QVERIFY(probe.mapZero().has_value());
+    QVERIFY(TestSupport::near(probe.mapZero()->machineZ, 25.0, 1e-9));
+
+    auto context = TestSupport::snapshot();
+    context.offset[2] = 25.0;
+    QVERIFY(probe.matches(context));
 }
 
 QTEST_MAIN(TestProbeController)

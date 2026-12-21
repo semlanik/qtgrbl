@@ -181,6 +181,18 @@ Keep the same tool/workpiece; reuse requires a fresh matching frame and reportin
 format. Offset comparisons permit floating-point roundoff, not measurement-sized
 coordinate shifts.
 
+### Re-binding after a tool change
+
+A new tool changes Z 0, not the surface. When the map has a zero reference and
+*Find Z 0* ran again at the map zero's machine X/Y in its WCS
+(`probeZeroRebindable()`, `ProbeZeroCheckTolerance`), `canRebind` is true and
+`rebindCompensation()` arms a re-bind (`rebindPending`). It is adopted at the
+next job start in `GrblProbeSession::matchCompensation()` from the job's fresh
+`$#` snapshot (same WCS, scale and X/Y offsets), which emits
+`compensationRebound(map)`; the engine saves that map. `needsRebind` tells the
+recovery dialog that the found zero's Z differs from the map's. Any new scan or
+lost zero drops a pending re-bind.
+
 ## Probe view
 
 Load [`tests/data/probe-mesh-demo.json`](../../tests/data/probe-mesh-demo.json)

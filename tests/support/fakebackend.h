@@ -51,6 +51,11 @@ public:
         zeroReference = reference;
     }
     void forgetZero() override { calls << QStringLiteral("forgetZero"); }
+    void rebindCompensation(const QtGrbl::StoredHeightMap &map) override
+    {
+        calls << QStringLiteral("rebindCompensation");
+        lastMap = map;
+    }
 
     QStringList calls;
     bool compensation = false;
@@ -127,9 +132,11 @@ public:
         jogs << request;
     }
     void cancelJog() override { record("cancelJog"); }
-    void startFile(const QString &path, double maximumSegmentLength) override
+    void startFile(const QString &path, double maximumSegmentLength,
+                   const QtGrbl::JobStart &start) override
     {
         record("startFile", { path, maximumSegmentLength });
+        jobStart = start;
     }
     void startProbing(const QtGrbl::ProbeSettings &settings) override
     {
@@ -174,6 +181,7 @@ public:
     int alarm = 0;
     QList<QtGrbl::SettingValue> appliedSettings;
     QList<QtGrbl::JogRequest> jogs;
+    QtGrbl::JobStart jobStart; // The last startFile() start.
     QtGrbl::ProbeSettings probeSettings;
     QList<QtGrbl::JogRequest> travelSteps;
     QList<QtGrbl::Numeric::Position> travelTargets;

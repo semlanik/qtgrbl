@@ -26,6 +26,7 @@
 #include "grblengine.h"
 
 #include "grblalarmcodemapper.h"
+#include "grblconsole.h"
 #include "grblerrorcodemapper.h"
 #include "grbllanguage.h"
 #include "machine/grbldialects.h"
@@ -66,10 +67,20 @@ GrblEngine::GrblEngine(QObject *parent)
             &GrblEngine::elapsedChanged);
     connect(m_probe.get(), &GrblProbeController::busyChanged, this, &GrblEngine::elapsedChanged);
     m_positions->setSettingsPath(GrblLanguage::settingsPath());
+    m_recovery = std::make_unique<GrblJobRecovery>(
+            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+            + QLatin1StringView("/job-checkpoint.json"));
     // planTravel()'s inputs, for travelError(): homing, the parameters
     // (setParameters()), the jog feed, the probe distance, plate and
     // clearance, and the language of the message.
     connect(this, &GrblEngine::homedChanged, this, &GrblEngine::newTravelRevision);
+    // Laser mode is setting 32 (GRBL 1.1 and grblHAL alike).
+    connect(m_settings.get(), &GrblSettingsModel::settingUpdated, this, [this](int code) {
+        if (code == 32)
+            emit laserModeChanged();
+    });
+    connect(m_settings.get(), &QAbstractItemModel::modelReset, this,
+            &GrblEngine::laserModeChanged);
     connect(m_jog.get(), &GrblJogController::feedRateChanged, this,
             &GrblEngine::newTravelRevision);
     connect(m_probe.get(), &GrblProbeController::configurationChanged, this,
@@ -88,15 +99,18 @@ GrblEngine::GrblEngine(QObject *parent)
     connect(this, &GrblEngine::filePathChanged, this, [this] { m_job->load(m_filePath); });
 
     // A scan's map is here (mapProbed) before the backend ends the
-    // operation.
-    connect(m_probe.get(), &GrblProbeController::mapProbed, this, [this] {
+    // operation; a re-bound map replaces it the same way.
+    const auto saveMap = [this] {
         const auto path = automaticMapPath();
         if (!QDir().mkpath(QFileInfo(path).absolutePath())
             || !m_probe->save(QUrl::fromLocalFile(path))) {
             setError(tr("Map is available in memory but automatic saving failed: %1")
                          .arg(m_probe->error()));
         }
-    });
+    };
+    connect(m_probe.get(), &GrblProbeController::mapProbed, this, saveMap);
+    connect(m_probe.get(), &GrblProbeController::mapRebound, this, saveMap);
+    connectRecovery();
     const auto path = automaticMapPath();
     if (QFile::exists(path))
         m_probe->load(QUrl::fromLocalFile(path));
@@ -204,6 +218,48 @@ void GrblEngine::shutdown()
                               backend->thread() == QThread::currentThread()
                                       ? Qt::DirectConnection
                                       : Qt::BlockingQueuedConnection);
+    shutdownFacade();
+}
+
+bool GrblEngine::laserMode() const
+{
+    const auto value = m_settings->value(32);
+    return value && *value == 1;
+}
+
+void GrblEngine::shutdownFacade()
+{
+    m_recovery->flush();
+}
+
+void GrblEngine::connectRecovery()
+{
+    auto *recovery = m_recovery.get();
+    if (const auto note = recovery->startupNote(); !note.isEmpty())
+        GrblConsole::instance()->writeNote(note);
+    connect(recovery, &GrblJobRecovery::noteRaised, GrblConsole::instance(),
+            &GrblConsole::writeNote);
+    connect(recovery, &GrblJobRecovery::startRequested, this,
+            [this](const QString &path, const JobStart &start) {
+                if (path != m_filePath)
+                    setFilePath(QUrl::fromLocalFile(path).toString());
+                if (path == m_filePath)
+                    startFrom(start);
+            });
+    connect(this, &GrblEngine::filePathChanged, recovery,
+            [this, recovery] { recovery->setSelectedFile(m_filePath); });
+    connect(m_grblStatus.get(), &GrblStatus::posChanged, this,
+            &GrblEngine::reportRecoveryPosition);
+    recovery->setCoordinateSystem(m_gcodeState->coordinateSystem());
+    connect(m_gcodeState.get(), &GrblGCodeState::coordinateSystemChanged, recovery,
+            [this, recovery] { recovery->setCoordinateSystem(m_gcodeState->coordinateSystem()); });
+    connect(m_probe.get(), &GrblProbeController::zeroEstablished, recovery,
+            &GrblJobRecovery::zeroFound);
+    const auto compensation = [this, recovery] {
+        recovery->setCompensation(m_probe->enabled(), m_probe->map(), m_probe->referenceZ());
+    };
+    connect(m_probe.get(), &GrblProbeController::enabledChanged, recovery, compensation);
+    connect(m_probe.get(), &GrblProbeController::mapChanged, recovery, compensation);
 }
 
 void GrblEngine::setFilePath(const QString &fileUrl)
@@ -293,10 +349,13 @@ void GrblEngine::saveSettings(const QUrl &fileUrl) const
 
 void GrblEngine::start()
 {
-    toBackend([path = m_filePath,
-               segment = m_probe->maximumSegmentLength()](MachineBackend *backend) {
-        backend->startFile(path, segment);
-    });
+    startFrom(JobStart{ });
+}
+
+void GrblEngine::startFrom(const JobStart &start)
+{
+    toBackend([path = m_filePath, segment = m_probe->maximumSegmentLength(),
+               start](MachineBackend *backend) { backend->startFile(path, segment, start); });
 }
 void GrblEngine::startProbing()
 {
@@ -579,13 +638,22 @@ void GrblEngine::attach(MachineBackend *backend)
     connect(backend, &MachineBackend::operationCompleted, this, &GrblEngine::operationCompleted);
     connect(backend, &MachineBackend::referenceChanged, this,
             [this](bool homed, bool homingEnabled) {
-                m_homingEnabled = homingEnabled;
+                if (std::exchange(m_homingEnabled, homingEnabled) != homingEnabled)
+                    emit homingEnabledChanged();
                 if (m_homed != homed) {
                     m_homed = homed;
                     emit homedChanged();
                 }
             });
     connect(backend, &MachineBackend::statusReported, m_grblStatus.get(), &GrblStatus::apply);
+    // Directly to the facade, so that its flush() can deliver what is still queued.
+    auto *recovery = m_recovery.get();
+    connect(backend, &MachineBackend::jobStarted, recovery, &GrblJobRecovery::jobStarted);
+    connect(backend, &MachineBackend::jobLinesChanged, recovery,
+            &GrblJobRecovery::jobLinesChanged);
+    connect(backend, &MachineBackend::jobInterrupted, recovery,
+            &GrblJobRecovery::jobInterrupted);
+    connect(backend, &MachineBackend::jobCompleted, recovery, &GrblJobRecovery::jobCompleted);
     connect(backend, &MachineBackend::modalStateReported, m_gcodeState.get(),
             &GrblGCodeState::apply);
     connect(backend, &MachineBackend::settingsDescribed, m_settings.get(),
@@ -597,6 +665,7 @@ void GrblEngine::attach(MachineBackend *backend)
     connect(backend, &MachineBackend::capabilitiesChanged, this,
             [this](const MachineCapabilities &capabilities) {
                 m_job->setJobRules(capabilities.job);
+                m_recovery->setJobRules(capabilities.job);
             });
     // The code mappers are QML singletons: used in this thread only.
     connect(backend, &MachineBackend::codesDescribed, this,
@@ -618,6 +687,8 @@ void GrblEngine::detach()
         return;
     m_backend->disconnect(this);
     m_backend->disconnect(m_grblStatus.get());
+    m_backend->disconnect(m_recovery.get());
+    m_recovery->backendDetached();
     m_backend->disconnect(m_gcodeState.get());
     m_backend->disconnect(m_settings.get());
     m_probe->attach(nullptr);
@@ -675,10 +746,31 @@ void GrblEngine::setSettingsLoaded(bool loaded)
         emit settingsLoadedChanged();
 }
 
+// GrblStatus keeps the last WCO, so it derives whichever position was not reported.
+void GrblEngine::reportRecoveryPosition()
+{
+    const double scale = reportScale();
+    const auto inMm = [scale](const GrblCoordinates &position) {
+        return Numeric::Position{ position.x() * scale, position.y() * scale,
+                                  position.z() * scale };
+    };
+    std::optional<Numeric::Position> machine;
+    std::optional<Numeric::Position> work;
+    if (m_grblStatus->mPosKnown())
+        machine = inMm(m_grblStatus->mPos());
+    if (m_grblStatus->wPosKnown())
+        work = inMm(m_grblStatus->wPos());
+    m_recovery->positionReported(machine, work);
+}
+
 void GrblEngine::setParameters(const MachineParameters &parameters)
 {
     const bool ratesChanged = m_parameters.maxRate != parameters.maxRate;
+    const bool scaleChanged = m_parameters.reportInches != parameters.reportInches;
     m_parameters = parameters;
+    // The last position was scaled with the old $13 and is not reported again until it moves.
+    if (scaleChanged)
+        reportRecoveryPosition();
     // The jog limits first: the travel inputs read them.
     m_jog->setParameters(parameters);
     if (ratesChanged)

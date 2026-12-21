@@ -227,6 +227,28 @@ session's watchdog or a stop wait. Each ending drops only its own need. These te
 stop distances or firmware recovery on a real machine.
 
 
+## Job recovery (backend side)
+
+`MachineBackend::startFile(path, JobStart)` runs a whole file, or a resume
+(`JobStart::isRecovery()`), as the same `GrblActivity::Job`: there is no second
+state machine. `GrblFamilyBackend::prepareRecovery()` re-reads the file, refuses
+an unhomed machine when the job's start frame must be restored, and calls the
+pure planner `planResume()` (`JobControl/grbljobresume.*`, any thread) with the
+fresh snapshot. The plan's preamble (frame and baseline modes, Z retract to safe
+Z, XY rapid to the entry, an optional `M0` pause (spindle still off), spindle/coolant
+with a spin-up dwell, a rapid to the approach height, `G1` plunge at the plunge feed, the exact modal restore; never a bare
+`G2`/`G3`: the first arc line gets its word as a prefix) is sent before the tail,
+compensated through `GCodeCompensator` when the job was. Each sent line keeps
+its source line (`m_jobSourceLines`, 0 for generated lines). The backend emits
+`jobStarted(JobStartReport)` before the first line, `jobLinesChanged(acked,
+resume)` per acknowledgement (resume walks back `PlannedLines` = 15 source lines,
+GRBL's planner buffer), `jobInterrupted(JobInterruption, reason)` first in
+`abortOperation()` (stop, reset, alarm, error, disconnect, shutdown) and
+`jobCompleted()` before `operationCompleted`. Known limits: the planner starts
+from GRBL's reset defaults plus the recorded WCS, so a file relying on modes set
+before the job (a console `G20`) is not reproduced; relative moves, G28/G53 and
+probing before the entry make its position unknown and are refused.
+
 ## Identification
 
 `identify()` (the handshake's `identify` state, or `idle`/`alarm` entry while not

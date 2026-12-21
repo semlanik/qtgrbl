@@ -67,6 +67,7 @@ Window {
         // An open dialog keeps the keyboard: Escape closes it, and Enter
         // must not send a console line behind it (or behind an alarm).
         if (messagePopup.opened || settings.opened || probeControl.opened || jobFileDialog.opened
+                || jobRecoveryDialog.opened
                 || positionsView.probeNowPopup.opened) {
             return
         }
@@ -249,6 +250,16 @@ Window {
                 JobView {
                     width: parent.width
                     onViewRequested: jobFileDialog.open()
+                    // A checkpoint of another file selects that file first, unless it is gone
+                    // (the dialog shows that as a blocker).
+                    onRecoverRequested: {
+                        const recovery = GrblEngine.recovery
+                        if (recovery.fileCheck !== GrblJobRecovery.Missing
+                                && recovery.checkpointPath !== GrblEngine.filePath)
+                            GrblEngine.filePath = recovery.checkpointPath
+                        jobRecoveryDialog.openForCheckpoint()
+                    }
+                    onStartFromLineRequested: jobRecoveryDialog.openFromLine(1)
                 }
             }
             // The last section takes the rest of the panel: the log shrinks
@@ -321,6 +332,21 @@ Window {
         onClosed: Qt.callLater(root.reclaimConsoleFocus)
     }
 
+    JobRecoveryDialog {
+        id: jobRecoveryDialog
+        x: Theme.snap((parent.width - width) / 2)
+        y: Theme.snap((parent.height - height) / 2)
+        contentHeight: Theme.snap(Math.min(720, parent.height - 4 * Theme.grid))
+        contentWidth: Theme.snap(Math.min(760, parent.width - 4 * Theme.grid))
+        onClosed: Qt.callLater(root.reclaimConsoleFocus)
+        // The viewer picks the line and hands it back; this dialog stays open.
+        onPickLineRequested: line => {
+            jobFileDialog.pickingLine = true
+            jobFileDialog.open()
+            jobFileDialog.jumpTo(line)
+        }
+    }
+
     JobFileDialog {
         id: jobFileDialog
         objectName: "jobFileDialog"
@@ -330,6 +356,8 @@ Window {
         contentWidth: Theme.snap(Math.min(912, parent.width - 4 * Theme.grid))
         focus: true
         onClosed: Qt.callLater(root.reclaimConsoleFocus)
+        onStartFromLineRequested: line => jobRecoveryDialog.openFromLine(line)
+        onLinePicked: line => jobRecoveryDialog.setPickedLine(line)
     }
 
     BlueprintSection {

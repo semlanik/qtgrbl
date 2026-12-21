@@ -26,11 +26,13 @@
 #include "grblfamilybackend.h"
 
 #include "../JobControl/grblgcodestatistics.h"
+#include "../JobControl/grbljobresume.h"
 #include "../ProbeControl/grblgcodecompensator.h"
 #include "../grblserial.h"
 #include "grbldialects.h"
 #include "grblparsers.h"
 
+#include <QCryptographicHash>
 #include <QDebug>
 #include <QEventLoop>
 #include <QFile>
@@ -61,6 +63,21 @@ constexpr int IdentifyTimeout = 3000;
 // GRBL acknowledges a line once it is planned, not run: up to this many lines
 // before it wait in the planner (BLOCK_BUFFER_SIZE - 1 in GRBL 1.1h).
 constexpr qsizetype PlannedLines = 15;
+
+// The number of the file's last line that is not blank.
+int lastSourceLine(const QList<QByteArray> &lines)
+{
+    qsizetype count = lines.size();
+    while (count > 0 && lines[count - 1].trimmed().isEmpty())
+        --count;
+    return int(count);
+}
+
+QString mapMismatch()
+{
+    return QtGrbl::GrblFamilyBackend::tr("Stored map belongs to a different work offset; "
+                                         "probe again or select the matching frame");
+}
 
 // Seconds of the G4 dwell in a cleaned G-code line, or 0. GRBL 1.1 reads P as
 // seconds.
@@ -198,7 +215,8 @@ GrblFamilyBackend::GrblFamilyBackend(QObject *parent)
         if (!connected()) {
             m_resyncing = false;
             m_settingsPending = false;
-            abortOperation(tr("Serial port disconnected"));
+            abortOperation(tr("Serial port disconnected"), false,
+                           JobInterruption::Disconnected);
             endStop();
             m_state.clear();
             m_modalOutputs.reset();
@@ -242,7 +260,7 @@ GrblFamilyBackend::GrblFamilyBackend(QObject *parent)
 GrblFamilyBackend::~GrblFamilyBackend()
 {
     if (busy())
-        abortOperation(tr("Engine shutting down"));
+        abortOperation(tr("Engine shutting down"), false, JobInterruption::AppClosing);
     // Nobody is left to send the reset: leave a moving machine in its feed hold,
     // where it keeps its position.
     endStop();
@@ -270,7 +288,7 @@ void GrblFamilyBackend::shutdown()
     const bool planned = (busy() && m_sessionCommands) || stopping()
             || machineState() == MachineState::Run;
     if (busy())
-        abortOperation(tr("Application closing"));
+        abortOperation(tr("Application closing"), false, JobInterruption::AppClosing);
     if (planned) {
         if (!stopping()) {
             m_serial->clearCommandQueue();
@@ -304,12 +322,14 @@ void GrblFamilyBackend::shutdown()
 
 // The parameters are kept only once nothing else runs: a refused start must
 // not change those of the operation in progress.
-void GrblFamilyBackend::startFile(const QString &path, double maximumSegmentLength)
+void GrblFamilyBackend::startFile(const QString &path, double maximumSegmentLength,
+                                  const JobStart &start)
 {
     if (!mayBeginOperation())
         return;
     m_jobPath = path;
     m_maximumSegmentLength = maximumSegmentLength;
+    m_jobStart = start;
     beginOperation(Operation::StartFile);
 }
 
@@ -369,7 +389,7 @@ bool GrblFamilyBackend::mayBeginOperation(bool needsIdle)
 void GrblFamilyBackend::cancelOperation()
 {
     if (busy())
-        abortOperation(tr("Operation cancelled"));
+        abortOperation(tr("Operation cancelled"), false, JobInterruption::Stopped);
 }
 
 void GrblFamilyBackend::setError(const QString &error)
@@ -383,6 +403,7 @@ void GrblFamilyBackend::setJobIndex(qsizetype index)
     m_jobIndex = index;
     emit jobProgressChanged(jobProgress());
     emit jobEstimateChanged(jobDoneSeconds(), jobTotalSeconds());
+    updateJobLines();
 }
 
 double GrblFamilyBackend::jobDoneSeconds() const
@@ -449,6 +470,9 @@ void GrblFamilyBackend::beginOperation(Operation operation)
     m_snapshotStep = SnapshotStep::Settings;
     m_sessionCommands = false;
     m_job.clear();
+    m_jobSourceLines.clear();
+    m_ackedLine = 0;
+    m_resumeLine = 0;
     m_jobSeconds.clear();
     // Progress first: the panel must not show the last job's progress for
     // the new operation.
@@ -466,9 +490,13 @@ void GrblFamilyBackend::receiveOperationResponse(const GrblResponse &reply)
     watchResponse(reply);
     using Kind = GrblResponse::Kind;
     if (reply.is(Kind::Alarm) || reply.is(Kind::Error) || reply.is(Kind::Banner)) {
+        const JobInterruption kind = reply.is(Kind::Alarm)
+                ? JobInterruption::ControllerAlarm
+                : reply.is(Kind::Banner) ? JobInterruption::ControllerReset
+                                         : JobInterruption::ControllerError;
         abortOperation(tr("Controller interrupted the operation: %1")
                                .arg(QString::fromLatin1(reply.line())),
-                       !reply.is(Kind::Error));
+                       !reply.is(Kind::Error), kind);
         return;
     }
     if (acquiringSnapshot()) {
@@ -686,51 +714,49 @@ void GrblFamilyBackend::prepareJob()
         abortOperation(tr("Unable to read G-code file"));
         return;
     }
-    if (m_probeSession->compensating()) {
-        if (!m_probeSession->compensationMatches(m_snapshot)) {
-            abortOperation(tr("Stored map belongs to a different work offset; probe again or "
-                              "select the matching frame"));
+    if (!m_jobStart.expectedSha256.isEmpty()
+        && QCryptographicHash::hash(program, QCryptographicHash::Sha256).toHex()
+                != m_jobStart.expectedSha256) {
+        abortOperation(tr("The G-code file changed since it was checked"));
+        return;
+    }
+    const auto lines = grblLines(program);
+    m_jobReport = { };
+    m_jobReport.path = m_jobPath;
+    m_jobReport.sourceLines = lastSourceLine(lines);
+    m_jobReport.coordinateSystem = m_snapshot.coordinateSystem;
+    const int wcs = MachineSnapshot::wcsIndex(m_snapshot.coordinateSystem);
+    if (wcs >= 0)
+        m_jobReport.wcsOffset = m_snapshot.wcsOffsets[wcs];
+    m_jobReport.g92 = m_snapshot.g92Offset();
+    m_jobReport.tlo = m_snapshot.toolLengthOffset;
+    m_jobReport.homed = m_positionTracker->homed();
+    m_jobReport.compensated = m_probeSession->compensating();
+    m_jobReport.dialectId = m_dialect->id();
+    m_jobReport.recovery = m_jobStart.isRecovery();
+    if (m_jobStart.isRecovery()) {
+        if (!prepareRecovery(program, lines))
+            return;
+    } else if (m_probeSession->compensating()) {
+        // Adopts a pending re-bind (design 2026-12-20 §5.8).
+        if (!m_probeSession->matchCompensation(m_snapshot)) {
+            abortOperation(mapMismatch());
             return;
         }
-        const auto &compensation = m_probeSession->compensation();
-        GCodeCompensator::Options options;
-        options.rules = m_capabilities.job;
-        options.referenceZ = compensation.referenceZ;
-        options.maximumSegmentLength = m_maximumSegmentLength;
-        QString error;
-        if (!GCodeCompensator::transform(program, compensation.map, m_snapshot, options, m_job,
-                                         error)) {
-            abortOperation(error);
+        if (!appendCompensated(program, m_snapshot, std::nullopt, 0))
             return;
-        }
-        // Acknowledgements are matched against the lines as sent.
-        for (auto &line : m_job)
-            line = grblLine(line);
-        m_job.removeAll(QByteArray());
-    } else {
-        // Already cleaned as GrblSerial will send them, empty lines dropped.
-        for (const auto &raw : grblLines(program)) {
-            // As GrblSerial will send it: no comments, no realtime bytes. A line
-            // holding only a comment is left empty; GRBL would only answer it
-            // "ok", so skip it.
-            const auto line = grblLine(raw);
-            if (grblJobLineSkipped(line))
-                continue;
-            if (GrblParsers::jobLineRefused(raw, line, m_capabilities.job)
-                || m_job.size() >= GrblMaximumJobLines) {
-                abortOperation(tr("G-code line/output size limit exceeded"));
-                return;
-            }
-            m_job.append(line);
-        }
+    } else if (!appendPlain(lines, 0, 0, { })) {
+        return;
     }
     // GRBL acknowledges the last line once planned, before the cycle starts,
     // and a status reply queued meanwhile still says Idle. A dwell waits for
     // all planned motion (mc_dwell()), so its ok means the job has run. A
     // program end (M2/M30) waits for it as well; a dwell after it would
     // replace its program-flow state in $G.
-    if (m_job.isEmpty() || !endsProgram(m_job.last()))
+    if (m_job.isEmpty() || !endsProgram(m_job.last())) {
         m_job.append("G4 P0");
+        m_jobSourceLines.append(0);
+    }
     // Timed as sent (compensated or not), from the machine's modal state.
     GCodeStatisticsBuilder estimate;
     estimate.setJobRules(m_capabilities.job);
@@ -745,7 +771,138 @@ void GrblFamilyBackend::prepareJob()
     }
     m_operation = Operation::Stream; // Still busy.
     startWatch();
+    emit jobStarted(m_jobReport);
     sendNextLine();
+}
+
+// Already cleaned as GrblSerial will send them, empty lines dropped.
+bool GrblFamilyBackend::appendPlain(const QList<QByteArray> &lines, qsizetype first,
+                                    int prefixedLine, const QByteArray &prefix)
+{
+    for (qsizetype i = first; i < lines.size(); ++i) {
+        const int sourceLine = int(i) + 1;
+        const auto &raw = sourceLine == prefixedLine ? prefix + lines[i] : lines[i];
+        // As GrblSerial will send it: no comments, no realtime bytes. A line
+        // holding only a comment is left empty; GRBL would only answer it
+        // "ok", so skip it.
+        const auto line = grblLine(raw);
+        if (grblJobLineSkipped(line))
+            continue;
+        if (GrblParsers::jobLineRefused(raw, line, m_capabilities.job)
+            || m_job.size() >= GrblMaximumJobLines) {
+            abortOperation(tr("G-code line/output size limit exceeded"));
+            return false;
+        }
+        m_job.append(line);
+        m_jobSourceLines.append(sourceLine);
+    }
+    return true;
+}
+
+// program's line n is the file's line n + lineOffset.
+bool GrblFamilyBackend::appendCompensated(const QByteArray &program, const MachineSnapshot &frame,
+                                          const std::optional<GCodeModalState> &start,
+                                          int lineOffset)
+{
+    const auto &compensation = m_probeSession->compensation();
+    GCodeCompensator::Options options;
+    options.rules = m_capabilities.job;
+    options.referenceZ = compensation.referenceZ;
+    options.maximumSegmentLength = m_maximumSegmentLength;
+    options.start = start;
+    QByteArrayList output;
+    QList<int> sourceLines;
+    QString error;
+    if (!GCodeCompensator::transform(program, compensation.map, frame, options, output, error,
+                                     &sourceLines)) {
+        abortOperation(error);
+        return false;
+    }
+    if (m_job.size() + output.size() > GrblMaximumJobLines) {
+        abortOperation(tr("G-code line/output size limit exceeded"));
+        return false;
+    }
+    for (qsizetype i = 0; i < output.size(); ++i) {
+        // Acknowledgements are matched against the lines as sent.
+        const auto line = grblLine(output[i]);
+        if (line.isEmpty())
+            continue;
+        m_job.append(line);
+        m_jobSourceLines.append(sourceLines[i] > 0 ? sourceLines[i] + lineOffset : 0);
+    }
+    return true;
+}
+
+bool GrblFamilyBackend::prepareRecovery(const QByteArray &program,
+                                        const QList<QByteArray> &lines)
+{
+    // Restoring the frame past line 1 relies on machine coordinates (design §6.1).
+    if (m_jobStart.isResume() && m_positionTracker->homingEnabled()
+        && !m_positionTracker->homed()) {
+        abortOperation(tr("Home the machine ($H) first"));
+        return false;
+    }
+    const bool compensating = m_probeSession->compensating();
+    ResumeContext context;
+    context.machineKnown = true;
+    context.snapshot = m_snapshot;
+    context.homed = m_positionTracker->homed();
+    if (compensating) {
+        context.map = &m_probeSession->compensation().map;
+        context.referenceZ = m_probeSession->compensation().referenceZ;
+    }
+    const auto plan = planResume(program, m_capabilities.job, m_jobStart, context);
+    if (!plan.valid) {
+        abortOperation(plan.error);
+        return false;
+    }
+    // Against the frame the preamble restores; adopts a pending re-bind (§5.8).
+    if (compensating && !m_probeSession->matchCompensation(plan.entrySnapshot)) {
+        abortOperation(mapMismatch());
+        return false;
+    }
+    m_jobReport.startLine = plan.startLine;
+    if (m_jobStart.coordinateSystem != 0) {
+        m_jobReport.coordinateSystem = m_jobStart.coordinateSystem;
+        const int wcs = MachineSnapshot::wcsIndex(m_jobStart.coordinateSystem);
+        m_jobReport.wcsOffset = wcs >= 0 ? m_snapshot.wcsOffsets[wcs] : Numeric::Position{ };
+    }
+    m_jobReport.g92 = plan.lineOneG92;
+    m_jobReport.tlo = plan.lineOneTlo;
+    for (const auto &line : plan.preamble) {
+        m_job.append(line);
+        m_jobSourceLines.append(0);
+    }
+    const qsizetype first = plan.startLine - 1;
+    if (!compensating)
+        return appendPlain(lines, first, plan.prefixedLine, plan.prefix);
+    // From line 1 the entry state is the restored frame's own (rule 0).
+    const auto start = m_jobStart.isResume() ? std::optional(plan.entry) : std::nullopt;
+    return appendCompensated(lines.mid(first).join('\n'), plan.entrySnapshot, start,
+                             int(first));
+}
+
+void GrblFamilyBackend::updateJobLines()
+{
+    if (m_jobSourceLines.isEmpty())
+        return;
+    const auto sourceBefore = [this](qsizetype index) -> int {
+        for (qsizetype i = index; i >= 0; --i) {
+            if (m_jobSourceLines[i] != 0)
+                return m_jobSourceLines[i];
+        }
+        return 0;
+    };
+    const int acked = sourceBefore(m_jobIndex - 1);
+    int resume = sourceBefore(std::min(std::max<qsizetype>(m_jobIndex - PlannedLines, 0),
+                                       m_jobSourceLines.size() - 1));
+    if (resume == 0)
+        resume = m_jobReport.startLine; // The line resumed (blank lines skipped forward).
+    if (acked != m_ackedLine || resume != m_resumeLine) {
+        m_ackedLine = acked;
+        m_resumeLine = resume;
+        emit jobLinesChanged(m_ackedLine, m_resumeLine);
+    }
 }
 
 void GrblFamilyBackend::sendNextLine()
@@ -779,9 +936,12 @@ void GrblFamilyBackend::sendNextLine()
 void GrblFamilyBackend::finishOperation()
 {
     m_operationTimeout.stop();
+    const bool job = streamingJob();
     m_operation = Operation::None;
     endWatch();
     m_serial->release(this);
+    if (job)
+        emit jobCompleted(); // Before the activity ends (machinebackend.h).
     emit activityChanged(GrblActivity::None);
     emit operationCompleted();
     refreshGCodeState(); // The job or probe session may have changed modes.
@@ -800,10 +960,14 @@ void GrblFamilyBackend::endOperationWithError(const QString &error)
     refreshGCodeState(); // The session restored its modes; read them back.
 }
 
-void GrblFamilyBackend::abortOperation(const QString &reason, bool controllerStopped)
+void GrblFamilyBackend::abortOperation(const QString &reason, bool controllerStopped,
+                                       JobInterruption kind)
 {
     if (!busy())
         return;
+    // Before the operation ends: a receiver reads the job's last lines first.
+    if (streamingJob())
+        emit jobInterrupted(kind, reason);
     const bool mayBeMoving = m_sessionCommands;
     const bool travelling = m_operation == Operation::Travel;
     m_operation = Operation::None;
@@ -1126,7 +1290,7 @@ void GrblFamilyBackend::stop()
         updatePolling();
     }
     if (busy()) {
-        abortOperation(tr("Operation stopped"));
+        abortOperation(tr("Operation stopped"), false, JobInterruption::Stopped);
         return;
     }
     // A console move or Return to 0: hold, then reset once stopped, as a
@@ -1143,7 +1307,7 @@ void GrblFamilyBackend::stop()
 void GrblFamilyBackend::reset()
 {
     if (busy())
-        abortOperation(tr("Controller reset"));
+        abortOperation(tr("Controller reset"), false, JobInterruption::ControllerReset);
     endStop(); // The user's reset replaces the one awaiting the stop.
     m_jog.reset();
     updatePolling();

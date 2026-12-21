@@ -108,7 +108,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+54"/>
         <source>Invalid map, machine snapshot or compensation limits</source>
         <translation type="unfinished"></translation>
     </message>
@@ -118,16 +118,26 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
-        <location line="+618"/>
+        <location line="+10"/>
+        <source>The resume state is not fully known</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The resume position is outside the probed area</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <location line="+629"/>
         <location line="+53"/>
         <location line="+11"/>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Output budget exceeded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-688"/>
+        <location line="-689"/>
         <source>Line %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -297,6 +307,64 @@
         <location line="+30"/>
         <location line="+21"/>
         <source>Compensated feed out of range</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>GCodeResume</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/grbljobresume.cpp" line="+419"/>
+        <source>G92 origin</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>G10 offset write</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>tool length change</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>G28/G30 move</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>G53 move</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>probing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>$ command</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>tool change</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>coordinate system change</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>unsupported command</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>scaling</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1161,7 +1229,7 @@
 <context>
     <name>JobFileDialog</name>
     <message>
-        <location filename="../QtGrbl/JobControl/JobFileDialog.qml" line="+81"/>
+        <location filename="../QtGrbl/JobControl/JobFileDialog.qml" line="+86"/>
         <source>G-code file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1214,7 +1282,190 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+7"/>
+        <source>Use this line</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Start from this line…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>JobRecoveryDialog</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/JobRecoveryDialog.qml" line="+59"/>
+        <source>Connect to the machine and wait until it is idle.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Home the machine ($H) first: the resume moves in machine coordinates.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The job file is missing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The job file changed since the job ran: tick &quot;Start the changed file&quot; to continue.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The job ran with surface compensation: turn it on again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Z 0 changed since the height map was probed: re-bind the map first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+113"/>
+        <source>Start from a line</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Recover the interrupted job</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Runs the selected file from the line below: the modes before it are restored, the tool moves above the entry at safe Z and plunges at the plunge feed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 — stopped at line %2: %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>The controller may have lost power with the tool in the work: free it before homing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Laser mode ($32=1): the restored M3/M4 fires the laser at the entry; check the power and the pause before starting.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Re-bind map to new Z 0</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Re-bind armed: it is adopted at start.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Start the changed file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Start frame (%1): G92 X %2, Y %3, Z %4; tool length %5</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Restore</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Line</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Suggested</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+5"/>
+        <source>Previous retract</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Pick in file…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Near stop position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Near current position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Searching…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>line %1 · %2 mm · Z %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Safe Z</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Approach margin</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Plunge feed (mm/min)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Spin-up (s)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Pause above the entry (M0), then Resume to plunge</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Planning…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Resumes at line %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+41"/>
+        <source>Start</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>Close</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1222,7 +1473,7 @@
 <context>
     <name>JobView</name>
     <message>
-        <location filename="../QtGrbl/JobControl/JobView.qml" line="+56"/>
+        <location filename="../QtGrbl/JobControl/JobView.qml" line="+60"/>
         <source>%1 B</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1283,7 +1534,7 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+124"/>
+        <location line="+178"/>
         <location line="+2"/>
         <location line="+11"/>
         <location line="+2"/>
@@ -1292,7 +1543,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-142"/>
+        <location line="-196"/>
         <source>Select G-code file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1307,7 +1558,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Select file…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1318,11 +1569,31 @@
     </message>
     <message>
         <location line="+17"/>
+        <source>Start from…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>View file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+30"/>
+        <source>Interrupted · %1 · line %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Recover…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Discard</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
         <source>Larger than one job can be (%1, %2 commands): Start will refuse it.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1555,7 +1826,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+24"/>
+        <location line="+5"/>
         <source>Invalid work coordinate parameters</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1570,12 +1842,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+27"/>
         <source>Malformed position report</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+11"/>
         <source>Missing machine position</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1588,7 +1860,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+94"/>
         <source>Work zero</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1633,12 +1905,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+23"/>
         <source>Work log</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+94"/>
         <source>Command line</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1711,7 +1983,7 @@
 <context>
     <name>OperationView</name>
     <message>
-        <location filename="../QtGrbl/OperationView.qml" line="+53"/>
+        <location filename="../QtGrbl/OperationView.qml" line="+55"/>
         <source>%1 · %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1721,7 +1993,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
+        <source>Running %1 (from line %2)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Running %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2094,6 +2371,122 @@ Drag to rotate · Scroll to zoom</source>
         <source>The travel could not be planned from the current settings.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../QtGrbl/JobControl/grbljobresume.cpp" line="-347"/>
+        <source>Cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>The file ends (M2/M30) at line %1, before line %2.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>The file reaches line %1 by relative, G28/G53 or probing moves: its position there is unknown.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Line %1 continues a probing or unsupported motion.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The file changes its coordinate frame (G10, G92 on an unknown axis, G43, G51) before line %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Line %1 starts outside the height map.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Set a safe Z: the file has no rapid move before line %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The safe Z must be above the entry Z plus the approach margin.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The plunge feed must be above 0.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The spindle spin-up must be 0 to 30 s.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The approach margin must not be negative.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <location line="+48"/>
+        <source>The offset of %1 is unknown.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-4"/>
+        <source>Restoring the job&apos;s start frame needs a homed machine: home it first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>The work zero X/Y of %1 changed since the job started.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Stop the spindle and coolant first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Line %1 is outside the machine&apos;s travel (soft limits).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+139"/>
+        <source>The resume line &quot;%1&quot; has a value out of range.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The resume line &quot;%1&quot; is too long for the controller.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Line %1 is too long for the controller once %2 is added.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Line %1: %2 before the resumed line; check the machine is as the file expects.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Verify that tool T%1 is in the spindle.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The file does not run the spindle here: make sure it runs.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+125"/>
+        <source>Line %1 is not in the file, or no command follows it.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>QtGrbl::BackendSelection</name>
@@ -2106,12 +2499,12 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblEngine</name>
     <message>
-        <location filename="../QtGrbl/grblengine.cpp" line="+96"/>
+        <location filename="../QtGrbl/grblengine.cpp" line="+107"/>
         <source>Map is available in memory but automatic saving failed: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+161"/>
         <source>Wait for the current operation before selecting a file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2121,7 +2514,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+160"/>
+        <location line="+163"/>
         <source>Wait for the current operation to finish</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2171,7 +2564,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblFamilyBackend</name>
     <message>
-        <location filename="../QtGrbl/machine/grblfamilybackend.cpp" line="+130"/>
+        <location filename="../QtGrbl/machine/grblfamilybackend.cpp" line="+147"/>
         <location line="+24"/>
         <source>Controller response timed out</source>
         <translation type="unfinished"></translation>
@@ -2182,7 +2575,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Command queue cleared</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2197,7 +2590,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+67"/>
         <source>The travel could not be planned</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2208,12 +2601,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+756"/>
+        <location line="+899"/>
         <source>Wait until the machine has stopped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-749"/>
+        <location line="-892"/>
         <source>The machine must be idle</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2223,7 +2616,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+63"/>
         <source>Select a G-code file first</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2238,7 +2631,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+33"/>
         <source>Controller interrupted the operation: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2289,17 +2682,28 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-631"/>
         <source>Stored map belongs to a different work offset; probe again or select the matching frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+642"/>
+        <source>The G-code file changed since it was checked</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+72"/>
+        <location line="+29"/>
         <source>G-code line/output size limit exceeded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+408"/>
+        <location line="+20"/>
+        <source>Home the machine ($H) first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+451"/>
         <source>Operation stopped</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2456,6 +2860,99 @@ Drag to rotate · Scroll to zoom</source>
     </message>
 </context>
 <context>
+    <name>QtGrbl::GrblJobRecovery</name>
+    <message>
+        <location filename="../QtGrbl/JobControl/grbljobcheckpoint.cpp" line="+215"/>
+        <source>Refusing to save an invalid job checkpoint</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+44"/>
+        <source>Unable to save the job checkpoint: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Unable to read the job checkpoint</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+45"/>
+        <source>Invalid or incomplete job checkpoint</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Unable to remove the job checkpoint: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../QtGrbl/JobControl/grbljobrecovery.cpp" line="+50"/>
+        <source>Select a G-code file first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Unable to read the G-code file: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The G-code file is too large</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>The job checkpoint %1 was not loaded: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <source>QtGrbl or the computer stopped while the job ran</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+89"/>
+        <source>The job checkpoint was not saved: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>The job checkpoint was not removed: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+136"/>
+        <source>The controller was detached while the job ran</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>QtGrbl was closed while the job ran</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+276"/>
+        <source>The job file is missing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The preview is not ready yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The job file is still being checked</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The job file changed since the job ran: confirm to start it anyway</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>QtGrbl::GrblPositionList</name>
     <message>
         <location filename="../QtGrbl/JogControl/grblpositionlist.cpp" line="+86"/>
@@ -2466,7 +2963,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblProbeController</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+162"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+174"/>
         <source>Map dimensions must be finite and positive</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2486,12 +2983,17 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+78"/>
+        <location line="+73"/>
+        <source>A height map is required, and no probing may be running</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../QtGrbl/ProbeControl/grblheightmapstore.cpp" line="+87"/>
         <source>Unable to save height map: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="+14"/>
+        <location filename="../QtGrbl/ProbeControl/grblprobecontroller.cpp" line="-59"/>
         <source>A local map file is required</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2501,7 +3003,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Invalid/incomplete height-map file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2514,7 +3016,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+71"/>
         <source>Stop the spindle and coolant before probing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2566,13 +3068,13 @@ Drag to rotate · Scroll to zoom</source>
     <message>
         <location line="+10"/>
         <location line="+64"/>
-        <location line="+67"/>
+        <location line="+68"/>
         <location line="+21"/>
         <source>Invalid Find Z 0 approach</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-143"/>
+        <location line="-144"/>
         <source>The machine moved away from the saved position</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2593,7 +3095,7 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+200"/>
+        <location line="+201"/>
         <source>Invalid Find Z 0 configuration</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2626,7 +3128,17 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-234"/>
+        <location line="+186"/>
+        <source>Find Z 0 at the spot the height map was made from before re-binding it</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>The height map cannot be re-bound now</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-426"/>
         <location line="+243"/>
         <source>Malformed probe coordinates</source>
         <translation type="unfinished"></translation>

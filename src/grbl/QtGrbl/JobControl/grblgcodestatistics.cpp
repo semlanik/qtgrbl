@@ -48,22 +48,11 @@ constexpr int NoGroup = -2;
 // The block keeps one bit per modal group (G and M groups share the mask).
 constexpr int MaskBits = 32;
 
-struct Word
-{
-    char letter;
-    double value;
-};
+using Word = QtGrbl::GCodeWord;
 
-// G and M numbers times ten (G38.2 is 382), or -1 for one GRBL refuses: out
-// of range, or with more than one decimal (gcode.c reads the mantissa in
-// hundredths and accepts only whole tenths).
 int code(double value)
 {
-    if (!(value >= 0 && value < 1000))
-        return -1;
-    const double tenths = value * 10;
-    const double rounded = std::round(tenths);
-    return std::abs(tenths - rounded) < 1e-6 ? int(rounded) : -1;
+    return QtGrbl::gcodeTenths(value);
 }
 
 QString formatCode(char letter, int codeTenths)
@@ -124,6 +113,39 @@ double feedMoveSeconds(double distance, double feedMmPerMinute)
     return std::isfinite(seconds) ? seconds : std::numeric_limits<double>::max();
 }
 
+// GRBL's plane axes, in its order (gcode.c): G17 X Y, G18 Z X, G19 Y Z; the order sets
+// which way is clockwise.
+constexpr int ArcAxes[3][3] = { { 0, 1, 2 }, { 2, 0, 1 }, { 1, 2, 0 } };
+
+// The centre of an arc as offsets (i, j) from its start along its plane's first two axes:
+// I/J/K by axis, or from R as GRBL computes it (gcode.c, "Arc Radius Mode"). False for an
+// R arc that cannot reach its target or ends where it starts: GRBL refuses both.
+bool arcCentreOffset(const double position[3], const double target[3], const double offset[3],
+                     double radius, bool hasRadius, int plane, bool clockwise, double &i,
+                     double &j)
+{
+    const int axis0 = ArcAxes[plane][0];
+    const int axis1 = ArcAxes[plane][1];
+    const double x = target[axis0] - position[axis0];
+    const double y = target[axis1] - position[axis1];
+    i = offset[axis0];
+    j = offset[axis1];
+    if (!hasRadius)
+        return true;
+    const double chord = std::hypot(x, y);
+    double h = 4 * radius * radius - x * x - y * y;
+    if (!(h >= 0) || !std::isfinite(h) || !(chord > 0))
+        return false;
+    h = -std::sqrt(h) / chord;
+    if (!clockwise)
+        h = -h;
+    if (radius < 0)
+        h = -h;
+    i = 0.5 * (x - y * h);
+    j = 0.5 * (y + x * h);
+    return true;
+}
+
 // Seconds of a G2/G3 move: the arc length in the active plane, combined
 // with the travel along the plane's normal (a helix), over the feed. The
 // centre comes from the I/J/K offsets (indexed by axis), or from R as GRBL
@@ -133,33 +155,32 @@ double arcMoveSeconds(const double position[3], const double target[3], const do
                       double radius, bool hasRadius, int plane, bool clockwise,
                       double feedMmPerMinute)
 {
-    // GRBL's plane axes, in its order (gcode.c): G17 X Y, G18 Z X, G19 Y Z;
-    // the order sets which way is clockwise.
-    static constexpr int Axes[3][3] = { { 0, 1, 2 }, { 2, 0, 1 }, { 1, 2, 0 } };
-    const int axis0 = Axes[plane][0];
-    const int axis1 = Axes[plane][1];
-    const int normal = Axes[plane][2];
+    const int axis0 = ArcAxes[plane][0];
+    const int axis1 = ArcAxes[plane][1];
+    const int normal = ArcAxes[plane][2];
     const double x = target[axis0] - position[axis0];
     const double y = target[axis1] - position[axis1];
-    double i = offset[axis0];
-    double j = offset[axis1];
-    if (hasRadius) {
-        const double chord = std::hypot(x, y);
-        double h = 4 * radius * radius - x * x - y * y;
-        if (!(h >= 0) || !std::isfinite(h) || !(chord > 0))
-            return 0;
-        h = -std::sqrt(h) / chord;
-        if (!clockwise)
-            h = -h;
-        if (radius < 0)
-            h = -h;
-        i = 0.5 * (x - y * h);
-        j = 0.5 * (y + x * h);
-    }
+    double i = 0;
+    double j = 0;
+    if (!arcCentreOffset(position, target, offset, radius, hasRadius, plane, clockwise, i, j))
+        return 0;
     const double sweep = Numeric::sweepAngle(-i, -j, x - i, y - j, clockwise);
     const double arcLength = std::hypot(i, j) * std::abs(sweep);
     const double along = target[normal] - position[normal];
     return feedMoveSeconds(std::hypot(arcLength, along), feedMmPerMinute);
+}
+
+bool allKnown(const std::array<bool, 3> &known)
+{
+    return known[0] && known[1] && known[2];
+}
+
+// 54..59 and 591..593 for G54..G59.3 (tenths 540..590, 591..593); 0 for anything else.
+int coordinateSystemOf(int tenths)
+{
+    if (tenths >= 540 && tenths <= 590 && tenths % 10 == 0)
+        return tenths / 10;
+    return tenths >= 591 && tenths <= 593 ? tenths : 0;
 }
 
 // Seconds of rapids covering `distance` mm per axis at GRBL's max rates
@@ -280,11 +301,11 @@ void GCodeStatisticsBuilder::setRapidRates(const Numeric::Position &mmPerMinute)
 void GCodeStatisticsBuilder::setStart(const MachineSnapshot &snapshot)
 {
     for (int axis = 0; axis < 3; ++axis)
-        m_position[axis] = snapshot.position[axis];
-    m_inches = snapshot.unitScale > 1;
-    m_feed = snapshot.inverseTime ? 0 : snapshot.feed;
-    m_relative = snapshot.incremental;
-    m_inverseTime = snapshot.inverseTime;
+        m_modal.position[axis] = snapshot.position[axis];
+    m_modal.inches = snapshot.unitScale > 1;
+    m_modal.feed = snapshot.inverseTime ? 0 : snapshot.feed;
+    m_modal.relative = snapshot.incremental;
+    m_modal.inverseTime = snapshot.inverseTime;
     switch (snapshot.motion) {
     case 0:
         m_motion = Motion::Rapid;
@@ -308,6 +329,11 @@ void GCodeStatisticsBuilder::setStart(const MachineSnapshot &snapshot)
         break;
     }
     m_plane = snapshot.plane == 18 ? 1 : snapshot.plane == 19 ? 2 : 0;
+    // Every axis is where the snapshot says (job recovery design §5.4).
+    m_modal.known = { true, true, true };
+    m_modal.motion = snapshot.motion;
+    m_modal.plane = snapshot.plane;
+    m_modal.coordinateSystem = snapshot.coordinateSystem;
 }
 
 void GCodeStatisticsBuilder::addLine(const QByteArray &raw)
@@ -315,6 +341,8 @@ void GCodeStatisticsBuilder::addLine(const QByteArray &raw)
     // Every line starts with no time of its own; skipped, refused and
     // non-motion lines keep it at 0.
     m_lastLineSeconds = 0;
+    m_lastMove = { };
+    m_lastSideEffects = { };
     ++m_statistics.lines;
     // As the backend streams it.
     const auto line = grblLine(raw);
@@ -325,6 +353,7 @@ void GCodeStatisticsBuilder::addLine(const QByteArray &raw)
         ++m_statistics.refusedLines;
     if (line.startsWith('$')) {
         ++m_statistics.systemCommands;
+        m_lastSideEffects |= GCodeSideEffect::System;
         return;
     }
     addGCode(line);
@@ -343,12 +372,18 @@ void GCodeStatisticsBuilder::extend(int axis, double value)
     maximum = std::max(maximum, value);
 }
 
-void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
+int gcodeTenths(double value)
 {
-    // GRBL drops spaces and '/' and reads letters in either case (protocol.c),
-    // then expects a letter and a number for every word (gcode.c). A line it
-    // would refuse adds nothing but its command count.
-    QVarLengthArray<Word, 16> words;
+    if (!(value >= 0 && value < 1000))
+        return -1;
+    const double tenths = value * 10;
+    const double rounded = std::round(tenths);
+    return std::abs(tenths - rounded) < 1e-6 ? int(rounded) : -1;
+}
+
+bool splitGCodeWords(QByteArrayView line, GCodeWords &words)
+{
+    words.clear();
     QByteArray compact;
     compact.reserve(line.size());
     for (const char c : line) {
@@ -358,10 +393,8 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
     qsizetype index = 0;
     while (index < compact.size()) {
         const char letter = compact.at(index++);
-        if (letter < 'A' || letter > 'Z') {
-            ++m_statistics.unsupportedLines;
-            return;
-        }
+        if (letter < 'A' || letter > 'Z')
+            return false;
         const qsizetype start = index;
         while (index < compact.size()
                && ((compact.at(index) >= '0' && compact.at(index) <= '9')
@@ -371,11 +404,20 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
         }
         bool ok = false;
         const double value = QByteArrayView(compact).sliced(start, index - start).toDouble(&ok);
-        if (!ok || !std::isfinite(value)) {
-            ++m_statistics.unsupportedLines;
-            return;
-        }
+        if (!ok || !std::isfinite(value))
+            return false;
         words.append({ letter, value });
+    }
+    return true;
+}
+
+void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
+{
+    // A line GRBL would refuse adds nothing but its command count.
+    GCodeWords words;
+    if (!splitGCodeWords(line, words)) {
+        ++m_statistics.unsupportedLines;
+        return;
     }
     auto &statistics = m_statistics;
     // GRBL refuses the whole block on unsupported words, modal-group
@@ -478,20 +520,24 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
     if (blockRejected) {
         ++statistics.unsupportedLines;
         if (hasM6) {
+            m_lastSideEffects |= GCodeSideEffect::ToolChange;
             ++statistics.toolChanges;
             for (const auto &word : words) {
                 if (word.letter == 'T' && valueAccepted(word, m_rules)) {
                     const int tool = int(word.value);
                     if (!statistics.tools.contains(tool))
                         statistics.tools.append(tool);
+                    m_modal.tool = tool;
                 }
             }
         }
         return;
     }
     // A tool change the rules accept (grblHAL); its T word is recorded with the others below.
-    if (hasM6)
+    if (hasM6) {
         ++statistics.toolChanges;
+        m_lastSideEffects |= GCodeSideEffect::ToolChange;
+    }
 
     // Modes first: G20/G21 and G90/G91 apply to the words of their own line.
     bool axisData = false; // G10, G43.1, G51, G92: the axis words are not a target.
@@ -499,6 +545,9 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
     bool machineCoordinates = false; // G53
     bool originSet = false; // G92
     bool dwell = false; // G4
+    int toolLengthCode = 0; // 430, 431 or 490
+    bool scaling = false; // G51
+    bool originReset = false; // G92.1
     for (const auto &word : words) {
         if (word.letter == 'G') {
             switch (code(word.value)) {
@@ -518,6 +567,7 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
             case 384:
             case 385:
                 m_motion = Motion::Probe;
+                m_lastSideEffects |= GCodeSideEffect::Probe;
                 break;
             case 800:
                 m_motion = Motion::None;
@@ -536,45 +586,80 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
                 dwell = true;
                 break;
             case 100:
+                m_lastSideEffects |= GCodeSideEffect::OffsetWrite;
+                axisData = true;
+                break;
             case 431: // Dynamic tool length offset: Z is the offset.
+                toolLengthCode = 431;
+                m_lastSideEffects |= GCodeSideEffect::ToolLength;
+                axisData = true;
+                break;
             case 510: // Scaling (grblHAL): the axis words are the factors.
+                scaling = true;
+                m_lastSideEffects |= GCodeSideEffect::Scaling;
                 axisData = true;
                 break;
             case 920:
+                m_lastSideEffects |= GCodeSideEffect::OriginSet;
                 axisData = true;
                 originSet = true;
                 break;
+            case 921:
+                originReset = true;
+                m_lastSideEffects |= GCodeSideEffect::OriginSet;
+                break;
             case 280:
             case 300:
+                m_lastSideEffects |= GCodeSideEffect::StoredMove;
                 homeMove = true;
                 break;
+            case 281:
+            case 301:
+                m_lastSideEffects |= GCodeSideEffect::StoredMove;
+                break;
+            case 430:
+            case 490:
+                toolLengthCode = code(word.value);
+                m_lastSideEffects |= GCodeSideEffect::ToolLength;
+                break;
+            case 500:
+                m_lastSideEffects |= GCodeSideEffect::Scaling;
+                break;
             case 530:
+                m_lastSideEffects |= GCodeSideEffect::MachineMove;
                 machineCoordinates = true;
                 break;
             case 200:
-                m_inches = true;
+                m_modal.inches = true;
                 statistics.usesInches = true;
                 break;
             case 210:
-                m_inches = false;
+                m_modal.inches = false;
                 statistics.usesMillimetres = true;
                 break;
             case 900:
-                m_relative = false;
+                m_modal.relative = false;
                 break;
             case 910:
-                m_relative = true;
+                m_modal.relative = true;
                 break;
             case 930:
                 // GRBL zeroes the feed in G93; back in G94 a move needs a
                 // new F (gcode.c).
-                m_inverseTime = true;
-                m_feed = 0;
+                m_modal.inverseTime = true;
+                m_modal.feed = 0;
                 break;
             case 940:
-                m_inverseTime = false;
+                m_modal.inverseTime = false;
                 break;
             default:
+                if (const int system = coordinateSystemOf(code(word.value));
+                    system != 0 && system != m_modal.coordinateSystem) {
+                    // Another system: the file's positions are in a frame not followed here.
+                    m_modal.coordinateSystem = system;
+                    m_modal.known = { false, false, false };
+                    m_lastSideEffects |= GCodeSideEffect::WcsChange;
+                }
                 // An unmodelled motion mode (a canned cycle) stays until G80 or
                 // another motion, so its later axis-only lines are unmodelled too.
                 if (code(word.value) == explicitMotion && unmodelledCode)
@@ -586,28 +671,45 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
             case 20:
             case 300:
                 statistics.programEnd = true;
+                m_modal.programEnded = true;
                 break;
             case 30:
                 statistics.spindleClockwise = true;
+                m_modal.spindle = 3;
                 break;
             case 40:
                 statistics.spindleCounterClockwise = true;
+                m_modal.spindle = 4;
+                break;
+            case 50:
+                m_modal.spindle = 5;
                 break;
             case 70:
                 statistics.mistCoolant = true;
+                m_modal.mist = true;
                 break;
             case 80:
                 statistics.floodCoolant = true;
+                m_modal.flood = true;
+                break;
+            case 90:
+                m_modal.mist = false;
+                m_modal.flood = false;
                 break;
             default:
                 break;
             }
         }
     }
+    m_modal.plane = 17 + m_plane;
+    if (m_motion == Motion::Unmodelled)
+        m_modal.motion = -1;
+    else if (explicitMotion >= 0)
+        m_modal.motion = explicitMotion % 10 == 0 ? explicitMotion / 10 : explicitMotion;
 
-    const double scale = m_inches ? MillimetresPerInch : 1;
+    const double scale = m_modal.inches ? MillimetresPerInch : 1;
     bool hasAxis = false;
-    double target[3] = { m_position[0], m_position[1], m_position[2] };
+    double target[3] = { m_modal.position[0], m_modal.position[1], m_modal.position[2] };
     for (const auto &word : words) {
         switch (word.letter) {
         case 'T': {
@@ -615,19 +717,21 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
             const int tool = int(word.value);
             if (!statistics.tools.contains(tool))
                 statistics.tools.append(tool);
+            m_modal.tool = tool;
             break;
         }
         case 'S':
             statistics.maxSpindleSpeed = std::max(statistics.maxSpindleSpeed, word.value);
+            m_modal.spindleSpeed = word.value;
             break;
         case 'F':
             // Under G93 F is an inverse time, not a feed rate.
-            if (!m_inverseTime) {
+            if (!m_modal.inverseTime) {
                 const double feed = word.value * scale;
                 statistics.minFeed = statistics.hasFeed ? std::min(statistics.minFeed, feed) : feed;
                 statistics.maxFeed = statistics.hasFeed ? std::max(statistics.maxFeed, feed) : feed;
                 statistics.hasFeed = true;
-                m_feed = feed;
+                m_modal.feed = feed;
             } else {
                 inverseFeed = word.value;
             }
@@ -653,11 +757,54 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
             const int axis = word.letter - 'X';
             const double value = word.value * scale;
             hasAxis = true;
-            target[axis] = m_relative && !originSet ? m_position[axis] + value : value;
+            target[axis] = m_modal.relative && !originSet ? m_modal.position[axis] + value : value;
             break;
         }
         default:
             break;
+        }
+    }
+
+    // Frame changes by the file (job recovery design §5.4).
+    auto wordValue = [&](char letter) {
+        for (const auto &word : words) {
+            if (word.letter == letter)
+                return word.value;
+        }
+        return 0.0;
+    };
+    if (toolLengthCode != 0) {
+        if (toolLengthCode == 431)
+            m_modal.tlo = wordValue('Z') * scale;
+        else if (toolLengthCode == 490)
+            m_modal.tlo = 0.0;
+        else
+            m_modal.frameUnknown = true; // G43: the value is in the tool table.
+        m_modal.known[2] = false;
+    }
+    if (scaling)
+        m_modal.frameUnknown = true;
+    if (originReset) {
+        m_modal.g92Delta = { };
+        m_modal.g92Absolute = { true, true, true };
+        m_modal.known = { false, false, false };
+    }
+    if (m_lastSideEffects.testFlag(GCodeSideEffect::OffsetWrite)) {
+        const double l = wordValue('L');
+        // GRBL truncates P (gcode.c); anything outside 0-9 it refuses.
+        const double pWord = std::trunc(wordValue('P'));
+        const int p = pWord >= 0 && pWord <= 9 ? int(pWord) : -1;
+        int system = m_modal.coordinateSystem;
+        if (p >= 1 && p <= 6)
+            system = 53 + p;
+        else if (p >= 7 && p <= 9)
+            system = 584 + p;
+        if ((l == 2 || l == 20) && system == m_modal.coordinateSystem) {
+            m_modal.frameUnknown = true;
+            for (int axis = 0; axis < 3; ++axis) {
+                if (axisWords[axis])
+                    m_modal.known[axis] = false;
+            }
         }
     }
 
@@ -666,24 +813,42 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
     // was, so a relative move after a canned cycle is measured from before it).
     if (unmodelledCode) {
         ++statistics.unmodelledLines;
+        m_lastSideEffects |= GCodeSideEffect::Unmodelled;
+        if (m_motion == Motion::Unmodelled)
+            m_modal.known = { false, false, false };
         return;
     }
     if (homeMove) {
         // To the stored G28/G30 position, through any given axes: where the
         // tool ends in work coordinates is not known here.
         ++statistics.rapidMoves;
+        m_lastMove.kind = GCodeMove::Other;
+        for (int axis = 0; axis < 3; ++axis) {
+            if (axisWords[axis] || !hasAxis)
+                m_modal.known[axis] = false;
+        }
         return;
     }
     if (axisData) {
         // G92 makes the given axes read these values where the tool is.
         if (originSet) {
-            for (int axis = 0; axis < 3; ++axis)
-                m_position[axis] = target[axis];
+            for (int axis = 0; axis < 3; ++axis) {
+                if (axisWords[axis]) {
+                    if (m_modal.known[axis])
+                        m_modal.g92Delta[axis] += m_modal.position[axis] - target[axis];
+                    else
+                        m_modal.frameUnknown = true;
+                    m_modal.known[axis] = true;
+                }
+                m_modal.position[axis] = target[axis];
+            }
         }
         return;
     }
     if (hasAxis && m_motion == Motion::Unmodelled) {
         ++statistics.unmodelledLines;
+        m_lastSideEffects |= GCodeSideEffect::Unmodelled;
+        m_modal.known = { false, false, false };
         return;
     }
     // The line's own time: feed moves, G93 lines and dwells count in
@@ -720,15 +885,40 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
     case Motion::Unmodelled:
         break;
     }
+    // The move as the file states it, in work mm (job recovery design §5.4).
+    const bool knownBefore = allKnown(m_modal.known);
+    m_lastMove.from = m_modal.position;
+    m_lastMove.to = { target[0], target[1], target[2] };
+    m_lastMove.centre = m_modal.position;
+    m_lastMove.plane = 17 + m_plane;
+    m_lastMove.clockwise = m_clockwise;
+    if (machineCoordinates) {
+        m_lastMove.kind = GCodeMove::Other;
+    } else if (m_motion == Motion::Rapid) {
+        m_lastMove.kind = GCodeMove::Rapid;
+    } else if (m_motion == Motion::Linear) {
+        m_lastMove.kind = GCodeMove::Linear;
+    } else if (m_motion == Motion::Probe) {
+        m_lastMove.kind = GCodeMove::Probe;
+    } else if (m_motion == Motion::Arc) {
+        m_lastMove.kind = GCodeMove::Arc;
+        double i = 0;
+        double j = 0;
+        if (arcCentreOffset(m_modal.position.data(), target, arcIJK, arcR, hasR, m_plane,
+                            m_clockwise, i, j)) {
+            m_lastMove.centre[ArcAxes[m_plane][0]] += i;
+            m_lastMove.centre[ArcAxes[m_plane][1]] += j;
+        }
+    }
     // A G53 target is in machine coordinates, so its length from the work
     // position is unknown: no time. A probe is timed to its target, though
     // it stops at contact.
     if (!machineCoordinates) {
         double delta[3];
         for (int axis = 0; axis < 3; ++axis)
-            delta[axis] = std::abs(target[axis] - m_position[axis]);
+            delta[axis] = std::abs(target[axis] - m_modal.position[axis]);
         // G93 sets each feed move's time to 1/F minutes (F on the line).
-        const double feed = m_inverseTime ? 0 : m_feed;
+        const double feed = m_modal.inverseTime ? 0 : m_modal.feed;
         switch (m_motion) {
         case Motion::Rapid: {
             int mask = 0;
@@ -754,24 +944,34 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
             feedTime += feedMoveSeconds(std::hypot(delta[0], delta[1], delta[2]), feed);
             break;
         case Motion::Arc:
-            feedTime += arcMoveSeconds(m_position, target, arcIJK, arcR, hasR, m_plane,
-                                       m_clockwise, feed);
+            feedTime += arcMoveSeconds(m_modal.position.data(), target, arcIJK, arcR, hasR,
+                                       m_plane, m_clockwise, feed);
             break;
         case Motion::None:
         case Motion::Unmodelled:
             break;
         }
-        if (m_inverseTime && m_motion != Motion::Rapid && inverseFeed > 0)
+        if (m_modal.inverseTime && m_motion != Motion::Rapid && inverseFeed > 0)
             feedTime += 60 / inverseFeed;
     }
     recordTime();
-    if (m_motion == Motion::Probe || machineCoordinates)
+    if (m_motion == Motion::Probe || machineCoordinates) {
+        // A probe stops at contact; a G53 target is in machine coordinates.
+        for (int axis = 0; axis < 3; ++axis) {
+            if (axisWords[axis])
+                m_modal.known[axis] = false;
+        }
         return;
+    }
     for (int axis = 0; axis < 3; ++axis) {
-        m_position[axis] = target[axis];
+        m_modal.position[axis] = target[axis];
         extend(axis, target[axis]);
+        // An absolute word anchors its axis; a relative one keeps it as it was.
+        if (axisWords[axis] && !m_modal.relative)
+            m_modal.known[axis] = true;
     }
     statistics.hasExtents = true;
+    m_lastMove.known = knownBefore && allKnown(m_modal.known);
 }
 
 void GCodeStatisticsBuilder::setJobRules(const JobRules &rules)
@@ -780,6 +980,18 @@ void GCodeStatisticsBuilder::setJobRules(const JobRules &rules)
     // The warnings name the rules the statistics were collected with.
     m_statistics.lineBufferChars = rules.lineLimit;
     m_statistics.dialectName = rules.dialectName;
+}
+
+void GCodeStatisticsBuilder::setUnanchoredStart(int coordinateSystem)
+{
+    // GRBL's reset defaults (G0 G17 G21 G90 G94 M5 M9) in coordinateSystem, every axis
+    // unknown until the file anchors it.
+    m_modal = GCodeModalState{ };
+    m_modal.coordinateSystem = coordinateSystem;
+    m_modal.known = { false, false, false };
+    m_motion = Motion::Rapid;
+    m_plane = 0;
+    m_clockwise = true;
 }
 
 } // namespace QtGrbl

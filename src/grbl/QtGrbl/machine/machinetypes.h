@@ -37,6 +37,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <optional>
 
 namespace QtGrbl {
@@ -263,6 +264,74 @@ struct JogRequest
     double feed = 0; // mm/min
 };
 
+// How a job starts (design: docs/superpowers/orchestrator/2026-12-20-job-recovery, §5.1).
+// The default is a normal start of the whole file. Lengths mm, feeds mm/min, work
+// coordinates of the entry's coordinate system.
+struct JobStart
+{
+    // 1-based source line; 1 = the whole file.
+    int startLine = 1;
+    // Work Z for the retract and the XY travel; NaN = the plan's default.
+    double safeZ = std::numeric_limits<double>::quiet_NaN();
+    // Rapid down to the entry Z plus this, then feed.
+    double approachMargin = 1.0;
+    double plungeFeed = 100; // > 0
+    double spinupSeconds = 2.0; // 0..30, G4 after M3/M4
+    bool pauseBeforePlunge = true; // M0 above the entry, spindle off
+    // The coordinate system the original job started in; 0 = the fresh snapshot's.
+    int coordinateSystem = 0;
+    // The checkpoint's line-1 G92 offset and TLO, and on which axes they are the start
+    // frame (bit 0 X, 1 Y, 2 Z; Z covers G92 Z and TLO; needs homing). 0 = all axes start
+    // from the fresh snapshot's frame.
+    Numeric::Position startG92{ };
+    double startTlo = 0;
+    int restoreAxes = 0;
+    // Recovery: the starting WCS's offset when the job started. X/Y of the fresh offset
+    // must match it; unset for starts from a line without a checkpoint.
+    std::optional<Numeric::Position> expectedWcsOffset;
+    // Recovery: the SHA-256 (lower-case hex) of the file as checked; the backend refuses
+    // other bytes. Empty: not checked (start from a line, a changed file the user accepted).
+    QByteArray expectedSha256;
+
+    bool isResume() const { return startLine > 1; }
+    // A resume, or a recovery from line 1 that still needs the WCS, frame and machine
+    // checks. JobStart{} is neither: a normal start stays byte-identical.
+    bool isRecovery() const
+    {
+        return isResume() || coordinateSystem != 0 || restoreAxes != 0
+            || expectedWcsOffset.has_value();
+    }
+};
+
+// Why a job that sent lines ended unfinished.
+enum class JobInterruption : uint8_t {
+    Stopped, // stop(), cancelOperation()
+    ControllerAlarm, // ALARM: line or Alarm report
+    ControllerError, // error:, unexpected ok, refused line, timeout, queue cleared
+    ControllerReset, // a welcome banner (reboot, power) or the user's Reset
+    Disconnected,
+    AppClosing, // MachineBackend::shutdown()
+};
+
+// Emitted just before a job's first line is sent.
+struct JobStartReport
+{
+    QString path;
+    int startLine = 1;
+    int sourceLines = 0; // The file's last source line number.
+    int coordinateSystem = 54; // The job's starting WCS (JobStart's, else the snapshot's).
+    Numeric::Position wcsOffset{ }; // That WCS's offset, mm.
+    // The frame at the file's line 1, mm: per axis the restored start frame or the fresh
+    // snapshot's (ResumePlan::lineOneG92/lineOneTlo). A full job: the snapshot's.
+    Numeric::Position g92{ };
+    double tlo = 0;
+    bool homed = false;
+    bool compensated = false;
+    // A recovery: a preamble restoring the entry frame runs before the first source line.
+    bool recovery = false;
+    QString dialectId;
+};
+
 // Registers every type above for queued connections. Idempotent.
 void registerMachineTypes();
 
@@ -281,3 +350,6 @@ Q_DECLARE_METATYPE(QtGrbl::SettingDescriptor)
 Q_DECLARE_METATYPE(QtGrbl::CodeText)
 Q_DECLARE_METATYPE(QtGrbl::MachineParameters)
 Q_DECLARE_METATYPE(QtGrbl::JogRequest)
+Q_DECLARE_METATYPE(QtGrbl::JobStart)
+Q_DECLARE_METATYPE(QtGrbl::JobInterruption)
+Q_DECLARE_METATYPE(QtGrbl::JobStartReport)

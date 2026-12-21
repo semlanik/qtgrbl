@@ -124,6 +124,9 @@ void MachineBackendHost::shutdown()
     auto *backend = m_backend.get();
     runIn(backend, [backend] { backend->shutdown(); });
     joinThread(m_thread, backend);
+    // The backend's last signals (a job's interruption) are queued for the facades now.
+    if (m_engine)
+        m_engine->shutdownFacade();
 }
 
 void MachineBackendHost::attachAll()

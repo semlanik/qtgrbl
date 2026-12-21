@@ -28,6 +28,8 @@
 #include <QLocale>
 #include <QtTest>
 
+#include <algorithm>
+
 using namespace QtGrbl;
 class TestCompensation : public QObject
 {
@@ -45,6 +47,15 @@ private slots:
     void tinyNearClosedArcNoDuplicateMove();
     void reject_data();
     void reject();
+    void sourceLinesMapping();
+    void sourceLinesNeutral();
+    void sourceLinesClearedOnFailure();
+    void startInsideMapTail();
+    void startModesInherited();
+    void startInheritsArcPlane();
+    void startOutsideMapRefused();
+    void startUnknownAxisRefused();
+    void tailMatchesFullRun();
 };
 static QByteArrayList moves(const QByteArrayList &program)
 {
@@ -53,6 +64,15 @@ static QByteArrayList moves(const QByteArrayList &program)
         if ((line.startsWith("G0 ") || line.startsWith("G1 ")) && line.contains('X'))
             result.append(line);
     return result;
+}
+// run()'s options, for calls that pass more than run() does.
+static GCodeCompensator::Options defaultOptions()
+{
+    GCodeCompensator::Options options;
+    options.referenceZ = 0;
+    options.maximumSegmentLength = 0.5;
+    options.chordTolerance = 0.002;
+    return options;
 }
 static bool run(const QByteArray &program, QByteArrayList &output, QString &error,
                 const HeightMap &map = TestSupport::map(),
@@ -383,6 +403,211 @@ void TestCompensation::reject()
     QVERIFY(!run(program, output, error));
     QVERIFY(output.isEmpty());
     QVERIFY(!error.isEmpty());
+}
+void TestCompensation::sourceLinesMapping()
+{
+    const QByteArray program = "G21 G90\n(comment)\n\nG1 X4 Y0 F100\nG1 X4 Y4\n";
+    const auto options = defaultOptions();
+    QByteArrayList output;
+    QList<int> sourceLines;
+    QString error;
+    QVERIFY2(GCodeCompensator::transform(program, TestSupport::map(), TestSupport::snapshot(),
+                                         options, output, error, &sourceLines),
+             qPrintable(error));
+    QCOMPARE(sourceLines.size(), output.size());
+    int splitSegments = 0;
+    for (int i = 0; i < output.size(); ++i) {
+        const int source = sourceLines.at(i);
+        QVERIFY(source == 0 || (source >= 1 && source <= 5));
+        if (i == 0)
+            QCOMPARE(source, 0);
+        if (output.at(i).startsWith("G0 ") || output.at(i).startsWith("G1 ")) {
+            if (!output.at(i).contains('X'))
+                continue;
+            const double x = TestSupport::word(output.at(i), 'X');
+            const double y = TestSupport::word(output.at(i), 'Y');
+            if (x >= 0 && x <= 4 && y == 0) {
+                QCOMPARE(source, 4);
+                ++splitSegments;
+            } else if (x == 4 && y > 0) {
+                QCOMPARE(source, 5);
+            }
+        }
+    }
+    QVERIFY(splitSegments >= 2);
+}
+void TestCompensation::sourceLinesNeutral()
+{
+    const QByteArray program = "G21 G90\n(comment)\n\nG1 X4 Y0 F100\nG1 X4 Y4\n";
+    const auto options = defaultOptions();
+    QByteArrayList withSources;
+    QByteArrayList withoutSources;
+    QList<int> sourceLines;
+    QString error;
+    QVERIFY2(GCodeCompensator::transform(program, TestSupport::map(), TestSupport::snapshot(),
+                                         options, withSources, error, &sourceLines),
+             qPrintable(error));
+    QVERIFY2(GCodeCompensator::transform(program, TestSupport::map(), TestSupport::snapshot(),
+                                         options, withoutSources, error),
+             qPrintable(error));
+    QCOMPARE(withSources, withoutSources);
+}
+void TestCompensation::sourceLinesClearedOnFailure()
+{
+    const auto options = defaultOptions();
+    QByteArrayList output;
+    QList<int> sourceLines{ 7, 8 };
+    QString error;
+    QVERIFY(!GCodeCompensator::transform("G1X5F100", TestSupport::map(),
+                                         TestSupport::snapshot(), options, output, error,
+                                         &sourceLines));
+    QVERIFY(sourceLines.isEmpty());
+}
+void TestCompensation::startInsideMapTail()
+{
+    const auto state = TestSupport::snapshot({ { 10, 10, 5 } });
+    GCodeModalState start;
+    start.position = { 1, 1, 2 };
+    start.known = { true, true, true };
+    start.feed = 100;
+    start.motion = 1;
+    auto options = defaultOptions();
+    options.start = start;
+    QByteArrayList output;
+    QString error;
+    QVERIFY2(GCodeCompensator::transform("G1 X3 Y1\n", TestSupport::map(), state, options, output,
+                                         error),
+             qPrintable(error));
+    const auto path = moves(output);
+    QVERIFY(!path.isEmpty());
+    const auto last = path.last();
+    QCOMPARE(TestSupport::word(last, 'X'), 3.0);
+    QCOMPARE(TestSupport::word(last, 'Y'), 1.0);
+    options.start.reset();
+    output.clear();
+    error.clear();
+    QVERIFY(!GCodeCompensator::transform("G1 X3 Y1\n", TestSupport::map(), state, options, output,
+                                         error));
+}
+void TestCompensation::startModesInherited()
+{
+    GCodeModalState start;
+    start.position = { 1, 1, 2 };
+    start.known = { true, true, true };
+    start.feed = 254;
+    start.motion = 1;
+    start.inches = true;
+    start.relative = true;
+    auto options = defaultOptions();
+    options.start = start;
+    QByteArrayList output;
+    QString error;
+    QVERIFY2(GCodeCompensator::transform("G1 X0.04\n", TestSupport::map(),
+                                         TestSupport::snapshot(), options, output, error),
+             qPrintable(error));
+    const auto path = moves(output);
+    QVERIFY(!path.isEmpty());
+    QVERIFY(TestSupport::near(TestSupport::word(path.last(), 'X'), 2.016, 1e-6));
+}
+void TestCompensation::startInheritsArcPlane()
+{
+    GCodeModalState start;
+    start.position = { 1, 1, 2 };
+    start.known = { true, true, true };
+    start.feed = 100;
+    start.motion = 2; // G2
+    start.plane = 18; // XZ
+    auto options = defaultOptions();
+    options.start = start;
+    QByteArrayList output;
+    QString error;
+    QVERIFY2(GCodeCompensator::transform("X2 Z2 I0.5 K0\n", TestSupport::map(),
+                                         TestSupport::snapshot(), options, output, error),
+             qPrintable(error));
+    const auto path = moves(output);
+    QVERIFY(!path.isEmpty());
+    double minZ = TestSupport::word(path.first(), 'Z');
+    double maxZ = minZ;
+    const auto hasFeed = [](const QByteArray &line) { return line.contains("F100"); };
+    const bool inheritedFeed = std::any_of(output.cbegin(), output.cend(), hasFeed);
+    for (const auto &line : path) {
+        QVERIFY(TestSupport::near(TestSupport::word(line, 'Y', 1), 1, 1e-6));
+        const double z = TestSupport::word(line, 'Z');
+        minZ = std::min(minZ, z);
+        maxZ = std::max(maxZ, z);
+    }
+    QVERIFY(inheritedFeed);
+    QVERIFY(maxZ - minZ > 0.35);
+    QVERIFY(TestSupport::near(TestSupport::word(path.last(), 'X'), 2, 1e-6));
+}
+void TestCompensation::startOutsideMapRefused()
+{
+    GCodeModalState start;
+    start.position = { 10, 10, 2 };
+    start.known = { true, true, true };
+    start.feed = 100;
+    start.motion = 1;
+    auto options = defaultOptions();
+    options.start = start;
+    QByteArrayList output{ "previous" };
+    QString error;
+    QVERIFY(!GCodeCompensator::transform("G1 X3 Y1\n", TestSupport::map(),
+                                         TestSupport::snapshot(), options, output, error));
+    QVERIFY(output.isEmpty());
+    QVERIFY(!error.isEmpty());
+}
+void TestCompensation::startUnknownAxisRefused()
+{
+    GCodeModalState start;
+    start.position = { 1, 1, 2 };
+    start.known = { true, false, true };
+    start.feed = 100;
+    start.motion = 1;
+    auto options = defaultOptions();
+    options.start = start;
+    QByteArrayList output{ "previous" };
+    QString error;
+    QVERIFY(!GCodeCompensator::transform("G1 X3 Y1\n", TestSupport::map(),
+                                         TestSupport::snapshot(), options, output, error));
+    QVERIFY(output.isEmpty());
+    QVERIFY(!error.isEmpty());
+}
+void TestCompensation::tailMatchesFullRun()
+{
+    const QByteArray program = "G21 G90\nG0 X0 Y0 Z1\nG1 Z-0.1 F100\nG1 X4 Y0\nG1 X4 Y4\n";
+    const QByteArray tail = "G1 X4 Y0\nG1 X4 Y4\n";
+    auto options = defaultOptions();
+    QByteArrayList full;
+    QList<int> fullLines;
+    QString error;
+    QVERIFY2(GCodeCompensator::transform(program, TestSupport::map(), TestSupport::snapshot(),
+                                         options, full, error, &fullLines),
+             qPrintable(error));
+    GCodeModalState start;
+    start.position = { 0, 0, -0.1 };
+    start.known = { true, true, true };
+    start.feed = 100;
+    start.motion = 1;
+    options.start = start;
+    QByteArrayList tailOutput;
+    QList<int> tailLines;
+    QVERIFY2(GCodeCompensator::transform(tail, TestSupport::map(), TestSupport::snapshot(),
+                                         options, tailOutput, error, &tailLines),
+             qPrintable(error));
+    QByteArrayList fullTail;
+    for (int i = 0; i < full.size() && i < fullLines.size(); ++i) {
+        if (fullLines.at(i) >= 4)
+            fullTail.append(full.at(i));
+    }
+    const auto expected = moves(fullTail);
+    const auto actual = moves(tailOutput);
+    QVERIFY(!expected.isEmpty());
+    QCOMPARE(actual.size(), expected.size());
+    for (int i = 0; i < actual.size() && i < expected.size(); ++i) {
+        for (const char axis : { 'X', 'Y', 'Z' })
+            QVERIFY(TestSupport::near(TestSupport::word(actual.at(i), axis),
+                                      TestSupport::word(expected.at(i), axis), 1e-9));
+    }
 }
 QTEST_APPLESS_MAIN(TestCompensation)
 #include "test_compensation.moc"

@@ -41,6 +41,10 @@ Popup {
     readonly property int totalLines: job.ready ? job.statistics.lines : 0
     // The line last jumped to, marked in the list; 0 for none.
     property int markedLine: 0
+    // Job recovery: the recovery dialog asked for a line; Use this line answers linePicked().
+    property bool pickingLine: false
+    signal linePicked(int line)
+    signal startFromLineRequested(int line)
     modal: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     onClosed: {
@@ -48,6 +52,7 @@ Popup {
         filterField.text = ""
         lineField.text = ""
         root.markedLine = 0
+        root.pickingLine = false
         root.job.releaseLines()
     }
     // A rescan (another file, or this one changed) renumbers the lines.
@@ -201,6 +206,22 @@ Popup {
                 text: qsTr("of %1").arg(Number(root.totalLines).toLocaleString(Qt.locale(), 'f', 0))
             }
             Item { Layout.fillWidth: true }
+            // The marked line: back to the recovery dialog that asked for it, or a new
+            // start from it.
+            Button {
+                objectName: "startFromThisLineItem"
+                text: root.pickingLine ? qsTr("Use this line") : qsTr("Start from this line…")
+                enabled: root.markedLine > 0 && (root.pickingLine || !GrblEngine.busy)
+                onClicked: {
+                    const line = root.markedLine
+                    const picking = root.pickingLine
+                    root.close()
+                    if (picking)
+                        root.linePicked(line)
+                    else
+                        root.startFromLineRequested(line)
+                }
+            }
             Button {
                 objectName: "jobFileCloseButton"
                 text: qsTr("Close")

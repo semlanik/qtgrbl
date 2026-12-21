@@ -760,7 +760,7 @@ void TestProbingIntegration::refusedStartKeepsActiveJob()
     m_engine->setFilePath(QUrl::fromLocalFile(first).toString());
     m_engine->start();
     QVERIFY(m_engine->busy());
-    backend()->startFile(second, 1.0);
+    backend()->startFile(second, 1.0, QtGrbl::JobStart{ });
     QCOMPARE(m_engine->error(), QString("An operation is already active"));
     QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 5000);
     QVERIFY(m_fake->commands.contains("G1X2Y1F120"));

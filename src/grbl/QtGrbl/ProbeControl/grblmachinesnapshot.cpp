@@ -157,6 +157,16 @@ bool MachineSnapshot::consume(const QByteArray &response, QString *error)
             flag = true;
             return true;
         };
+        // Every system's line, for withFrame() (job recovery design §6.7).
+        if (const auto colon = line.indexOf(':'); line.startsWith("[G5") && colon > 1) {
+            const auto system = Numeric::wcsFromWord(QByteArrayView(line).sliced(1, colon - 1));
+            const int index = system ? wcsIndex(*system) : -1;
+            if (index >= 0
+                && !readVector(line.left(colon + 1), wcsOffsets[index], wcsKnown[index])) {
+                return fail(QT_TRANSLATE_NOOP("MachineSnapshot",
+                                              "Invalid work coordinate parameters"));
+            }
+        }
         if (!readVector(wcsPrefix, m_wcsValue, m_wcs) || !readVector("[G92:", m_g92Value, m_g92))
             return fail(QT_TRANSLATE_NOOP("MachineSnapshot", "Invalid work coordinate parameters"));
         if (line.startsWith("[TLO:")) {
@@ -254,5 +264,38 @@ QByteArray MachineSnapshot::restoreModes() const
     if (hasFeed)
         line += " F" + feedText;
     return line;
+}
+
+int MachineSnapshot::wcsIndex(int coordinateSystem)
+{
+    if (coordinateSystem >= 54 && coordinateSystem <= 59)
+        return coordinateSystem - 54;
+    if (coordinateSystem >= 591 && coordinateSystem <= 593)
+        return coordinateSystem - 591 + 6;
+    return -1;
+}
+
+MachineSnapshot MachineSnapshot::withFrame(int system, const Numeric::Position &g92,
+                                           double tlo) const
+{
+    MachineSnapshot result = *this;
+    const int index = wcsIndex(system);
+    if (index < 0 || !wcsKnown[index] || !Numeric::finite(g92) || !std::isfinite(tlo)) {
+        result.m_invalid = true;
+        return result;
+    }
+    for (int axis = 0; axis < 3; ++axis) {
+        const double machinePosition = machine(axis);
+        result.offset[axis] = wcsOffsets[index][axis] + g92[axis] + (axis == 2 ? tlo : 0);
+        result.position[axis] = machinePosition - result.offset[axis];
+    }
+    result.coordinateSystem = system;
+    result.toolLengthOffset = tlo;
+    result.m_wcsValue = wcsOffsets[index];
+    result.m_g92Value = g92;
+    result.m_tloValue = tlo;
+    if (!Numeric::finite(result.offset) || !Numeric::finite(result.position))
+        result.m_invalid = true;
+    return result;
 }
 } // namespace QtGrbl

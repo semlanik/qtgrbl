@@ -31,6 +31,8 @@
 #include <QRectF>
 #include <QtNumeric>
 
+#include <cmath>
+
 namespace QtGrbl {
 
 // The scan re-probes the Find Z 0 spot first and aborts if it reads further
@@ -46,6 +48,18 @@ struct ProbeZeroReference
     double machineZ = 0;
     QPointF machineXY;
 };
+
+// Whether a map made from the zero mapZero can be re-bound to the zero found (job recovery
+// design 2026-12-20 §5.8): found in the same coordinate system, at a machine XY within
+// ProbeZeroCheckTolerance of mapZero's. Machine Z is free: that is what re-binding changes.
+inline bool probeZeroRebindable(const ProbeZeroReference &found,
+                                const ProbeZeroReference &mapZero)
+{
+    return found.coordinateSystem == mapZero.coordinateSystem
+        && std::hypot(found.machineXY.x() - mapZero.machineXY.x(),
+                      found.machineXY.y() - mapZero.machineXY.y())
+        <= ProbeZeroCheckTolerance;
+}
 
 // The probing configuration a session runs with: GrblProbeController's
 // values, copied when the operation starts.

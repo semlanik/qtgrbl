@@ -45,6 +45,8 @@ BlueprintPanel {
     // selection while busy).
     property int activity: GrblEngine.activity
     property string jobPath: GrblEngine.filePath
+    // > 1 while a job resumed from that line runs.
+    property int runningFromLine: GrblEngine.recovery.runningFromLine
     property int elapsedSeconds: GrblEngine.elapsedSeconds
     property real remainingSeconds: GrblEngine.remainingSeconds
     readonly property string timeText: !(remainingSeconds >= 0)
@@ -60,7 +62,10 @@ BlueprintPanel {
     readonly property string activityText: {
         switch (root.activity) {
         case GrblActivity.Job:
-            return qsTr("Running %1").arg(root.jobPath.split("/").pop())
+            return root.runningFromLine > 1
+                    ? qsTr("Running %1 (from line %2)").arg(root.jobPath.split("/").pop())
+                      .arg(root.runningFromLine)
+                    : qsTr("Running %1").arg(root.jobPath.split("/").pop())
         case GrblActivity.ProbeGrid:
             return qsTr("Probing the height map grid")
         case GrblActivity.FindZero:

@@ -34,6 +34,7 @@
 
 
 #include "JobControl/grbljobfile.h"
+#include "JobControl/grbljobrecovery.h"
 #include "JogControl/grbljogcontroller.h"
 #include "JogControl/grblpositionlist.h"
 #include "JogControl/grblpositiontravel.h"
@@ -56,6 +57,8 @@ class GrblEngine : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QtGrbl::GrblProbeController *probe READ probe CONSTANT)
+    // Job recovery (design 2026-12-20 §5.7).
+    Q_PROPERTY(QtGrbl::GrblJobRecovery *recovery READ recovery CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QtGrbl::GrblActivity::Activity activity READ activity NOTIFY busyChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
@@ -73,6 +76,10 @@ class GrblEngine : public QObject
     Q_PROPERTY(QtGrbl::GrblJogController *jog READ jog CONSTANT)
     Q_PROPERTY(QtGrbl::GrblPositionList *positions READ positions CONSTANT)
     Q_PROPERTY(bool homed READ homed NOTIFY homedChanged)
+    // Homing is enabled ($22 as the dialect reads it); the job-recovery dialog's homing gate.
+    Q_PROPERTY(bool homingEnabled READ homingEnabled NOTIFY homingEnabledChanged)
+    // Laser mode ($32=1) as the controller last reported it; false while unknown.
+    Q_PROPERTY(bool laserMode READ laserMode NOTIFY laserModeChanged)
     // The X, Y and Z max rates, mm/min; 0 while unknown.
     Q_PROPERTY(QList<double> maxRates READ maxRates NOTIFY maxRatesChanged)
     // Changes whenever travelError() may answer differently: bind to it.
@@ -104,6 +111,9 @@ public:
     // The backend's MachineParameters: max rates, travel inputs, jog limits and feed.
     void setParameters(const QtGrbl::MachineParameters &parameters);
     Q_INVOKABLE void start();
+    // The selected file with these start options (a resume or a recovery, design 2026-12-20).
+    void startFrom(const QtGrbl::JobStart &start);
+    GrblJobRecovery *recovery() const { return m_recovery.get(); }
     Q_INVOKABLE void startProbing();
     // Probes down at the current XY and sets the active WCS's Z zero there
     // (GrblProbeSession::beginFindZero()).
@@ -174,12 +184,16 @@ public:
     // the position; homing is enabled.
     bool homed() const { return m_homed; }
     bool homingEnabled() const { return m_homingEnabled; }
+    bool laserMode() const;
 
     Q_INVOKABLE void resetState();
     // Before the application quits: the backend leaves a moving machine safe
     // and closes the port (MachineBackend::shutdown()). Waits for it when it
     // runs in another thread.
     void shutdown();
+    // After the backend has shut down (MachineBackendHost::shutdown(), shutdown()): the
+    // facades' own last work, the recovery checkpoint's final write.
+    void shutdownFacade();
 
     Q_INVOKABLE void applySettings();
     Q_INVOKABLE void saveSettings(const QUrl &fileUrl) const;
@@ -195,6 +209,8 @@ signals:
     void operationCompleted();
     void filePathChanged();
     void homedChanged();
+    void homingEnabledChanged();
+    void laserModeChanged();
     void travelInputsChanged();
     void maxRatesChanged();
     void identifiedChanged();
@@ -220,6 +236,10 @@ private:
     void newTravelRevision();
     void setError(const QString &error);
     QString automaticMapPath() const;
+    // The recovery facade's inputs and outputs that do not come from the backend.
+    void connectRecovery();
+    // The last reported position, in mm, to the job recovery.
+    void reportRecoveryPosition();
     // mm per reported unit.
     double reportScale() const;
     // ProbeSettings::ceilingZ for Find Z 0's retract: NaN unless homed.
@@ -260,6 +280,7 @@ private:
     bool m_homingEnabled = false;
     int m_travelRevision = 0;
     std::unique_ptr<GrblProbeController> m_probe;
+    std::unique_ptr<GrblJobRecovery> m_recovery;
 
     // The selected job, absolute; empty when none.
     QString m_filePath;

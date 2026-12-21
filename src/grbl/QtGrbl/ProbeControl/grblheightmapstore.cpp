@@ -57,7 +57,7 @@ bool saveHeightMap(const QString &path, const StoredHeightMap &stored, QString *
             heights.append(map.value(column, row));
     for (double value : stored.context.offset)
         offset.append(value);
-    const QJsonObject data{
+    QJsonObject data{
         { "version",          1                                },
         { "units",            "mm"                             },
         { "columns",          size.columns                     },
@@ -72,6 +72,15 @@ bool saveHeightMap(const QString &path, const StoredHeightMap &stored, QString *
         { "reportScale",      stored.context.reportScale       },
         { "heights",          heights                          }
     };
+    if (stored.zero) {
+        const auto &zero = *stored.zero;
+        data.insert("zero", QJsonObject{
+            { "coordinateSystem", zero.coordinateSystem },
+            { "machineZ",         zero.machineZ         },
+            { "machineX",         zero.machineXY.x()    },
+            { "machineY",         zero.machineXY.y()    }
+        });
+    }
     QSaveFile file(path);
     const auto bytes = QJsonDocument(data).toJson();
     if (!file.open(QFile::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
@@ -94,26 +103,30 @@ bool loadHeightMap(const QString &path, StoredHeightMap *stored, QString *error)
     QJsonParseError parseError;
     const auto document = QJsonDocument::fromJson(file.readAll(), &parseError);
     const auto data = document.object();
-    auto number = [&](const char *key) {
-        const auto v = data.value(key);
+    auto numberIn = [](const QJsonObject &object, const char *key) {
+        const auto v = object.value(key);
         return v.isDouble() ? v.toDouble() : std::numeric_limits<double>::quiet_NaN();
     };
+    auto number = [&](const char *key) { return numberIn(data, key); };
     auto invalid = [&] {
         *error = translated(QT_TRANSLATE_NOOP("QtGrbl::GrblProbeController",
                                               "Invalid/incomplete height-map file"));
         return false;
     };
-    const double columns = number("columns");
-    const double rows = number("rows");
     // 54-59, or 591-593 for G59.1-G59.3 (grblHAL), as MachineSnapshot keeps it: a system
     // Numeric::wcsWord() has a word for. The range check comes first so the cast is defined.
+    auto validWcs = [](double v) {
+        return std::isfinite(v) && std::floor(v) == v && v >= 54 && v <= 593
+               && !Numeric::wcsWord(int(v)).isEmpty();
+    };
+    const double columns = number("columns");
+    const double rows = number("rows");
     const double wcs = number("coordinateSystem");
     if (parseError.error != QJsonParseError::NoError || !document.isObject()
         || number("version") != 1 || data.value("units") != "mm" || !std::isfinite(columns)
         || !std::isfinite(rows) || columns < 2 || rows < 2 || columns > HeightMap::MaximumVertices
         || rows > HeightMap::MaximumVertices || std::floor(columns) != columns
-        || std::floor(rows) != rows || !std::isfinite(wcs) || std::floor(wcs) != wcs
-        || wcs < 54 || wcs > 593 || Numeric::wcsWord(int(wcs)).isEmpty())
+        || std::floor(rows) != rows || !validWcs(wcs))
         return invalid();
     HeightMap candidate;
     if (!candidate.setRect({ number("x"), number("y"), number("width"), number("height") })
@@ -137,6 +150,21 @@ bool loadHeightMap(const QString &path, StoredHeightMap *stored, QString *error)
             return invalid();
         context.offset[i] = offset[i].toDouble();
     }
+    std::optional<ProbeZeroReference> zero;
+    if (data.contains("zero")) {
+        const auto value = data.value("zero");
+        if (!value.isObject())
+            return invalid();
+        const auto object = value.toObject();
+        const double coordinateSystem = numberIn(object, "coordinateSystem");
+        const double machineZ = numberIn(object, "machineZ");
+        const double machineX = numberIn(object, "machineX");
+        const double machineY = numberIn(object, "machineY");
+        if (!validWcs(coordinateSystem) || Numeric::format(machineZ).isEmpty()
+            || Numeric::format(machineX).isEmpty() || Numeric::format(machineY).isEmpty())
+            return invalid();
+        zero = ProbeZeroReference{ int(coordinateSystem), machineZ, { machineX, machineY } };
+    }
     for (int i = 0; i < heights.size(); ++i)
         if (!heights[i].isDouble() || Numeric::format(heights[i].toDouble()).isEmpty()
             || !candidate.setVertexHeight(i % int(columns), i / int(columns),
@@ -147,6 +175,7 @@ bool loadHeightMap(const QString &path, StoredHeightMap *stored, QString *error)
     stored->map = std::move(candidate);
     stored->context = context;
     stored->referenceZ = reference;
+    stored->zero = zero;
     return true;
 }
 

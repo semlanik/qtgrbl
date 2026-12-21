@@ -10,6 +10,7 @@ qt_add_qml_module(QtGrbl
         JogControl/PositionsView.qml
         JobControl/JobView.qml
         JobControl/JobFileDialog.qml
+        JobControl/JobRecoveryDialog.qml
         GCodeStateView.qml
         OperationView.qml
         ConsoleOutput.qml
@@ -42,6 +43,9 @@ qt_add_qml_module(QtGrbl
         JogControl/grblpositionlist.cpp JogControl/grblpositionlist.h
         JobControl/grblgcodestatistics.cpp JobControl/grblgcodestatistics.h
         JobControl/grbljobfile.cpp JobControl/grbljobfile.h
+        JobControl/grbljobcheckpoint.cpp JobControl/grbljobcheckpoint.h
+        JobControl/grbljobrecovery.cpp JobControl/grbljobrecovery.h
+        JobControl/grbljobresume.cpp JobControl/grbljobresume.h
         grblserial.cpp grblserial.h
         grblconnection.cpp grblconnection.h
         grblresponse.h

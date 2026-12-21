@@ -32,11 +32,15 @@
 #include "qtgrblcommon.h"
 
 #include <QByteArray>
+#include <QFlags>
 #include <QList>
 #include <QStringList>
+#include <QVarLengthArray>
 #include <QtQmlIntegration>
 
+#include <array>
 #include <atomic>
+#include <optional>
 
 class QIODevice;
 
@@ -197,6 +201,78 @@ public:
     static qint64 maximumCommands();
 };
 
+// The modal state after the lines added so far, as GRBL would hold it (job recovery
+// design 2026-12-20 §5.4). Positions are work mm in coordinateSystem.
+struct GCodeModalState
+{
+    int motion = 0; // 0, 1, 2, 3, 80, 382..385 (tenths for G38.x); -1 unmodelled
+    int plane = 17;
+    bool inches = false;
+    bool relative = false;
+    bool inverseTime = false;
+    double feed = 0; // mm/min under G94; 0 none yet
+    int coordinateSystem = 54; // 54..59, 591..593
+    int spindle = 5; // 3, 4 or 5
+    double spindleSpeed = 0; // The last S, kept across M5.
+    bool mist = false;
+    bool flood = false;
+    int tool = -1; // The last T; -1 none.
+    Numeric::Position position{ };
+    // Whether position[axis] is anchored: see setUnanchoredStart().
+    std::array<bool, 3> known{ true, true, true };
+    // The file's own frame changes, relative to the frame the job started with:
+    Numeric::Position g92Delta{ }; // Added to the start G92 (G92 on known axes).
+    std::array<bool, 3> g92Absolute{ }; // G92.1 or G92 made the axis's G92 g92Delta itself.
+    std::optional<double> tlo; // G43.1 Z / G49 seen: the TLO is this (mm).
+    bool frameUnknown = false; // G10 on the active WCS, G92 on an unknown axis, G43, G51.
+    bool programEnded = false; // M2 or M30 seen.
+};
+
+// The move of the last line passed to GCodeStatisticsBuilder::addLine().
+struct GCodeMove
+{
+    enum Kind : uint8_t { None, Rapid, Linear, Arc, Probe, Other };
+    Kind kind = None;
+    Numeric::Position from{ };
+    Numeric::Position to{ };
+    Numeric::Position centre{ }; // Arcs: work mm.
+    int plane = 17;
+    bool clockwise = true;
+    bool known = false; // from and to are anchored on every axis.
+};
+
+// Frame, tool or machine changes of the last line, which a resumed job would skip.
+enum class GCodeSideEffect : quint16 {
+    None = 0,
+    OriginSet = 1, // G92, G92.1
+    OffsetWrite = 2, // G10
+    ToolLength = 4, // G43.1, G49; grblHAL G43
+    StoredMove = 8, // G28, G30, G28.1, G30.1
+    MachineMove = 16, // G53
+    Probe = 32, // G38.x
+    System = 64, // $ lines
+    ToolChange = 128, // M6
+    WcsChange = 256, // G54..G59.3 selecting another system
+    Unmodelled = 512, // grblHAL canned cycles
+    Scaling = 1024, // grblHAL G51
+};
+Q_DECLARE_FLAGS(GCodeSideEffects, GCodeSideEffect)
+Q_DECLARE_OPERATORS_FOR_FLAGS(GCodeSideEffects)
+
+struct GCodeWord
+{
+    char letter = 0; // 'A'-'Z'
+    double value = 0;
+};
+using GCodeWords = QVarLengthArray<GCodeWord, 16>;
+// GRBL's split of a line into words: protocol.c drops spaces, control characters and '/'
+// and upper-cases letters; gcode.c wants a letter and a finite number for every word.
+// False when GRBL would refuse the line for that (words then holds those before it).
+bool splitGCodeWords(QByteArrayView line, GCodeWords &words);
+// A G or M number times ten (G38.2 is 382), or -1 for one GRBL refuses: out of range, or
+// with more than one decimal (gcode.c reads the mantissa in hundredths, whole tenths only).
+int gcodeTenths(double value);
+
 // Collects GCodeStatistics from raw lines, one at a time.
 class GCodeStatisticsBuilder
 {
@@ -215,6 +291,14 @@ public:
     // non-motion lines. Reset at the start of every addLine().
     double lastLineSeconds() const { return m_lastLineSeconds; }
     const GCodeStatistics &statistics() const { return m_statistics; }
+    // Job recovery (design 2026-12-20 §5.4).
+    const GCodeModalState &modal() const { return m_modal; }
+    // Reset at the start of every addLine().
+    const GCodeMove &lastMove() const { return m_lastMove; }
+    GCodeSideEffects lastSideEffects() const { return m_lastSideEffects; }
+    // Starts from GRBL's reset defaults in coordinateSystem with every axis unknown, as a
+    // resumed job must (setStart() marks all axes known).
+    void setUnanchoredStart(int coordinateSystem);
 
 private:
     // Unmodelled: a motion mode the rules accept but the statistics do not follow
@@ -227,15 +311,13 @@ private:
     GCodeStatistics m_statistics;
     Motion m_motion = Motion::Rapid; // GRBL starts in G0.
     int m_plane = 0; // 0 = G17 (XY), 1 = G18 (XZ), 2 = G19 (YZ).
-    bool m_relative = false;
-    bool m_inches = false;
-    bool m_inverseTime = false; // G93
     bool m_clockwise = true; // G2, or G3 when false.
-    double m_position[3] = { 0, 0, 0 };
-    double m_feed = 0; // Modal F, mm/min; 0 until the first F under G94.
     Numeric::Position m_rapidRates{ }; // mm/min per axis; 0 keeps rapids at 0 s.
     double m_lastLineSeconds = 0;
     QtGrbl::JobRules m_rules = grbl11JobRules();
+    GCodeModalState m_modal;
+    GCodeMove m_lastMove;
+    GCodeSideEffects m_lastSideEffects;
 };
 
 } // namespace QtGrbl

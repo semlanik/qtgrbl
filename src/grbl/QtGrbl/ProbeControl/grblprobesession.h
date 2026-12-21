@@ -67,6 +67,16 @@ public:
     // The position or the offsets may have changed: disconnect, reboot,
     // homing, an alarm that loses position.
     void forgetZero() override;
+    void rebindCompensation(const QtGrbl::StoredHeightMap &map) override;
+    // At a job start (GrblFamilyBackend::prepareJob()), instead of compensationMatches():
+    // true when compensating and the map matches context; with a pending re-bind, adopts
+    // context's $#-reported Z offset when WCS, report scale and X/Y offsets match and the Z
+    // offset is within positionTolerance(2) of the zero's machineZ (design §5.8), then
+    // emits compensationRebound() and rebindPendingChanged(false).
+    bool matchCompensation(const MachineSnapshot &context);
+    // A re-bind waits for the next job start (GrblFamilyBackend::prepareJob()).
+    bool rebindPending() const { return m_rebindPending; }
+    const ProbeZeroReference &zeroReference() const { return m_zeroReference; }
 
     // The map jobs are compensated with, while compensating().
     bool compensating() const { return m_compensating; }
@@ -136,6 +146,8 @@ private:
     bool accessoriesOff(const MachineSnapshot &context);
     void setSamples(int samples);
     void setSession(Session session);
+    // Drops a pending re-bind (rebindPendingChanged(false) when there was one).
+    void dropRebind();
     void zeroFinished(); // Advances Find Z 0 after an ok.
     void requestZeroProbe(); // Find Z 0's G38.2, from where it starts.
     bool zeroContact(const QByteArray &line);
@@ -179,6 +191,7 @@ private:
     QTimer m_timeout;
     StoredHeightMap m_compensation;
     bool m_compensating = false;
+    bool m_rebindPending = false;
 };
 
 } // namespace QtGrbl

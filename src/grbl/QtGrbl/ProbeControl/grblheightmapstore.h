@@ -27,8 +27,11 @@
 
 #include "grblheightmap.h"
 #include "grblmachinesnapshot.h"
+#include "grblprobetypes.h"
 
 #include <QString>
+
+#include <optional>
 
 namespace QtGrbl {
 
@@ -39,6 +42,11 @@ struct StoredHeightMap
     HeightMap map;
     MachineSnapshot context; // Only coordinateSystem, reportScale and offset.
     double referenceZ = 0;
+    // The Find Z 0 the scan checked (job recovery design 2026-12-20 §5.8): a map can be
+    // re-bound to a new zero found at the same XY. Unset in maps saved before it. JSON: an
+    // optional top-level "zero" object {"coordinateSystem": int, "machineZ": number,
+    // "machineX": number, "machineY": number} (mm, finite); absent when unset.
+    std::optional<ProbeZeroReference> zero;
 };
 
 // Writes the map as versioned JSON through QSaveFile: a failed write leaves an

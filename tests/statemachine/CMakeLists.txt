@@ -32,3 +32,11 @@ qt_add_resources(test_statemachine state_test_i18n
     BASE "${CMAKE_CURRENT_BINARY_DIR}"
     FILES ${state_test_qm_files}
 )
+
+# Job recovery UI (design 2026-12-20 §6.3, §6.4): a QQmlEngine of its own.
+add_executable(test_recoveryui test_recoveryui.cpp)
+target_include_directories(test_recoveryui PRIVATE "${CMAKE_SOURCE_DIR}/src/policystatemachine"
+    "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_link_libraries(test_recoveryui PRIVATE QtGrbl QtGrblCommon PolicyStateMachine Qt6::Test Qt6::Quick)
+add_test(NAME recoveryui COMMAND test_recoveryui)
+set_tests_properties(recoveryui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

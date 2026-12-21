@@ -248,6 +248,40 @@ minimize, maximize/restore and close at the top right, the top grid row
 handles resize it while not maximized. Side panel groups other than the two
 boxed views carry a `BlueprintSection` heading.
 
+## Job recovery
+
+`GrblEngine.recovery` (`GrblJobRecovery`, `JobControl/grbljobrecovery.*`, GUI
+thread) keeps the checkpoint of the running or last interrupted job in
+`AppDataLocation/job-checkpoint.json` (`grbljobcheckpoint.*`: versioned JSON via
+`QSaveFile`, file size/mtime/SHA-256, start frame, compensation, last
+acknowledged and safe resume lines, stop position). It follows the backend's job
+signals only: `jobStarted` writes a `running` checkpoint, line updates are
+written at most every 2 s, an interruption writes at once, completion removes
+it, and `GrblEngine` shutdown flushes it. A `running` checkpoint found at startup
+is a `HostLost` interruption. Planning (`preview()`), the nearest-move search
+(stop or current position, one candidate per Z level; a checkpoint's current
+position is the machine position in the job's start frame, since a stop's reset selects
+G54; the stop position is searched in the frame of the line acknowledged when it was
+reported, among moves of that same frame, and not at all when the next command changes the
+frame or no source line of a recovery (any start line) was acknowledged yet) and file hashing run on
+its own one-thread pool with generation counters and cancel flags; `start()`
+re-checks the file (again whenever its size or time changed) and emits
+`startRequested`, which the engine turns into
+`startFrom()`. Nothing starts automatically.
+
+`JobView` shows an "Interrupted" strip (Recover…, Discard) while
+`recovery.available`, and *Start from…* (not busy, file ready; the dialog
+lists what blocks a start). `JobRecoveryDialog`
+(modal) shows the stop, blockers (not connected/idle, homing needed, file
+missing or changed, compensation off, map needing re-bind), the line (suggested,
+previous retract, picked in `JobFileDialog` via `pickingLine`, or nearest),
+safe Z, approach margin, plunge feed, spin-up and the `M0` pause, the plan's
+warnings and the laser-mode (`$32=1`) warning; its Start follows `StatePolicy`
+"idle". `JobFileDialog`'s *Start from this line…* opens it in from-line mode.
+`OperationView` shows "Running %1 (from line %2)". Tests:
+`tests/jobrecovery/`, `tests/transport/test_job_recovery_integration.cpp`,
+`tests/statemachine/test_recoveryui.cpp`.
+
 ## Jogging
 
 `JogControl/grbljogcontroller.{h,cpp}` builds `JogRequest`s (Interactive kind),

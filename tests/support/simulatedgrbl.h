@@ -29,6 +29,7 @@
 #include <QMap>
 #include <QObject>
 #include <QSocketNotifier>
+#include <cctype>
 #include <fcntl.h>
 #include <limits>
 #include <memory>
@@ -97,6 +98,8 @@ public:
         injectedState.clear();
         pending.clear();
         heldLines.clear();
+        if (trackOffsets)
+            resetFrame(); // gc_init() at power-up, too.
         reply(banner());
     }
     // An alarm the controller raises by itself: the ALARM line, then Alarm reports
@@ -174,6 +177,22 @@ public:
     bool inches = false;
     // More $$ lines, e.g. the max rates $110-$112.
     QByteArray settings;
+    // The work frame (job recovery tests). position is the work position in it; the
+    // defaults reproduce the fixed G54 frame (10, -20, 30) every older test assumes.
+    // wcsOffsets: the $# lines, by WCS (54..59, 591..593); activeWcs: $G's and the WCO's.
+    QMap<int, QtGrbl::Numeric::Position> wcsOffsets{ { 54, { 10, -20, 30 } } };
+    int activeWcs = 54;
+    QtGrbl::Numeric::Position g92{ };
+    double tlo = 0;
+    // Off: G10, G92, G92.1, G43.1, G49 and G54..G59 lines are only acknowledged, as before.
+    // On: they change the frame as GRBL does (gcode.c), keeping the machine position, and a
+    // reset clears G92, TLO and selects G54 (gc_init()).
+    bool trackOffsets = false;
+    QtGrbl::Numeric::Position wco() const
+    {
+        const auto wcs = wcsOffsets.value(activeWcs);
+        return { wcs[0] + g92[0], wcs[1] + g92[1], wcs[2] + g92[2] + tlo };
+    }
     // Appended to every status report before '>', e.g. "|Ov:100,100,100|A:F".
     QByteArray statusExtra;
     // With an injectedState, answer $$, $G, $# and $I as GRBL 1.1h does in that state
@@ -197,6 +216,8 @@ private:
                     transcript.append(QByteArray(1, c));
                     ++resetCount;
                     held = false;
+                    if (trackOffsets)
+                        resetFrame();
                     pending.clear();
                     injectedState.clear();
                     heldLines.clear();
@@ -244,10 +265,11 @@ private:
     QByteArray reported(double mm) const { return TestSupport::number(inches ? mm / 25.4 : mm); }
     QByteArray statusLine(const QByteArray &state) const
     {
-        return "<" + state + "|MPos:" + reported(position[0] + 10) + ","
-            + reported(position[1] - 20) + "," + reported(position[2] + 30) + extraAxes()
-            + "|WCO:" + reported(10) + "," + reported(-20) + "," + reported(30) + extraAxes()
-            + "|FS:0,0" + statusExtra + ">\r\n";
+        const auto offset = wco();
+        return "<" + state + "|MPos:" + reported(position[0] + offset[0]) + ","
+            + reported(position[1] + offset[1]) + "," + reported(position[2] + offset[2])
+            + extraAxes() + "|WCO:" + reported(offset[0]) + "," + reported(offset[1]) + ","
+            + reported(offset[2]) + extraAxes() + "|FS:0,0" + statusExtra + ">\r\n";
     }
     // ",0" for each axis after Z.
     QByteArray extraAxes() const { return QByteArray(",0").repeated(qMax(0, axes - 3)); }
@@ -348,11 +370,21 @@ private:
         } else if (line == "$G") {
             // grblHAL below compatibility level 10 adds G49, G98 and G50 words (research).
             const QByteArray extra = dialect == Dialect::GrblHal ? "G49 G98 G50 " : "";
-            reply("[GC:G0 G54 G17 G21 G90 G94 " + extra + accessories + " T0 F120 S0]\r\nok\r\n");
+            reply("[GC:G0 " + QtGrbl::Numeric::wcsWord(activeWcs) + " G17 G21 G90 G94 " + extra
+                  + accessories + " T0 F120 S0]\r\nok\r\n");
         } else if (line == "$#") {
-            reply("[G54:" + reported(10) + "," + reported(-20) + "," + reported(30) + extraAxes()
-                  + "]\r\n[G92:0,0,0" + extraAxes() + "]\r\n[TLO:0]\r\n[PRB:0,0,0" + extraAxes()
-                  + ":0]\r\nok\r\n");
+            QByteArray frames;
+            for (auto it = wcsOffsets.cbegin(); it != wcsOffsets.cend(); ++it) {
+                frames += "[" + QtGrbl::Numeric::wcsWord(it.key()) + ":" + reported(it.value()[0])
+                    + "," + reported(it.value()[1]) + "," + reported(it.value()[2]) + extraAxes()
+                    + "]\r\n";
+            }
+            const QByteArray g92Line = g92 == QtGrbl::Numeric::Position{ }
+                    ? "0,0,0"
+                    : reported(g92[0]) + "," + reported(g92[1]) + "," + reported(g92[2]);
+            const QByteArray tloLine = tlo == 0 ? "0" : reported(tlo);
+            reply(frames + "[G92:" + g92Line + extraAxes() + "]\r\n[TLO:" + tloLine
+                  + "]\r\n[PRB:0,0,0" + extraAxes() + ":0]\r\nok\r\n");
         } else if (line == "$I") {
             if (identifyError != 0)
                 reply("error:" + QByteArray::number(identifyError) + "\r\n");
@@ -374,28 +406,28 @@ private:
         } else if (line.startsWith("G91 G38.2")) {
             ++probes;
             ++zeroProbes;
-            const double start = position[2] + 30;
+            const double start = position[2] + wco()[2];
             const double target = start + TestSupport::word(line, 'Z');
-            const auto machineXY = TestSupport::number(position[0] + 10) + ","
-                + TestSupport::number(position[1] - 20) + ",";
+            const auto machineXY = TestSupport::number(position[0] + wco()[0]) + ","
+                + TestSupport::number(position[1] + wco()[1]) + ",";
             if (probeTouching) {
                 reply("ALARM:4\r\n");
                 return;
             }
             if (target > surfaceMz) {
-                position[2] = target - 30;
+                position[2] = target - wco()[2];
                 // motion_control.c reports the alarm before the probe result.
                 reply("ALARM:5\r\n[PRB:" + machineXY + TestSupport::number(target) + extraAxes()
                       + ":0]\r\n");
                 return;
             }
-            position[2] = surfaceMz - 30 - 0.05; // Stops a little past the contact.
+            position[2] = surfaceMz - wco()[2] - 0.05; // Stops a little past the contact.
             reply("[PRB:" + machineXY + TestSupport::number(surfaceMz) + extraAxes() + ":1]\r\n");
             if (!pauseProbe)
                 reply("ok\r\n");
         } else if (line.startsWith("$J=")) {
-            // Machine targets (G53); the WCO is (10, -20, 30).
-            static constexpr QtGrbl::Numeric::Position Offset{ 10, -20, 30 };
+            // Machine targets (G53), through the WCO.
+            const auto Offset = wco();
             jogLines.append(line);
             for (int axis = 0; axis < 3; ++axis) {
                 const double machine = position[axis] + Offset[axis];
@@ -410,26 +442,26 @@ private:
             // it stops on the surface if that is in the way. GRBL always
             // reports the probe, then acknowledges (motion_control.c).
             ++descents;
-            const double target = TestSupport::word(line, 'Z') + 30;
-            const auto machineXY = TestSupport::number(position[0] + 10) + ","
-                + TestSupport::number(position[1] - 20) + ",";
+            const double target = TestSupport::word(line, 'Z') + wco()[2];
+            const auto machineXY = TestSupport::number(position[0] + wco()[0]) + ","
+                + TestSupport::number(position[1] + wco()[1]) + ",";
             if (probeTouching) {
                 reply("ALARM:4\r\n");
                 return;
             }
             if (pauseProbe)
                 return;
-            if (surfaceMz >= target && surfaceMz <= position[2] + 30) {
-                position[2] = surfaceMz - 30;
+            if (surfaceMz >= target && surfaceMz <= position[2] + wco()[2]) {
+                position[2] = surfaceMz - wco()[2];
                 reply("[PRB:" + machineXY + TestSupport::number(surfaceMz) + extraAxes()
                       + ":1]\r\nok\r\n");
                 return;
             }
-            position[2] = target - 30;
+            position[2] = target - wco()[2];
             reply("[PRB:" + machineXY + TestSupport::number(target) + extraAxes()
                   + ":0]\r\nok\r\n");
         } else if (line.startsWith("G90 G53 G0 Z")) {
-            position[2] = TestSupport::word(line, 'Z') - 30;
+            position[2] = TestSupport::word(line, 'Z') - wco()[2];
             reply("ok\r\n");
         } else if (line.startsWith("G38.2")) {
             ++probes;
@@ -438,11 +470,13 @@ private:
                 return;
             }
             position[2] = TestSupport::plane(position[0], position[1]);
-            reply("[PRB:" + TestSupport::number(position[0] + 10) + ","
-                  + TestSupport::number(position[1] - 20) + ","
-                  + TestSupport::number(position[2] + 30) + extraAxes() + ":1]\r\n");
+            reply("[PRB:" + TestSupport::number(position[0] + wco()[0]) + ","
+                  + TestSupport::number(position[1] + wco()[1]) + ","
+                  + TestSupport::number(position[2] + wco()[2]) + extraAxes() + ":1]\r\n");
             if (!pauseProbe)
                 reply("ok\r\n");
+        } else if (trackOffsets && changeFrame(line)) {
+            reply("ok\r\n");
         } else {
             if (line.startsWith("G0 ") || line.startsWith("G1 ")) {
                 for (int axis = 0; axis < 3; ++axis)
@@ -450,6 +484,95 @@ private:
             }
             reply("ok\r\n");
         }
+    }
+    // gc_init(): G92 and TLO zeroed, G54 selected; the machine stays where it is.
+    void resetFrame()
+    {
+        const auto before = wco();
+        g92 = { };
+        tlo = 0;
+        activeWcs = 54;
+        keepMachine(before);
+    }
+    // After the WCO changed from before: the same machine position in the new frame.
+    void keepMachine(const QtGrbl::Numeric::Position &before)
+    {
+        const auto after = wco();
+        for (int axis = 0; axis < 3; ++axis)
+            position[axis] += before[axis] - after[axis];
+    }
+    // The G words of a line, in tenths (G59.1 = 591, G92.1 = 921).
+    static QList<int> gCodes(const QByteArray &line)
+    {
+        QList<int> codes;
+        const auto upper = line.toUpper();
+        for (qsizetype i = 0; i < upper.size(); ++i) {
+            if (upper[i] != 'G')
+                continue;
+            qsizetype end = i + 1;
+            while (end < upper.size() && (std::isdigit(uchar(upper[end])) || upper[end] == '.'))
+                ++end;
+            codes.append(qRound(upper.mid(i + 1, end - i - 1).toDouble() * 10));
+            i = end - 1;
+        }
+        return codes;
+    }
+    // G10 L2/L20, G92, G92.1, G43.1, G49 and WCS selections as GRBL applies them, in mm
+    // (G21 only). False when the line has none of them (moves etc. are handled as before).
+    bool changeFrame(const QByteArray &line)
+    {
+        const auto codes = gCodes(line);
+        const auto before = wco();
+        const QtGrbl::Numeric::Position machine{ position[0] + before[0], position[1] + before[1],
+                                                 position[2] + before[2] };
+        bool changed = false;
+        for (const int code : codes) {
+            if ((code >= 540 && code <= 590 && code % 10 == 0) || (code >= 591 && code <= 593)) {
+                activeWcs = code % 10 == 0 ? code / 10 : code;
+                keepMachine(before);
+                changed = true;
+            } else if (code == 100) {
+                const int l = int(TestSupport::word(line, 'L', -1));
+                int p = int(TestSupport::word(line, 'P', 0));
+                const int system = p == 0 ? activeWcs : (p <= 6 ? 53 + p : 591 + p - 7);
+                auto wcs = wcsOffsets.value(system);
+                for (int axis = 0; axis < 3; ++axis) {
+                    const char letter = "XYZ"[axis];
+                    if (!line.toUpper().contains(letter))
+                        continue;
+                    const double value = TestSupport::word(line, letter);
+                    wcs[axis] = l == 20
+                        ? machine[axis] - g92[axis] - (axis == 2 ? tlo : 0) - value
+                        : value;
+                }
+                wcsOffsets.insert(system, wcs);
+                keepMachine(before);
+                changed = true;
+            } else if (code == 920) {
+                for (int axis = 0; axis < 3; ++axis) {
+                    const char letter = "XYZ"[axis];
+                    if (!line.toUpper().contains(letter))
+                        continue;
+                    g92[axis] = machine[axis] - wcsOffsets.value(activeWcs)[axis]
+                        - (axis == 2 ? tlo : 0) - TestSupport::word(line, letter);
+                }
+                keepMachine(before);
+                changed = true;
+            } else if (code == 921) {
+                g92 = { };
+                keepMachine(before);
+                changed = true;
+            } else if (code == 431) {
+                tlo = TestSupport::word(line, 'Z');
+                keepMachine(before);
+                changed = true;
+            } else if (code == 490) {
+                tlo = 0;
+                keepMachine(before);
+                changed = true;
+            }
+        }
+        return changed;
     }
     int master = -1;
     std::unique_ptr<QSocketNotifier> notifier;

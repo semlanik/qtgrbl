@@ -45,6 +45,10 @@ public:
     virtual void setCompensation(bool enabled, const QtGrbl::StoredHeightMap &map = {}) = 0;
     virtual void setZeroReference(const QtGrbl::ProbeZeroReference &reference) = 0;
     virtual void forgetZero() = 0;
+    // Job recovery (design 2026-12-20 §5.8): compensate with map, re-bound to the current
+    // Find Z 0 at the next job start. Refused (errorChanged) unless the current zero was
+    // found at map.zero's machine XY within ProbeZeroCheckTolerance, in its WCS.
+    virtual void rebindCompensation(const QtGrbl::StoredHeightMap &map) = 0;
 
 signals:
     void busyChanged(bool busy, bool findingZero);
@@ -54,6 +58,10 @@ signals:
     void scanCompleted(const QtGrbl::StoredHeightMap &map);
     void zeroReferenceChanged(bool found, const QtGrbl::ProbeZeroReference &reference);
     void compensationChanged(bool enabled);
+    // A pending re-bind was armed (true) or dropped/adopted (false).
+    void rebindPendingChanged(bool pending);
+    // A pending re-bind was adopted at a job start: map is the re-bound map to keep.
+    void compensationRebound(const QtGrbl::StoredHeightMap &map);
 };
 
 } // namespace QtGrbl
