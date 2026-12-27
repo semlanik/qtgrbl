@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # PcbCam's internal headers use Clipper2 types, so these link it directly.
 foreach(name geometry macroexpression aperture gerberlexer gerberparser gerberrefusals
-        excellonparser boardoutline options isolation narrowgaps outlinecut ordering gcodewriter job)
+        excellonparser boardoutline options isolation narrowgaps outlinecut ordering gcodewriter job drilltools)
     add_executable(test_pcb_${name} test_${name}.cpp)
     target_include_directories(test_pcb_${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(test_pcb_${name} PRIVATE PcbCam Clipper2 Qt6::Test)

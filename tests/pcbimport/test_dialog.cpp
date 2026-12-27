@@ -28,8 +28,10 @@
 #include "machinebackendregistry.h"
 #include "pcbimportcontroller.h"
 #include "statepolicy.h"
+#include "tools.h"
 
 #include <QFile>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QImage>
 #include <QQmlComponent>
@@ -93,6 +95,11 @@ private slots:
     {
         exitStates();
         m_engine = std::make_unique<FakeEngine>();
+        m_folder = std::make_unique<QTemporaryDir>();
+        m_toolkit = std::make_unique<QtGrbl::Toolkit>(m_folder->filePath("toolkit.json"));
+        m_vbit = TestTools::vbit(*m_toolkit);
+        TestTools::endMill(*m_toolkit);
+        TestTools::drill(*m_toolkit);
         m_window = std::make_unique<QQuickWindow>();
         m_window->resize(1280, 800);
         m_window->show();
@@ -104,6 +111,7 @@ private slots:
                                 QUrl("qrc:/qt/qml/QtGrbl/PcbImport/PcbImportDialog.qml"));
         m_dialog.reset(component.createWithInitialProperties({
             { "engine",        QVariant::fromValue(static_cast<QObject *>(m_engine.get())) },
+            { "toolkit",       QVariant::fromValue(m_toolkit.get())                        },
             { "parent",        QVariant::fromValue(m_window->contentItem())                },
             { "contentWidth",  880                                                         },
             { "contentHeight", 640                                                         }
@@ -118,6 +126,7 @@ private slots:
         m_controller = m_dialog->property("controller").value<QtGrbl::PcbImportController *>();
         QVERIFY(m_controller);
         m_controller->resetOptions();
+        m_controller->selectTool(QtGrbl::Toolkit::Use::Isolation, m_vbit);
     }
 
     void cleanup()
@@ -125,6 +134,7 @@ private slots:
         m_dialog.reset();
         m_window.reset();
         m_engine.reset();
+        m_toolkit.reset();
         exitStates();
     }
 
@@ -154,50 +164,110 @@ private slots:
 
     void fieldsReachTheOptions()
     {
-        QQuickItem *field = find("pcbOption-tip");
-        QCOMPARE(field->property("text"), "0.1");
+        QQuickItem *field = find("pcbOption-depth");
+        QCOMPARE(field->property("text"), "0.05");
         field->forceActiveFocus();
         QVERIFY(QMetaObject::invokeMethod(field, "selectAll"));
         for (const char c : { '0', '.', '2', '5' })
             QTest::keyClick(m_window.get(), c);
-        QCOMPARE(m_controller->options().value("tip").toDouble(), 0.25);
+        QCOMPARE(m_controller->options().value("depth").toDouble(), 0.25);
         // Left empty, the field shows the option again.
         QVERIFY(QMetaObject::invokeMethod(field, "selectAll"));
         QTest::keyClick(m_window.get(), Qt::Key_Delete);
         QCOMPARE(field->property("text"), "");
-        find("pcbOption-angle")->forceActiveFocus();
+        find("pcbOption-passes")->forceActiveFocus();
         QCOMPARE(field->property("text"), "0.25");
         // And follows it.
         m_controller->resetOptions();
-        QCOMPARE(field->property("text"), "0.1");
+        QCOMPARE(field->property("text"), "0.05");
         QCOMPARE(find("pcbOption-tabs")->property("text"), "4");
     }
 
     // A field being edited shows the default again as well.
     void defaultValuesReachTheFocusedField()
     {
-        QQuickItem *field = find("pcbOption-tip");
+        QQuickItem *field = find("pcbOption-depth");
         field->forceActiveFocus();
         QVERIFY(QMetaObject::invokeMethod(field, "selectAll"));
         for (const char c : { '0', '.', '2', '5' })
             QTest::keyClick(m_window.get(), c);
         QCOMPARE(field->property("text"), "0.25");
         QVERIFY(QMetaObject::invokeMethod(find("pcbResetButton"), "clicked"));
-        QCOMPARE(m_controller->options().value("tip").toDouble(), 0.1);
-        QCOMPARE(field->property("text"), "0.1");
+        QCOMPARE(m_controller->options().value("depth").toDouble(), 0.05);
+        QCOMPARE(field->property("text"), "0.05");
     }
 
     void diagnosticsAreShown()
     {
         convert();
         QVERIFY(!find("pcbDiagnostics")->isVisible());
-        m_controller->setOption("tip", 6);
+        m_controller->setOption("depth", 2);
         QTRY_VERIFY_WITH_TIMEOUT(!m_controller->running(), Timeout);
         QTRY_VERIFY(find("pcbDiagnostics")->isVisible());
         QVERIFY(!find("pcbSaveButton")->isEnabled());
-        m_controller->setOption("tip", 0.1);
+        m_controller->setOption("depth", 0.05);
         QTRY_VERIFY_WITH_TIMEOUT(m_controller->ready(), Timeout);
         QVERIFY(!find("pcbDiagnostics")->isVisible());
+    }
+
+    void selectingTools()
+    {
+        convert();
+        for (const char *old : { "tip", "angle", "cutter" })
+            QVERIFY(!find(QString("pcbOption-") + old));
+        QQuickItem *isolation = find("pcbTool-isolation");
+        QCOMPARE(isolation->property("count"), 2);
+        QCOMPARE(isolation->property("displayText"), QString::fromUtf8("V-bit D4*60°*0.1*50L*3F"));
+        QCOMPARE(find("pcbTool-isolation-summary")->property("text"),
+                 m_controller->isolationTool().value("summary"));
+        QCOMPARE(find("pcbTool-outline")->property("displayText"), "End mill D1*4*D3.175*38L*2F");
+        QCOMPARE(find("pcbTool-drill-0.65")->property("displayText"),
+                 QString::fromUtf8("Drill D0.65*118°*10*D3.175*38L"));
+
+        QMetaObject::invokeMethod(isolation, "activated", 1);
+        QCOMPARE(m_controller->isolationTool().value("summary").toString().left(7), "CD 1 mm");
+        QCOMPARE(isolation->property("displayText"), "End mill D1*4*D3.175*38L*2F");
+        QVERIFY(!find("pcbSaveButton")->isEnabled());
+    }
+
+    void longNameFitsTheSelector()
+    {
+        QQuickItem *selector = find("pcbTool-isolation");
+        auto *shown = selector->property("contentItem").value<QQuickItem *>();
+        QVERIFY(shown);
+        const QFontMetricsF metrics(selector->property("font").value<QFont>());
+        const double room = shown->width() - shown->property("leftPadding").toReal()
+            - shown->property("rightPadding").toReal();
+        const double needed = metrics.horizontalAdvance("End mill D3.175*22.5*D3.175*38.5L*2F");
+        QVERIFY2(needed <= room, qPrintable(QString("%1 > %2").arg(needed).arg(room)));
+    }
+
+    // What the dialog shows when a tool goes, and when there are none.
+    void missingTools()
+    {
+        convert();
+        QVERIFY(m_toolkit->remove(m_vbit));
+        QCOMPARE(find("pcbTool-isolation")->property("currentIndex"), -1);
+        QVERIFY(find("pcbTool-isolation")->isEnabled());
+        QVERIFY(!find("pcbTool-isolation-summary")->isVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_controller->running(), Timeout);
+        QTRY_VERIFY(find("pcbDiagnostics")->isVisible());
+        QVERIFY(!find("pcbSaveButton")->isEnabled());
+        QVERIFY(!find("pcbSaveToButton")->isEnabled());
+        QVERIFY(!m_controller->result().preview.copper.isEmpty());
+
+        while (m_toolkit->count())
+            QVERIFY(m_toolkit
+                        ->remove(m_toolkit->index(0).data(QtGrbl::Toolkit::IdRole).toString()));
+        QTRY_VERIFY_WITH_TIMEOUT(!m_controller->running(), Timeout);
+        for (const char *name : { "pcbTool-isolation", "pcbTool-outline", "pcbTool-drill-0.65" }) {
+            QVERIFY2(!find(name)->isEnabled(), name);
+            QCOMPARE(find(name)->property("displayText"), "No suitable tool");
+        }
+
+        QSignalSpy requested(m_dialog.get(), SIGNAL(toolkitRequested()));
+        QMetaObject::invokeMethod(find("pcbToolkitButton"), "clicked");
+        QCOMPARE(requested.size(), 1);
     }
 
     // Only a saved file, only while the machine is idle and nothing runs.
@@ -295,6 +365,9 @@ private:
     std::unique_ptr<QQuickWindow> m_window;
     std::unique_ptr<FakeEngine> m_engine;
     std::unique_ptr<QObject> m_dialog;
+    std::unique_ptr<QTemporaryDir> m_folder;
+    std::unique_ptr<QtGrbl::Toolkit> m_toolkit;
+    QString m_vbit;
     QtGrbl::PcbImportController *m_controller = nullptr;
 };
 

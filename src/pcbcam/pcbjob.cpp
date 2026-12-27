@@ -38,6 +38,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <cmath>
 #include <exception>
 
 namespace PcbCam {
@@ -139,6 +140,21 @@ struct Frame
     }
 };
 
+constexpr double Rounding = 1e-9;
+constexpr double DiameterTolerance = 0.01; // mm between a hole and its tool
+constexpr double KeysPerMm = 10000;
+
+// A hole size in steps of 0.1 um, what the file names show.
+Nm sizeKey(Nm diameter)
+{
+    return (diameter + 50) / 100;
+}
+
+Nm sizeKey(double diameter)
+{
+    return std::llround(diameter * KeysPerMm);
+}
+
 class Job
 {
 public:
@@ -149,17 +165,14 @@ public:
 
     Result run()
     {
-        m_result.diagnostics = validate(m_options);
+        if (!m_options.previewOnly)
+            m_result.diagnostics = validate(m_options);
         if (!failed() && !cancelled())
             read();
         if (!failed() && !cancelled())
             place();
-        if (!failed() && !cancelled())
-            isolation();
-        if (!failed() && !cancelled())
-            drilling();
-        if (!failed() && !cancelled())
-            contours();
+        if (!m_options.previewOnly)
+            convert();
         if (cancelled())
             return { };
         if (failed())
@@ -167,7 +180,32 @@ public:
         return std::move(m_result);
     }
 
+    // The keys of the hole sizes.
+    QList<Nm> sizes()
+    {
+        readDrills();
+        QSet<Nm> sizes;
+        for (const auto &[path, holes] : std::as_const(m_holes)) {
+            for (const Hole &hole : holes)
+                sizes.insert(sizeKey(hole.diameter));
+        }
+        if (cancelled())
+            return { };
+        QList<Nm> sorted(sizes.begin(), sizes.end());
+        std::sort(sorted.begin(), sorted.end());
+        return sorted;
+    }
+
 private:
+    void convert()
+    {
+        if (!failed() && !cancelled())
+            isolation();
+        if (!failed() && !cancelled())
+            drilling();
+        if (!failed() && !cancelled())
+            contours();
+    }
     bool cancelled() const { return m_cancel && m_cancel->load(std::memory_order_relaxed); }
     bool failed() const
     {
@@ -259,6 +297,11 @@ private:
                 m_outline = outline.outline;
             }
         }
+        readDrills();
+    }
+
+    void readDrills()
+    {
         for (const QString &path : m_sources.drills) {
             if (cancelled())
                 return;
@@ -284,8 +327,10 @@ private:
         m_outline.outer = frame.map(m_outline.outer);
         m_outline.cutouts = frame.map(m_outline.cutouts);
         for (auto &[path, holes] : m_holes) {
-            for (Hole &hole : holes)
+            for (Hole &hole : holes) {
                 hole.at = frame.map(hole.at);
+                m_result.preview.holes.append({ toOutput(hole.at), toMm(hole.diameter) });
+            }
         }
         m_result.preview.copper = closedLines(m_copper);
     }
@@ -293,6 +338,7 @@ private:
     void isolation()
     {
         const IsolationOptions &options = m_options.isolation;
+        checkLength(Tr::tr("Isolation"), options.cuttingLength, options.depth);
         CutResult result = isolate(m_copper, options, m_cancel);
         m_result.diagnostics += result.diagnostics;
         if (failed() || cancelled())
@@ -311,6 +357,8 @@ private:
         if (m_outline.outer.empty())
             return;
         const OutlineOptions &options = m_options.outline;
+        checkLength(Tr::tr("Outline"), options.cuttingLength,
+                    m_options.boardThickness + options.breakthrough);
         CutResult result = cutOut(m_outline, options, m_options.boardThickness, m_cancel);
         m_result.diagnostics += result.diagnostics;
         if (failed() || cancelled())
@@ -329,21 +377,20 @@ private:
             QList<Point64> places;
             QSet<std::pair<Nm, Nm>> known; // the places again, to find one
         };
-        QMap<Nm, Drill> drills; // by diameter in 0.1 um, what the names show
+        QMap<Nm, Drill> drills; // by sizeKey()
         for (const auto &[path, holes] : std::as_const(m_holes)) {
             const Hole *outside = nullptr;
             int count = 0;
             for (const Hole &hole : holes) {
                 if (cancelled())
                     return;
-                Drill &drill = drills[(hole.diameter + 50) / 100];
+                Drill &drill = drills[sizeKey(hole.diameter)];
                 drill.diameter = toMm(hole.diameter);
                 const std::pair place(hole.at.x, hole.at.y);
                 if (!drill.known.contains(place)) {
                     drill.known.insert(place);
                     drill.places.append(hole.at);
                 }
-                m_result.preview.holes.append({ toOutput(hole.at), toMm(hole.diameter) });
                 if (!onBoard(hole.at)) {
                     ++count;
                     if (!outside)
@@ -362,9 +409,28 @@ private:
         }
         const DrillOptions &options = m_options.drill;
         const double depth = m_options.boardThickness + options.breakthrough;
-        for (const Drill &drill : std::as_const(drills)) {
+        QMap<Nm, DrillTool> tools;
+        for (const DrillTool &tool : options.tools)
+            tools.insert(sizeKey(tool.hole), tool);
+        for (auto entry = drills.cbegin(); entry != drills.cend(); ++entry) {
             if (cancelled())
                 return;
+            const Drill &drill = entry.value();
+            double diameter = drill.diameter;
+            QString tool = number(diameter) + QLatin1StringView(" mm");
+            if (!options.tools.isEmpty()) {
+                const auto chosen = tools.constFind(entry.key());
+                if (chosen == tools.cend()) {
+                    error(Tr::tr("No tool is given for the %1 mm holes.").arg(number(diameter)));
+                    continue;
+                }
+                checkDrill(*chosen, depth);
+                diameter = chosen->diameter;
+                tool = chosen->description.isEmpty() ? number(diameter) + QLatin1StringView(" mm")
+                                                     : chosen->description;
+                tool += QLatin1StringView("\nHole: ") + number(drill.diameter)
+                    + QLatin1StringView(" mm");
+            }
             QList<QPointF> places;
             Extents extents;
             for (const Point64 &place : orderNearest(drill.places, point(0, 0))) {
@@ -372,14 +438,32 @@ private:
                 extents.add(places.last());
             }
             const QString size = number(drill.diameter) + QLatin1StringView("mm");
-            const ProgramSettings settings = program(QLatin1StringView("drill ") + size,
-                                                     number(drill.diameter)
-                                                         + QLatin1StringView(" mm"),
+            const ProgramSettings settings = program(QLatin1StringView("drill ") + size, tool,
                                                      depth, extents.rect(), options.feed,
                                                      options.feed, options.spindle);
             addFile(QLatin1StringView("drill-") + size,
-                    writeDrills(places, depth, options.peck, settings), extents.rect(),
-                    drill.diameter);
+                    writeDrills(places, depth, options.peck, settings), extents.rect(), diameter);
+        }
+    }
+
+    void checkDrill(const DrillTool &tool, double depth)
+    {
+        const QString hole = number(tool.hole);
+        if (std::abs(tool.diameter - tool.hole) > DiameterTolerance + Rounding) {
+            report(Diagnostic::Severity::Warning,
+                   Tr::tr("The %1 mm holes are drilled with %2 mm.")
+                       .arg(hole, number(tool.diameter)));
+        }
+        checkLength(Tr::tr("Drilling %1 mm").arg(hole), tool.cuttingLength, depth);
+    }
+
+    // Deeper than the cutting edges reach, the shank rubs.
+    void checkLength(const QString &operation, double cuttingLength, double depth)
+    {
+        if (cuttingLength > 0 && depth > cuttingLength + Rounding) {
+            report(Diagnostic::Severity::Warning,
+                   Tr::tr("%1: the cutting length of the tool is %2 mm, the depth %3 mm.")
+                       .arg(operation, number(cuttingLength), number(depth)));
         }
     }
 
@@ -452,6 +536,21 @@ private:
 };
 
 } // namespace
+
+QList<double> holeSizes(const QStringList &drills, const std::atomic_bool *cancel)
+{
+    try {
+        Sources sources;
+        sources.drills = drills;
+        const Options options;
+        QList<double> sizes;
+        for (const Nm key : Job(sources, options, cancel).sizes())
+            sizes.append(double(key) / KeysPerMm);
+        return sizes;
+    } catch (const std::exception &) {
+        return { };
+    }
+}
 
 Result generate(const Sources &sources, const Options &options, const std::atomic_bool *cancel)
 {

@@ -39,13 +39,19 @@ Popup {
     id: root
     objectName: "pcbImportDialog"
     property var engine: GrblEngine
+    property var toolkit: Toolkit
     property alias controller: pcb
+    // The toolkit dialog is the window's: it is opened from the toolbar as well.
+    signal toolkitRequested()
     modal: true
     closePolicy: Popup.CloseOnEscape
     onOpened: pcb.activate()
     onClosed: pcb.cancel()
 
-    PcbImportController { id: pcb }
+    PcbImportController {
+        id: pcb
+        toolkit: root.toolkit
+    }
 
     function fileName(path) {
         return String(path).split("/").pop()
@@ -166,6 +172,48 @@ Popup {
         color: Theme.dimInk
         font { family: Theme.monoFamily; pointSize: Theme.smallFontSize; letterSpacing: 1.5 }
     }
+    // A tool of the toolkit, and its numbers as text.
+    component ToolRow: ColumnLayout {
+        id: toolRow
+        required property var tool // as PcbImportController describes it
+        property string name: qsTr("Tool")
+        property alias selectorName: selector.objectName
+        readonly property int index: tool.choices.findIndex(choice => choice.id === tool.selected)
+        signal select(string id)
+        Layout.fillWidth: true
+        spacing: 0
+        Label {
+            Layout.fillWidth: true
+            bottomPadding: Theme.padding / 2
+            elide: Text.ElideRight
+            text: toolRow.name
+        }
+        ComboBox { // below its label: a generated name needs the whole width
+            id: selector
+            Layout.fillWidth: true
+            Layout.preferredWidth: 10 * Theme.grid
+            enabled: count > 0
+            textRole: "name"
+            model: toolRow.tool.choices
+            currentIndex: toolRow.index
+            // A new model selects its first entry by itself.
+            onModelChanged: currentIndex = Qt.binding(() => toolRow.index)
+            displayText: count === 0 ? qsTr("No suitable tool")
+                : currentIndex < 0 ? qsTr("Select…") : currentText
+            onActivated: index => toolRow.select(toolRow.tool.choices[index].id)
+        }
+        Label {
+            objectName: selector.objectName + "-summary"
+            Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            topPadding: Theme.padding / 2
+            visible: text.length > 0
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            color: Theme.dimInk
+            text: toolRow.tool.summary
+        }
+    }
     component OptionRow: RowLayout {
         id: optionRow
         required property string key
@@ -199,9 +247,18 @@ Popup {
 
     contentItem: ColumnLayout {
         spacing: Theme.grid
-        Label {
-            text: qsTr("Import PCB")
-            font { family: Theme.handFamily; pointSize: 15 }
+        RowLayout {
+            Layout.fillWidth: true
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Import PCB")
+                font { family: Theme.handFamily; pointSize: 15 }
+            }
+            Button {
+                objectName: "pcbToolkitButton"
+                text: qsTr("Toolkit")
+                onClicked: root.toolkitRequested()
+            }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -254,8 +311,11 @@ Popup {
                     OptionRow { key: "spin-up"; name: qsTr("Spindle start"); unit: qsTr("s") }
 
                     Caption { text: qsTr("ISOLATION") }
-                    OptionRow { key: "tip"; name: qsTr("Bit tip"); unit: qsTr("mm") }
-                    OptionRow { key: "angle"; name: qsTr("Bit angle"); unit: qsTr("deg") }
+                    ToolRow {
+                        selectorName: "pcbTool-isolation"
+                        tool: pcb.isolationTool
+                        onSelect: id => pcb.selectTool(Toolkit.Isolation, id)
+                    }
                     OptionRow { key: "depth"; name: qsTr("Depth"); unit: qsTr("mm") }
                     OptionRow { key: "passes"; name: qsTr("Passes") }
                     OptionRow { key: "overlap"; name: qsTr("Overlap"); unit: qsTr("0–0.9") }
@@ -264,13 +324,27 @@ Popup {
                     OptionRow { key: "isolation-speed"; name: qsTr("Spindle speed") }
 
                     Caption { text: qsTr("DRILLING") }
+                    Repeater {
+                        model: pcb.drillTools
+                        ToolRow {
+                            required property var modelData
+                            name: qsTr("%1 mm").arg(Number(modelData.hole.toFixed(4)))
+                            selectorName: "pcbTool-drill-" + Number(modelData.hole.toFixed(4))
+                            tool: modelData
+                            onSelect: id => pcb.selectTool(Toolkit.Drilling, id, modelData.hole)
+                        }
+                    }
                     OptionRow { key: "drill-breakthrough"; name: qsTr("Breakthrough"); unit: qsTr("mm") }
                     OptionRow { key: "peck"; name: qsTr("Peck depth"); unit: qsTr("mm") }
                     OptionRow { key: "drill-feed"; name: qsTr("Feed"); unit: qsTr("mm/min") }
                     OptionRow { key: "drill-speed"; name: qsTr("Spindle speed") }
 
                     Caption { text: qsTr("OUTLINE") }
-                    OptionRow { key: "cutter"; name: qsTr("Cutter"); unit: qsTr("mm") }
+                    ToolRow {
+                        selectorName: "pcbTool-outline"
+                        tool: pcb.outlineTool
+                        onSelect: id => pcb.selectTool(Toolkit.Outline, id)
+                    }
                     OptionRow { key: "cut-breakthrough"; name: qsTr("Breakthrough"); unit: qsTr("mm") }
                     OptionRow { key: "step"; name: qsTr("Depth step"); unit: qsTr("mm") }
                     OptionRow { key: "tabs"; name: qsTr("Tabs") }

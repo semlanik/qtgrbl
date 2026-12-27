@@ -18,6 +18,7 @@ add_subdirectory(jobrules)
 add_subdirectory(jobrecovery)
 add_subdirectory(pcbcam)
 add_subdirectory(pcbimport)
+add_subdirectory(toolkit)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_subdirectory(transport)
     # Local regression tests for the code review; not in the repository.

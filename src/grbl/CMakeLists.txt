@@ -41,6 +41,7 @@ qt_add_resources(qtgrbl res
         res/x-y-axis-48.png
         res/z-axis-48.png
         res/z-probe-48.png
+        res/toolkit-48.png
 )
 
 qt_add_resources(qtgrbl app_icon

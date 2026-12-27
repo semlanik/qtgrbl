@@ -24,6 +24,7 @@
  */
 
 #include "pcbimportcontroller.h"
+#include "tools.h"
 
 #include <QDir>
 #include <QFile>
@@ -62,12 +63,18 @@ private slots:
     {
         m_folder = std::make_unique<QTemporaryDir>();
         QVERIFY(m_folder->isValid());
+        m_toolkit = std::make_unique<Toolkit>(m_folder->filePath("toolkit.json"));
+        const QString vbit = TestTools::vbit(*m_toolkit);
+        TestTools::endMill(*m_toolkit);
+        TestTools::drill(*m_toolkit);
         m_controller = create();
+        m_controller->selectTool(Toolkit::Use::Isolation, vbit); // the others are the only ones
     }
 
     void cleanup()
     {
         m_controller.reset();
+        m_toolkit.reset();
         m_folder.reset();
     }
 
@@ -267,19 +274,19 @@ private slots:
 
     void optionsPersist()
     {
-        QCOMPARE(m_controller->options().value("tip").toDouble(), 0.1);
+        QCOMPARE(m_controller->options().value("depth").toDouble(), 0.05);
         QCOMPARE(m_controller->options().value("tabs").toDouble(), 4.0);
-        m_controller->setOption("tip", 0.2);
+        m_controller->setOption("depth", 0.07);
         m_controller->setOption("tabs", 6);
         m_controller = create();
-        QCOMPARE(m_controller->options().value("tip").toDouble(), 0.2);
+        QCOMPARE(m_controller->options().value("depth").toDouble(), 0.07);
         QCOMPARE(m_controller->options().value("tabs").toDouble(), 6.0);
 
         // Rubbish in the file leaves the default; other settings are not touched.
-        QSettings(settingsPath(), QSettings::IniFormat).setValue("pcbImport/tip", "rubbish");
+        QSettings(settingsPath(), QSettings::IniFormat).setValue("pcbImport/depth", "rubbish");
         QSettings(settingsPath(), QSettings::IniFormat).setValue("theme", "dark");
         m_controller = create();
-        QCOMPARE(m_controller->options().value("tip").toDouble(), 0.1);
+        QCOMPARE(m_controller->options().value("depth").toDouble(), 0.05);
         m_controller->resetOptions();
         QCOMPARE(m_controller->options().value("tabs").toDouble(), 4.0);
         m_controller = create();
@@ -290,7 +297,7 @@ private slots:
 private:
     std::unique_ptr<PcbImportController> create() const
     {
-        return std::make_unique<PcbImportController>(nullptr, settingsPath());
+        return std::make_unique<PcbImportController>(nullptr, settingsPath(), m_toolkit.get());
     }
     QString settingsPath() const { return m_folder->filePath("settings.ini"); }
 
@@ -319,6 +326,7 @@ private:
     }
 
     std::unique_ptr<QTemporaryDir> m_folder;
+    std::unique_ptr<Toolkit> m_toolkit;
     std::unique_ptr<PcbImportController> m_controller;
 };
 

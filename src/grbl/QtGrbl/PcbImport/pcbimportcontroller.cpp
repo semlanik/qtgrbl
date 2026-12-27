@@ -36,12 +36,19 @@
 #include <QSettings>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace QtGrbl {
 namespace {
 
 constexpr QLatin1StringView SettingsGroup("pcbImport/");
+constexpr QLatin1StringView ToolsGroup("pcbImportTools/");
+constexpr QLatin1StringView IsolationKey("isolation");
+constexpr QLatin1StringView OutlineKey("outline");
+constexpr QLatin1StringView DrillKey("drill-"); // and the size
+constexpr double WidestIsolation = 5; // mm, as PcbCam::validate() has it
+constexpr double SameSize = 1e-9;
 // Typing a number must not start a run per digit.
 constexpr int DelayMs = 200;
 // FileFunction is in the first lines; KiCad writes it within 1 KiB.
@@ -93,10 +100,82 @@ qsizetype commonPrefix(const QString &a, const QString &b)
     return length;
 }
 
+// These come from the tools.
+bool isToolOption(QLatin1StringView key)
+{
+    return key == QLatin1StringView("tip") || key == QLatin1StringView("angle")
+        || key == QLatin1StringView("cutter");
+}
+
+// "0.65", as in the names of the drill files.
+QString sizeName(double value)
+{
+    QString text = QString::number(value, 'f', 4);
+    while (text.endsWith(u'0'))
+        text.chop(1);
+    if (text.endsWith(u'.'))
+        text.chop(1);
+    return text;
+}
+
+const Tool *findTool(const QList<Tool> &tools, const QString &id)
+{
+    const auto tool = std::find_if(tools.begin(), tools.end(),
+                                   [&](const Tool &known) { return known.id == id; });
+    return id.isEmpty() || tool == tools.end() ? nullptr : &*tool;
+}
+
+// The closest diameter, of two equally close the larger; then a drill before an end mill, then the
+// longer cutting length. V-bits only among themselves.
+QString startDrill(double hole, const QList<Tool> &tools, double depth)
+{
+    const auto better = [&](const Tool &a, const Tool &b) {
+        if ((a.type == ToolType::VBit) != (b.type == ToolType::VBit))
+            return b.type == ToolType::VBit;
+        const double diameterA = drilledDiameter(a, depth);
+        const double diameterB = drilledDiameter(b, depth);
+        const double awayA = std::abs(diameterA - hole);
+        const double awayB = std::abs(diameterB - hole);
+        if (std::abs(awayA - awayB) > SameSize)
+            return awayA < awayB;
+        if (std::abs(diameterA - diameterB) > SameSize)
+            return diameterA > diameterB;
+        if (a.type != b.type)
+            return a.type == ToolType::Drill;
+        return cuttingLength(a) > cuttingLength(b);
+    };
+    const Tool *best = nullptr;
+    for (const Tool &tool : tools) {
+        if (!best || better(tool, *best))
+            best = &tool;
+    }
+    return best ? best->id : QString();
+}
+
 } // namespace
 
-PcbImportController::PcbImportController(QObject *parent, const QString &settingsPath)
-    : QObject(parent), m_settingsPath(settingsPath)
+// What a run needs, copied for the worker.
+struct PcbImportController::Job
+{
+    PcbCam::Sources sources;
+    PcbCam::Options options; // with the numbers of the milling tools
+    QList<PcbCam::Diagnostic> problems; // of the milling tools: no files then
+    QList<Tool> drilling;
+    QMap<QString, Selection> drills;
+    QMap<QString, QString> stored; // the drills used last, by sizeName()
+};
+
+struct PcbImportController::Outcome
+{
+    PcbCam::Result result;
+    QList<double> holes;
+    QMap<QString, Selection> drills;
+};
+
+PcbImportController::PcbImportController(QObject *parent, const QString &settingsPath,
+                                         Toolkit *toolkit)
+    : QObject(parent), m_toolkit(toolkit ? toolkit : Toolkit::instance()),
+      m_settingsPath(settingsPath)
 {
     m_pool.setMaxThreadCount(1);
     m_delay.setSingleShot(true);
@@ -105,12 +184,21 @@ PcbImportController::PcbImportController(QObject *parent, const QString &setting
 
     const QSettings settings(settingsFile(), QSettings::IniFormat);
     for (const PcbCam::OptionField &field : PcbCam::optionFields()) {
+        if (isToolOption(QLatin1StringView(field.key)))
+            continue;
         bool valid = false;
         const double value = settings.value(SettingsGroup + QLatin1StringView(field.key))
                                  .toDouble(&valid);
         if (valid)
             field.set(m_options, value);
     }
+    connectToolkit();
+    openSelections();
+    // The messages of the last run are in the old language.
+    connect(GrblLanguage::instance(), &GrblLanguage::languageChanged, this, [this] {
+        emit toolsChanged();
+        invalidate();
+    });
 }
 
 PcbImportController::~PcbImportController()
@@ -237,15 +325,17 @@ void PcbImportController::setSources(const PcbCam::Sources &sources)
 QVariantMap PcbImportController::options() const
 {
     QVariantMap values;
-    for (const PcbCam::OptionField &field : PcbCam::optionFields())
-        values.insert(QLatin1StringView(field.key), field.get(m_options));
+    for (const PcbCam::OptionField &field : PcbCam::optionFields()) {
+        if (!isToolOption(QLatin1StringView(field.key)))
+            values.insert(QLatin1StringView(field.key), field.get(m_options));
+    }
     return values;
 }
 
 void PcbImportController::setOption(const QString &key, double value)
 {
     for (const PcbCam::OptionField &field : PcbCam::optionFields()) {
-        if (key != QLatin1StringView(field.key))
+        if (key != QLatin1StringView(field.key) || isToolOption(QLatin1StringView(field.key)))
             continue;
         const double before = field.get(m_options);
         field.set(m_options, value);
@@ -254,6 +344,8 @@ void PcbImportController::setOption(const QString &key, double value)
         QSettings(settingsFile(), QSettings::IniFormat)
             .setValue(SettingsGroup + key, field.get(m_options));
         emit optionsChanged();
+        if (key == QLatin1StringView("depth"))
+            emit toolsChanged(); // the width of the cut
         invalidate();
         return;
     }
@@ -265,12 +357,167 @@ void PcbImportController::resetOptions()
     m_options = { };
     QSettings(settingsFile(), QSettings::IniFormat).remove(SettingsGroup.chopped(1));
     emit optionsChanged();
+    emit toolsChanged();
     invalidate();
+}
+
+void PcbImportController::setToolkit(Toolkit *toolkit)
+{
+    if (toolkit == m_toolkit)
+        return;
+    if (m_toolkit)
+        disconnect(m_toolkit, nullptr, this, nullptr);
+    m_toolkit = toolkit;
+    connectToolkit();
+    m_isolation = { };
+    m_outline = { };
+    m_drills.clear();
+    openSelections();
+    emit toolkitChanged();
+    emit toolsChanged();
+    invalidate();
+}
+
+void PcbImportController::connectToolkit()
+{
+    if (m_toolkit)
+        connect(m_toolkit, &Toolkit::changed, this, &PcbImportController::toolsEdited);
+}
+
+void PcbImportController::toolsEdited()
+{
+    const auto check = [this](Selection &selection, Toolkit::Use use) {
+        if (!selection.id.isEmpty() && !findTool(m_toolkit->suitable(use), selection.id))
+            selection = { { }, true };
+    };
+    check(m_isolation, Toolkit::Use::Isolation);
+    check(m_outline, Toolkit::Use::Outline);
+    for (Selection &selection : m_drills)
+        check(selection, Toolkit::Use::Drilling);
+    openSelections();
+    emit toolsChanged();
+    invalidate();
+}
+
+// The drills follow in the run: it finds the sizes.
+void PcbImportController::openSelections()
+{
+    if (!m_toolkit)
+        return;
+    const auto open = [this](Selection &selection, Toolkit::Use use, const QString &key) {
+        if (selection.lost || !selection.id.isEmpty())
+            return;
+        const QList<Tool> tools = m_toolkit->suitable(use);
+        if (const Tool *stored = findTool(tools, storedSelection(key)))
+            selection.id = stored->id;
+        else if (tools.size() == 1)
+            selection.id = tools.first().id;
+    };
+    open(m_isolation, Toolkit::Use::Isolation, IsolationKey);
+    open(m_outline, Toolkit::Use::Outline, OutlineKey);
+}
+
+QString PcbImportController::storedSelection(const QString &key) const
+{
+    return QSettings(settingsFile(), QSettings::IniFormat).value(ToolsGroup + key).toString();
+}
+
+void PcbImportController::storeSelection(const QString &key, const QString &id)
+{
+    if (!id.isEmpty())
+        QSettings(settingsFile(), QSettings::IniFormat).setValue(ToolsGroup + key, id);
+}
+
+void PcbImportController::selectTool(Toolkit::Use use, const QString &id, double hole)
+{
+    if (!m_toolkit || !findTool(m_toolkit->suitable(use), id)) {
+        qWarning("PcbImportController: no suitable tool %s", qPrintable(id));
+        return;
+    }
+    switch (use) {
+    case Toolkit::Use::Isolation:
+        m_isolation = { id };
+        storeSelection(IsolationKey, id);
+        break;
+    case Toolkit::Use::Outline:
+        m_outline = { id };
+        storeSelection(OutlineKey, id);
+        break;
+    case Toolkit::Use::Drilling:
+        m_drills.insert(sizeName(hole), { id });
+        storeSelection(DrillKey + sizeName(hole), id);
+        break;
+    }
+    emit toolsChanged();
+    invalidate();
+}
+
+QVariantMap PcbImportController::describe(Toolkit::Use use, const QString &id) const
+{
+    const QList<Tool> tools = m_toolkit ? m_toolkit->suitable(use) : QList<Tool>();
+    QVariantList choices;
+    for (const Tool &tool : tools) {
+        choices.append(QVariantMap{
+            { "id",   tool.id   },
+            { "name", tool.name }
+        });
+    }
+    const Tool *selected = findTool(tools, id);
+    return {
+        { "selected", selected ? id : QString()                     },
+        { "summary",  selected ? toolSummary(*selected) : QString() },
+        { "choices",  choices                                       }
+    };
+}
+
+QVariantMap PcbImportController::isolationTool() const
+{
+    QVariantMap description = describe(Toolkit::Use::Isolation, m_isolation.id);
+    if (const auto tool = m_toolkit ? m_toolkit->find(m_isolation.id) : std::nullopt) {
+        const double width = PcbCam::cutWidth(isolationOptions(*tool));
+        description["summary"] = tr("%1 · cut width %2 mm")
+                                     .arg(description.value("summary").toString(),
+                                          QString::number(width, 'f', 3));
+    }
+    return description;
+}
+
+QVariantMap PcbImportController::outlineTool() const
+{
+    return describe(Toolkit::Use::Outline, m_outline.id);
+}
+
+QVariantList PcbImportController::drillTools() const
+{
+    QVariantList list;
+    for (const double hole : m_holes) {
+        QVariantMap description = describe(Toolkit::Use::Drilling,
+                                           m_drills.value(sizeName(hole)).id);
+        description.insert("hole", hole);
+        list.append(description);
+    }
+    return list;
+}
+
+PcbCam::IsolationOptions PcbImportController::isolationOptions(const Tool &tool) const
+{
+    PcbCam::IsolationOptions options = m_options.isolation;
+    const bool vbit = tool.type == ToolType::VBit;
+    options.tipDiameter = tool.values.value(vbit ? ToolCode::Tip : ToolCode::Diameter);
+    options.angle = vbit ? tool.values.value(ToolCode::Angle) : 0; // 0: a straight cutter
+    options.cuttingLength = cuttingLength(tool);
+    return options;
 }
 
 void PcbImportController::activate()
 {
     m_active = true;
+    m_isolation.lost = false;
+    m_outline.lost = false;
+    for (Selection &selection : m_drills)
+        selection.lost = false;
+    openSelections();
+    emit toolsChanged();
     // The files may have been plotted again since.
     invalidate();
 }
@@ -301,35 +548,134 @@ void PcbImportController::invalidate()
     if (m_sources.copper.isEmpty()
         && !(m_result.board.isNull() && m_result.diagnostics.isEmpty())) {
         m_result = { };
+        m_holes.clear();
+        emit toolsChanged();
         emit resultChanged();
     }
     emit runningChanged();
 }
 
+// In the worker. One run finds the hole sizes, gives them tools and converts, so that no state in
+// between is shown.
+PcbImportController::Outcome PcbImportController::run(const Job &job,
+                                                      const std::atomic_bool *cancel)
+{
+    PcbCam::Options options = job.options;
+    QList<PcbCam::Diagnostic> problems = job.problems;
+    const double depth = options.boardThickness + options.drill.breakthrough;
+    Outcome outcome;
+    outcome.drills = job.drills;
+    outcome.holes = PcbCam::holeSizes(job.sources.drills, cancel);
+    for (const double hole : std::as_const(outcome.holes)) {
+        const QString size = sizeName(hole);
+        Selection &selection = outcome.drills[size];
+        if (selection.id.isEmpty() && !selection.lost) {
+            const Tool *stored = findTool(job.drilling, job.stored.value(size));
+            selection.id = stored ? stored->id : startDrill(hole, job.drilling, depth);
+        }
+        const Tool *tool = findTool(job.drilling, selection.id);
+        if (!tool) {
+            problems.append(missingTool(tr("Drilling %1 mm").arg(size), job.drilling.isEmpty()));
+            continue;
+        }
+        PcbCam::DrillTool drill;
+        drill.hole = hole;
+        drill.diameter = drilledDiameter(*tool, depth);
+        drill.cuttingLength = cuttingLength(*tool);
+        if (tool->type == ToolType::VBit) {
+            drill.description = QStringLiteral("%1 mm, %2 deg")
+                                    .arg(sizeName(tool->values.value(ToolCode::Tip)),
+                                         sizeName(tool->values.value(ToolCode::Angle)));
+        }
+        options.drill.tools.append(drill);
+    }
+    // The copper and the holes are shown all the same.
+    options.previewOnly = !problems.isEmpty();
+    outcome.result = PcbCam::generate(job.sources, options, cancel);
+    outcome.result.diagnostics = problems + outcome.result.diagnostics;
+    return outcome;
+}
+
+PcbCam::Diagnostic PcbImportController::missingTool(const QString &operation, bool noneSuits)
+{
+    PcbCam::Diagnostic diagnostic;
+    diagnostic.severity = PcbCam::Diagnostic::Severity::Error;
+    diagnostic.message = (noneSuits ? tr("%1: the toolkit has no suitable tool.")
+                                    : tr("%1: no tool is selected."))
+                             .arg(operation);
+    return diagnostic;
+}
+
+PcbImportController::Job PcbImportController::makeJob() const
+{
+    Job job;
+    job.sources = m_sources;
+    job.options = m_options;
+    job.drills = m_drills;
+    const auto suitable = [this](Toolkit::Use use) {
+        return m_toolkit ? m_toolkit->suitable(use) : QList<Tool>();
+    };
+    job.drilling = suitable(Toolkit::Use::Drilling);
+
+    const QList<Tool> isolating = suitable(Toolkit::Use::Isolation);
+    if (const Tool *tool = findTool(isolating, m_isolation.id)) {
+        job.options.isolation = isolationOptions(*tool);
+        if (PcbCam::cutWidth(job.options.isolation) > WidestIsolation + SameSize) {
+            PcbCam::Diagnostic diagnostic;
+            diagnostic.severity = PcbCam::Diagnostic::Severity::Error;
+            diagnostic.message = tr("Isolation: %1 cuts wider than %2 mm at this depth.")
+                                     .arg(tool->name)
+                                     .arg(WidestIsolation);
+            job.problems.append(diagnostic);
+        }
+    } else {
+        job.problems.append(missingTool(tr("Isolation"), isolating.isEmpty()));
+    }
+    if (!m_sources.outline.isEmpty()) {
+        const QList<Tool> cutting = suitable(Toolkit::Use::Outline);
+        if (const Tool *tool = findTool(cutting, m_outline.id)) {
+            job.options.outline.cutter = tool->values.value(ToolCode::Diameter);
+            job.options.outline.cuttingLength = cuttingLength(*tool);
+        } else {
+            job.problems.append(missingTool(tr("Outline"), cutting.isEmpty()));
+        }
+    }
+
+    QSettings settings(settingsFile(), QSettings::IniFormat);
+    settings.beginGroup(ToolsGroup.chopped(1));
+    for (const QString &key : settings.childKeys()) {
+        if (key.startsWith(DrillKey))
+            job.stored.insert(key.mid(DrillKey.size()), settings.value(key).toString());
+    }
+    return job;
+}
+
 void PcbImportController::start()
 {
     m_cancel = std::make_shared<std::atomic_bool>(false);
-    m_pool.start([this, cancel = m_cancel, generation = m_generation, sources = m_sources,
-                  options = m_options] {
-        PcbCam::Result result = PcbCam::generate(sources, options, cancel.get());
+    m_pool.start([this, cancel = m_cancel, generation = m_generation, job = makeJob()] {
+        Outcome outcome = run(job, cancel.get());
         if (cancel->load(std::memory_order_relaxed))
             return;
         // Queued: a newer run may have started when this arrives.
         QMetaObject::invokeMethod(
             this,
-            [this, generation, result = std::move(result)] {
+            [this, generation, outcome = std::move(outcome)] {
                 if (generation == m_generation)
-                    finish(result);
+                    finish(outcome);
             },
             Qt::QueuedConnection);
     });
 }
 
-void PcbImportController::finish(const PcbCam::Result &result)
+void PcbImportController::finish(const Outcome &outcome)
 {
-    m_result = result;
+    m_result = outcome.result;
+    m_holes = outcome.holes;
+    m_drills = outcome.drills;
     m_running = false;
     m_stale = false;
+    emit toolsChanged();
     emit resultChanged();
     emit runningChanged();
 }
@@ -422,6 +768,12 @@ bool PcbImportController::save(const QUrl &folder, bool replace)
         saved.append(output.fileName());
     }
     setSaved(saved, { });
+    // Used now, so the same tools are selected next time.
+    storeSelection(IsolationKey, m_isolation.id);
+    if (!m_sources.outline.isEmpty())
+        storeSelection(OutlineKey, m_outline.id);
+    for (const double hole : std::as_const(m_holes))
+        storeSelection(DrillKey + sizeName(hole), m_drills.value(sizeName(hole)).id);
     return true;
 }
 

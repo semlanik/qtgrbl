@@ -1915,7 +1915,7 @@
         <translation>Protokoll</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+112"/>
         <source>Command line</source>
         <translation>Befehlszeile</translation>
     </message>
@@ -1984,6 +1984,11 @@
         <source>Build probe mesh</source>
         <translation>Höhenkarte erstellen</translation>
     </message>
+    <message>
+        <location line="+9"/>
+        <source>Toolkit</source>
+        <translation>Werkzeuge</translation>
+    </message>
 </context>
 <context>
     <name>OperationView</name>
@@ -2046,7 +2051,7 @@
 <context>
     <name>PcbCam</name>
     <message>
-        <location filename="../../pcbcam/pcbjob.cpp" line="+194"/>
+        <location filename="../../pcbcam/pcbjob.cpp" line="+232"/>
         <source>Not a regular file.</source>
         <translation>Keine normale Datei.</translation>
     </message>
@@ -2087,42 +2092,79 @@
         <translation>%1 Bei X%2 Y%3 in der Datei.</translation>
     </message>
     <message>
-        <location line="+101"/>
+        <location line="+49"/>
+        <location filename="../../pcbcam/options.cpp" line="+80"/>
+        <source>Isolation</source>
+        <translation>Isolation</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <location filename="../../pcbcam/options.cpp" line="+42"/>
+        <source>Outline</source>
+        <translation>Umriss</translation>
+    </message>
+    <message>
+        <location line="+42"/>
         <source>%1 of %2 holes lie outside the board: were the files plotted with the same origin?</source>
         <translation>%1 von %2 Löchern liegen außerhalb der Platine: Wurden die Dateien mit demselben Nullpunkt ausgegeben?</translation>
     </message>
     <message>
-        <location line="+80"/>
+        <location line="+22"/>
+        <source>No tool is given for the %1 mm holes.</source>
+        <translation>Für die %1-mm-Löcher ist kein Werkzeug angegeben.</translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>The %1 mm holes are drilled with %2 mm.</source>
+        <translation>Die %1-mm-Löcher werden mit %2 mm gebohrt.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Drilling %1 mm</source>
+        <translation>Bohren %1 mm</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>%1: the cutting length of the tool is %2 mm, the depth %3 mm.</source>
+        <translation>%1: Die Schneidenlänge des Werkzeugs ist %2 mm, die Tiefe %3 mm.</translation>
+    </message>
+    <message>
+        <location line="+54"/>
         <source>%1 would be longer than one job may be (%2 lines).</source>
         <translation>%1 wäre länger, als ein Auftrag sein darf (%2 Zeilen).</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+43"/>
         <source>The board is too complex to convert.</source>
         <translation>Die Platine ist zu komplex zum Umwandeln.</translation>
     </message>
     <message>
-        <location filename="../../pcbcam/options.cpp" line="+45"/>
+        <location filename="../../pcbcam/options.cpp" line="-73"/>
         <source>%1 must be %2 to %3</source>
         <translation>%1: erlaubt ist %2 bis %3</translation>
     </message>
     <message>
-        <location line="+17"/>
-        <location line="+24"/>
-        <location line="+9"/>
-        <location line="+21"/>
+        <location line="+10"/>
+        <source>%1: the cutting length must not be negative.</source>
+        <translation>%1: Die Schneidenlänge darf nicht negativ sein.</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <location line="+25"/>
+        <location line="+22"/>
+        <location line="+22"/>
         <source>mm</source>
         <translation>mm</translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+26"/>
-        <location line="+7"/>
+        <location line="-68"/>
+        <location line="+27"/>
+        <location line="+20"/>
         <source>mm/min</source>
         <translation>mm/min</translation>
     </message>
     <message>
-        <location line="-32"/>
+        <location line="-46"/>
         <source>Isolation: tip diameter</source>
         <translation>Isolation: Spitzendurchmesser</translation>
     </message>
@@ -2142,7 +2184,7 @@
         <translation>Isolation: Tiefe</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Isolation: passes</source>
         <translation>Isolation: Durchgänge</translation>
     </message>
@@ -2197,12 +2239,27 @@
         <translation>Bohren: Spindeldrehzahl</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+3"/>
+        <source>Drilling</source>
+        <translation>Bohren</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Drilling: a tool needs a diameter and a hole size.</source>
+        <translation>Bohren: Ein Werkzeug braucht einen Durchmesser und eine Lochgröße.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Drilling: %1 mm holes have two tools.</source>
+        <translation>Bohren: Für die %1-mm-Löcher sind zwei Werkzeuge angegeben.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Outline: cutter diameter</source>
         <translation>Umriss: Fräserdurchmesser</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Outline: breakthrough</source>
         <translation>Umriss: Durchbruch</translation>
     </message>
@@ -2522,7 +2579,7 @@
         <translation>Der Fräser passt nicht in einen Teil eines Ausschnitts.</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
         <source>The cutter would cut into another part of the board.</source>
         <translation>Der Fräser würde in einen anderen Teil der Platine schneiden.</translation>
     </message>
@@ -2545,7 +2602,7 @@
 <context>
     <name>PcbImportDialog</name>
     <message>
-        <location filename="../QtGrbl/PcbImport/PcbImportDialog.qml" line="+66"/>
+        <location filename="../QtGrbl/PcbImport/PcbImportDialog.qml" line="+72"/>
         <source>Gerber files (*.gbr *.GBR *.ger *.GER *.gtl *.GTL *.gbl *.GBL *.gm1 *.GM1 *.gko *.GKO *.gml *.GML)</source>
         <translation>Gerber-Dateien (*.gbr *.GBR *.ger *.GER *.gtl *.GTL *.gbl *.GBL *.gm1 *.GM1 *.gko *.GKO *.gml *.GML)</translation>
     </message>
@@ -2597,21 +2654,37 @@
     </message>
     <message>
         <location line="+28"/>
+        <location line="+50"/>
         <source>Select…</source>
         <translation>Wählen…</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-37"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+14"/>
+        <source>Tool</source>
+        <translation>Werkzeug</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>No suitable tool</source>
+        <translation>Kein passendes Werkzeug</translation>
+    </message>
+    <message>
+        <location line="+53"/>
         <source>Import PCB</source>
         <translation>Leiterplatte importieren</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+5"/>
+        <source>Toolkit</source>
+        <translation>Werkzeuge</translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>FILES</source>
         <translation>DATEIEN</translation>
     </message>
@@ -2648,12 +2721,10 @@
     <message>
         <location line="+0"/>
         <location line="+1"/>
-        <location line="+4"/>
-        <location line="+2"/>
-        <location line="+8"/>
+        <location line="+9"/>
+        <location line="+18"/>
         <location line="+1"/>
-        <location line="+5"/>
-        <location line="+1"/>
+        <location line="+10"/>
         <location line="+1"/>
         <location line="+2"/>
         <location line="+1"/>
@@ -2661,7 +2732,7 @@
         <translation>mm</translation>
     </message>
     <message>
-        <location line="-25"/>
+        <location line="-42"/>
         <source>Safe Z</source>
         <translation>Sichere Z</translation>
     </message>
@@ -2681,22 +2752,7 @@
         <translation>ISOLATION</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Bit tip</source>
-        <translation>Stichelspitze</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Bit angle</source>
-        <translation>Stichelwinkel</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>deg</source>
-        <translation>Grad</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+6"/>
         <source>Depth</source>
         <translation>Tiefe</translation>
     </message>
@@ -2717,46 +2773,51 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+7"/>
-        <location line="+10"/>
+        <location line="+17"/>
+        <location line="+14"/>
         <source>Feed</source>
         <translation>Vorschub</translation>
     </message>
     <message>
-        <location line="-17"/>
+        <location line="-31"/>
         <location line="+1"/>
-        <location line="+6"/>
-        <location line="+10"/>
+        <location line="+16"/>
+        <location line="+14"/>
         <location line="+1"/>
         <source>mm/min</source>
         <translation>mm/min</translation>
     </message>
     <message>
-        <location line="-17"/>
-        <location line="+17"/>
+        <location line="-31"/>
+        <location line="+31"/>
         <source>Plunge feed</source>
         <translation>Eintauchvorschub</translation>
     </message>
     <message>
-        <location line="-16"/>
-        <location line="+6"/>
-        <location line="+11"/>
+        <location line="-30"/>
+        <location line="+16"/>
+        <location line="+15"/>
         <source>Spindle speed</source>
         <translation>Spindeldrehzahl</translation>
     </message>
     <message>
-        <location line="-15"/>
+        <location line="-29"/>
         <source>DRILLING</source>
         <translation>BOHREN</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+7"/>
+        <location line="+5"/>
+        <source>%1 mm</source>
+        <translation>%1 mm</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <location line="+11"/>
         <source>Breakthrough</source>
         <translation>Durchbruch</translation>
     </message>
     <message>
-        <location line="-6"/>
+        <location line="-10"/>
         <source>Peck depth</source>
         <translation>Tiefe je Hub</translation>
     </message>
@@ -2766,12 +2827,7 @@
         <translation>UMRISS</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Cutter</source>
-        <translation>Fräser</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+7"/>
         <source>Depth step</source>
         <translation>Tiefenschritt</translation>
     </message>
@@ -2796,7 +2852,7 @@
         <translation>Standardwerte</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+30"/>
         <source>Converting…</source>
         <translation>Umwandeln…</translation>
     </message>
@@ -4056,7 +4112,42 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::PcbImportController</name>
     <message>
-        <location filename="../QtGrbl/PcbImport/pcbimportcontroller.cpp" line="+360"/>
+        <location filename="../QtGrbl/PcbImport/pcbimportcontroller.cpp" line="+478"/>
+        <source>%1 · cut width %2 mm</source>
+        <translation>%1 · Schnittbreite %2 mm</translation>
+    </message>
+    <message>
+        <location line="+100"/>
+        <source>Drilling %1 mm</source>
+        <translation>Bohren %1 mm</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>%1: the toolkit has no suitable tool.</source>
+        <translation>%1: Kein passendes Werkzeug vorhanden.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1: no tool is selected.</source>
+        <translation>%1: Kein Werkzeug gewählt.</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Isolation: %1 cuts wider than %2 mm at this depth.</source>
+        <translation>Isolation: %1 schneidet in dieser Tiefe breiter als %2 mm.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Isolation</source>
+        <translation>Isolation</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Outline</source>
+        <translation>Umriss</translation>
+    </message>
+    <message>
+        <location line="+66"/>
         <source>%1, line %2: %3</source>
         <translation>%1, Zeile %2: %3</translation>
     </message>
@@ -4084,6 +4175,34 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <location line="+9"/>
         <source>Unable to write %1: %2</source>
         <translation>%1 kann nicht geschrieben werden: %2</translation>
+    </message>
+</context>
+<context>
+    <name>QtGrbl::Toolkit</name>
+    <message>
+        <location filename="../QtGrbl/Toolkit/toolkit.cpp" line="+236"/>
+        <source>The toolkit file was damaged. It was kept beside the new one, with .bad in its name.</source>
+        <translation>Die Werkzeugdatei war beschädigt. Sie liegt neben der neuen, mit .bad im Namen.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The toolkit file is damaged and could not be put aside. Tools cannot be saved.</source>
+        <translation>Die Werkzeugdatei ist beschädigt und ließ sich nicht beiseitelegen. Werkzeuge können nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The toolkit file is of a newer version of the app. Tools cannot be saved.</source>
+        <translation>Die Werkzeugdatei stammt von einer neueren Programmversion. Werkzeuge können nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The toolkit file cannot be read. Tools cannot be saved.</source>
+        <translation>Die Werkzeugdatei ist nicht lesbar. Werkzeuge können nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The toolkit file could not be written. The last change is not saved.</source>
+        <translation>Die Werkzeugdatei konnte nicht geschrieben werden. Die letzte Änderung ist nicht gespeichert.</translation>
     </message>
 </context>
 <context>
@@ -4123,6 +4242,232 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <location filename="../QtGrbl/ThemeSelector.qml" line="+55"/>
         <source>%1 theme</source>
         <translation>Design „%1“</translation>
+    </message>
+</context>
+<context>
+    <name>Toolkit</name>
+    <message>
+        <location filename="../QtGrbl/Toolkit/tool.cpp" line="+109"/>
+        <source>Bit tip</source>
+        <translation>Stichelspitze</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Bit angle</source>
+        <translation>Stichelwinkel</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+10"/>
+        <location line="+11"/>
+        <source>Shank</source>
+        <translation>Schaft</translation>
+    </message>
+    <message>
+        <location line="-20"/>
+        <location line="+10"/>
+        <location line="+11"/>
+        <source>Overall length</source>
+        <translation>Gesamtlänge</translation>
+    </message>
+    <message>
+        <location line="-19"/>
+        <location line="+10"/>
+        <source>Flutes</source>
+        <translation>Schneiden</translation>
+    </message>
+    <message>
+        <location line="-7"/>
+        <source>Cutting diameter</source>
+        <translation>Fräserdurchmesser</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+11"/>
+        <source>Cutting length</source>
+        <translation>Schneidenlänge</translation>
+    </message>
+    <message>
+        <location line="-3"/>
+        <source>Drill diameter</source>
+        <translation>Bohrerdurchmesser</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Point angle</source>
+        <translation>Spitzenwinkel</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Choose a type.</source>
+        <translation>Typ wählen.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Choose at least one use.</source>
+        <translation>Mindestens eine Verwendung wählen.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Enter a number.</source>
+        <translation>Zahl eingeben.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>%1 to %2</source>
+        <translation>%1 bis %2</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Enter a whole number.</source>
+        <translation>Ganze Zahl eingeben.</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Must be less than the shank.</source>
+        <translation>Muss kleiner als der Schaft sein.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Must be less than the overall length.</source>
+        <translation>Muss kleiner als die Gesamtlänge sein.</translation>
+    </message>
+    <message>
+        <location line="-11"/>
+        <source>The cone is longer than the tool.</source>
+        <translation>Der Kegel ist länger als das Werkzeug.</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+138"/>
+        <source>%n flute(s)</source>
+        <translation>
+            <numerusform>%n Schneide</numerusform>
+            <numerusform>%n Schneiden</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>mm</source>
+        <translation>mm</translation>
+    </message>
+</context>
+<context>
+    <name>ToolkitDialog</name>
+    <message>
+        <location filename="../QtGrbl/Toolkit/ToolkitDialog.qml" line="+134"/>
+        <source>The changes of this tool are not saved.</source>
+        <translation>Die Änderungen an diesem Werkzeug sind nicht gespeichert.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Discard changes</source>
+        <translation>Änderungen verwerfen</translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Toolkit</source>
+        <translation>Werkzeuge</translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>No tools yet. Choose a type to enter the first one.</source>
+        <translation>Noch keine Werkzeuge. Typ wählen, um das erste einzugeben.</translation>
+    </message>
+    <message>
+        <location line="+47"/>
+        <source>Add</source>
+        <translation>Hinzufügen</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Copy</source>
+        <translation>Kopieren</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <location line="+5"/>
+        <source>Delete</source>
+        <translation>Löschen</translation>
+    </message>
+    <message>
+        <location line="-1"/>
+        <source>Delete %1?</source>
+        <translation>%1 löschen?</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Type</source>
+        <translation>Typ</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>V-bit</source>
+        <translation>V-Stichel</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>End mill</source>
+        <translation>Schaftfräser</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Drill</source>
+        <translation>Bohrer</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Select…</source>
+        <translation>Wählen…</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Name</source>
+        <translation>Name</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>%1 to %2</source>
+        <translation>%1 bis %2</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Suitable for milling</source>
+        <translation>Zum Fräsen geeignet</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Suitable for drilling</source>
+        <translation>Zum Bohren geeignet</translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Cancel changes</source>
+        <translation>Änderungen verwerfen</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Save and add next</source>
+        <translation>Speichern und nächstes</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Save</source>
+        <translation>Speichern</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Close</source>
+        <translation>Schließen</translation>
     </message>
 </context>
 <context>

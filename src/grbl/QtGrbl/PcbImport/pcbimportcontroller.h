@@ -26,8 +26,11 @@
 #pragma once
 
 #include "pcbjob.h"
+#include "toolkit.h"
 
+#include <QMap>
 #include <QObject>
+#include <QPointer>
 #include <QSizeF>
 #include <QStringList>
 #include <QThreadPool>
@@ -43,7 +46,8 @@
 namespace QtGrbl {
 
 // The PCB import dialog's side of PcbCam (design 2026-12-26 6.8): the chosen Gerber and drill
-// files, the options (kept in the settings file) and the G-code made of them. Every change
+// files, the tools of the toolkit, the options (kept in the settings file) and the G-code made of
+// them. The numbers of a cut come from the chosen tools only: without one there are no files. Every change
 // converts again in a worker thread after a short pause; only the newest run's result is
 // shown. Nothing here talks to the machine.
 class PcbImportController : public QObject
@@ -54,8 +58,15 @@ class PcbImportController : public QObject
     Q_PROPERTY(QString outline READ outline WRITE setOutline NOTIFY sourcesChanged)
     Q_PROPERTY(QStringList drills READ drills WRITE setDrills NOTIFY sourcesChanged)
     Q_PROPERTY(bool back READ back WRITE setBack NOTIFY sourcesChanged)
-    // Numbers by the keys of PcbCam::optionFields().
+    // Numbers by the keys of PcbCam::optionFields(), except the ones the tools give.
     Q_PROPERTY(QVariantMap options READ options NOTIFY optionsChanged)
+    Q_PROPERTY(QtGrbl::Toolkit *toolkit READ toolkit WRITE setToolkit NOTIFY toolkitChanged)
+    // { selected: id or "", summary, choices: [{ id, name }] }; the isolation's summary ends with
+    // the width of the cut.
+    Q_PROPERTY(QVariantMap isolationTool READ isolationTool NOTIFY toolsChanged)
+    Q_PROPERTY(QVariantMap outlineTool READ outlineTool NOTIFY toolsChanged)
+    // The same with hole, one per hole size of the last run, rising.
+    Q_PROPERTY(QVariantList drillTools READ drillTools NOTIFY toolsChanged)
     // Converting, or about to; the result shown is still the earlier one.
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
     // There are files, and they are of the current choices.
@@ -71,8 +82,9 @@ class PcbImportController : public QObject
     // gcode/ beside the copper file.
     Q_PROPERTY(QUrl defaultFolder READ defaultFolder NOTIFY sourcesChanged)
 public:
-    // An empty settingsPath is the application's own settings file.
-    explicit PcbImportController(QObject *parent = nullptr, const QString &settingsPath = { });
+    // An empty settingsPath is the application's own settings file, no toolkit its own toolkit.
+    explicit PcbImportController(QObject *parent = nullptr, const QString &settingsPath = { },
+                                 Toolkit *toolkit = nullptr);
     ~PcbImportController() override;
 
     // Takes one Gerber file as what its FileFunction says (copper if it says nothing) and
@@ -82,8 +94,11 @@ public:
     Q_INVOKABLE static QString localPath(const QUrl &file) { return file.toLocalFile(); }
     Q_INVOKABLE void addDrills(const QList<QUrl> &files);
     Q_INVOKABLE void setOption(const QString &key, double value);
+    // Not the tools.
     Q_INVOKABLE void resetOptions();
-    // Converts when something changed since the last run, as the dialog opens.
+    // hole: for Drilling, as drillTools has it. A tool that does not suit the use is refused.
+    Q_INVOKABLE void selectTool(QtGrbl::Toolkit::Use use, const QString &id, double hole = 0);
+    // Converts, as the dialog opens; tools are selected anew where none is.
     Q_INVOKABLE void activate();
     // Stops the run, as the dialog closes; its result is dropped.
     Q_INVOKABLE void cancel();
@@ -101,6 +116,11 @@ public:
     bool back() const { return m_sources.side == PcbCam::Side::Back; }
     void setBack(bool back);
     QVariantMap options() const;
+    Toolkit *toolkit() const { return m_toolkit; }
+    void setToolkit(Toolkit *toolkit);
+    QVariantMap isolationTool() const;
+    QVariantMap outlineTool() const;
+    QVariantList drillTools() const;
     bool running() const { return m_running; }
     bool ready() const { return !m_running && !m_stale && !m_result.files.isEmpty(); }
     QVariantList files() const;
@@ -114,20 +134,46 @@ public:
 signals:
     void sourcesChanged();
     void optionsChanged();
+    void toolkitChanged();
+    void toolsChanged();
     void runningChanged();
     void resultChanged();
     void savedChanged();
 
 private:
+    struct Selection
+    {
+        QString id;
+        // The tool is gone or no longer suits: nothing takes its place unasked.
+        bool lost = false;
+    };
+    struct Job;
+    struct Outcome;
+    static Outcome run(const Job &job, const std::atomic_bool *cancel);
+    static PcbCam::Diagnostic missingTool(const QString &operation, bool noneSuits);
+    Job makeJob() const;
+
+    void connectToolkit();
+    void toolsEdited();
+    void openSelections(); // makes the start selection where none is
+    void storeSelection(const QString &key, const QString &id);
+    QString storedSelection(const QString &key) const;
+    QVariantMap describe(Toolkit::Use use, const QString &id) const;
+    PcbCam::IsolationOptions isolationOptions(const Tool &tool) const;
     void setSources(const PcbCam::Sources &sources);
     void invalidate(); // the result is of an earlier state: convert again
     void start();
-    void finish(const PcbCam::Result &result);
+    void finish(const Outcome &outcome);
     void setSaved(const QStringList &files, const QString &error);
     QString settingsFile() const;
 
     PcbCam::Sources m_sources;
-    PcbCam::Options m_options;
+    PcbCam::Options m_options; // without the tools' numbers
+    QPointer<Toolkit> m_toolkit;
+    Selection m_isolation;
+    Selection m_outline;
+    QMap<QString, Selection> m_drills; // by sizeName()
+    QList<double> m_holes; // of the last run
     PcbCam::Result m_result;
     QStringList m_savedFiles;
     QString m_saveError;

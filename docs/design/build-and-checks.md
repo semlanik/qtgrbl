@@ -66,6 +66,8 @@ Root `include(CTest)` registers these tests:
 | `jobrules` | GRBL 1.1 rules unchanged, grblHAL rules (codes, groups, limits, letters, unmodelled lines), statistics/compensator/height map under each rules set, re-scan on a rules change |
 | `backend_integration` (Linux) | PTY simulator in GRBL 1.1 and grblHAL dialects through the real host and backend: identification order and deferral, `$I` errors and timeouts, reboots, late identification, forced choices, offline descriptions, settings round trip, long lines, four-axis probing, `Tool` stop, reconnect, the mismatch note |
 | `pcb_*` | The PCB import library and `qtgrbl-pcb`: parsers and their refusals, geometry against exact shapes, tool paths swept with the bit, tabs, gap warnings, cancellation and limits, the programs against the GRBL 1.1 job rules, a real KiCad board |
+| `toolkit_*` | The tool rules and limits, the file and its refusals (damaged, newer, unreadable), the tool list, the dialog and its drawing |
+| `pcbimport_tools` | Which tools an import offers and selects, lost and missing tools, their numbers in the G-code, what is stored |
 | `pcbimport_controller`, `pcbimport_dialog` | Sibling files, the newest run wins, cancel and destruction, saving and replacing, stored options; the dialog's fields, preview, warnings and when a file may be used as the job |
 | `probing_integration` (Linux) | Local PTY GRBL simulator driving real serial and engine code; query/ack ownership; motion barriers; contact report ordering; abort/reset/disconnect; G21 jogs and realtime jog cancel; `$G` refresh after commands and resets; automatic persistence and compensated jobs; rectangular preview buffers; the transport and controller in a worker thread (scan, job, polling, shutdown) |
 

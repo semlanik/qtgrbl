@@ -26,12 +26,16 @@
 #include "pcbjob.h"
 #include "translation.h"
 
+#include <QSet>
+
+#include <algorithm>
 #include <cmath>
 
 namespace PcbCam {
 namespace {
 
 constexpr double Rounding = 1e-9;
+constexpr double MaximumHole = 1000; // mm; far above any board's
 
 class Checker
 {
@@ -47,6 +51,12 @@ public:
             message += u' ' + unit;
         fail(message + u'.');
         return false;
+    }
+    // 0: the length is not known.
+    void cuttingLength(const QString &operation, double value)
+    {
+        if (!std::isfinite(value) || value < 0)
+            fail(Tr::tr("%1: the cutting length must not be negative.").arg(operation));
     }
     void fail(const QString &message)
     {
@@ -67,6 +77,7 @@ void checkIsolation(Checker &check, const IsolationOptions &options)
         || check.range(Tr::tr("Isolation: angle (or 0 for a straight cutter)"), options.angle, 5,
                        150, Tr::tr("degrees"));
     const bool depth = check.range(Tr::tr("Isolation: depth"), options.depth, 0.001, 1, mm);
+    check.cuttingLength(Tr::tr("Isolation"), options.cuttingLength);
     check.range(Tr::tr("Isolation: passes"), options.passes, 1, 20);
     check.range(Tr::tr("Isolation: overlap"), options.overlap, 0, 0.9);
     check.range(Tr::tr("Isolation: feed"), options.feed, 1, 10000, feed);
@@ -88,6 +99,19 @@ void checkDrill(Checker &check, const DrillOptions &options)
     check.range(Tr::tr("Drilling: peck depth"), options.peck, 0.01, 10, mm);
     check.range(Tr::tr("Drilling: feed"), options.feed, 1, 10000, Tr::tr("mm/min"));
     check.range(Tr::tr("Drilling: spindle speed"), options.spindle, 0, 100000);
+    QSet<qint64> holes;
+    for (const DrillTool &tool : options.tools) {
+        check.cuttingLength(Tr::tr("Drilling"), tool.cuttingLength);
+        if (!std::isfinite(tool.diameter) || tool.diameter <= 0 || !std::isfinite(tool.hole)
+            || tool.hole <= 0 || tool.hole > MaximumHole) {
+            check.fail(Tr::tr("Drilling: a tool needs a diameter and a hole size."));
+            continue;
+        }
+        const qint64 key = std::llround(tool.hole * 10000); // steps of holeSizes()
+        if (holes.contains(key))
+            check.fail(Tr::tr("Drilling: %1 mm holes have two tools.").arg(tool.hole));
+        holes.insert(key);
+    }
 }
 
 void checkOutline(Checker &check, const OutlineOptions &options)
@@ -95,6 +119,7 @@ void checkOutline(Checker &check, const OutlineOptions &options)
     const QString mm = Tr::tr("mm");
     const QString feed = Tr::tr("mm/min");
     check.range(Tr::tr("Outline: cutter diameter"), options.cutter, 0.1, 10, mm);
+    check.cuttingLength(Tr::tr("Outline"), options.cuttingLength);
     check.range(Tr::tr("Outline: breakthrough"), options.breakthrough, 0, 3, mm);
     check.range(Tr::tr("Outline: depth step"), options.step, 0.01, 10, mm);
     check.range(Tr::tr("Outline: tabs"), options.tabs, 0, 50);
@@ -128,7 +153,9 @@ QList<Diagnostic> validate(const Options &options)
 double cutWidth(const IsolationOptions &options)
 {
     constexpr double HalfDegree = 3.14159265358979323846 / 360;
-    return options.tipDiameter + 2 * options.depth * std::tan(options.angle * HalfDegree);
+    const double depth = options.cuttingLength > 0 ? std::min(options.depth, options.cuttingLength)
+                                                   : options.depth;
+    return options.tipDiameter + 2 * depth * std::tan(options.angle * HalfDegree);
 }
 
 } // namespace PcbCam

@@ -1256,6 +1256,16 @@ void TestStateMachine::consoleStaysBehindDialogs()
                                 .arg(escapeClosed)));
     // Closed, the dialog gives the keyboard back to the console.
     QTRY_VERIFY(console->hasActiveFocus());
+
+    auto *toolkit = window->findChild<QObject *>("toolkitDialog");
+    QVERIFY(toolkit);
+    QVERIFY(QMetaObject::invokeMethod(toolkit, "open"));
+    QTRY_VERIFY(toolkit->property("opened").toBool());
+    QTest::qWait(100);
+    QVERIFY(!console->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!toolkit->property("visible").toBool());
+    QTRY_VERIFY(console->hasActiveFocus());
 }
 // GRBL refuses $0 (step pulse) below 3 µs and the model drops such an edit:
 // the field must show it as unacceptable, not take it silently.
@@ -2026,8 +2036,26 @@ void TestStateMachine::jobPanelAndViewer()
     QVERIFY(importDialog);
     QVERIFY(QMetaObject::invokeMethod(import, "clicked"));
     QTRY_VERIFY(importDialog->property("opened").toBool());
+
+    // The toolkit opens above it.
+    auto *toolkitDialog = window->findChild<QObject *>("toolkitDialog");
+    QVERIFY(toolkitDialog);
+    QVERIFY(QMetaObject::invokeMethod(importDialog, "toolkitRequested"));
+    QTRY_VERIFY(toolkitDialog->property("opened").toBool());
+    QVERIFY(toolkitDialog->property("width").toInt() <= window->minimumWidth());
+    QVERIFY(importDialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(toolkitDialog, "close"));
+    QTRY_VERIFY(!toolkitDialog->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(importDialog, "close"));
     QTRY_VERIFY(!importDialog->property("visible").toBool());
+
+    // From the toolbar as well, whatever the machine does.
+    auto *toolkitButton = window->findChild<QQuickItem *>("toolkitButton");
+    QVERIFY(toolkitButton && toolkitButton->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(toolkitButton, "clicked"));
+    QTRY_VERIFY(toolkitDialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(toolkitDialog, "close"));
+    QTRY_VERIFY(!toolkitDialog->property("visible").toBool());
 
     // A line GRBL refuses (NUL byte) and unsupported codes (M6, G81) are warned
     // about on whole grid rows; many tools stay bounded in height.

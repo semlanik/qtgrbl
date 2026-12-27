@@ -26,7 +26,7 @@
 #include "pcbjob.h"
 
 #include "support/gcodesweep.h"
-#include "support/referenceboard.h"
+#include "support/jobs.h"
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -42,41 +42,6 @@
 using namespace PcbCam;
 
 namespace {
-Sources reference(Side side = Side::Front)
-{
-    Sources sources;
-    sources.copper = boardFile(side == Side::Front ? "F_Cu.gtl" : "B_Cu.gbl");
-    sources.outline = boardFile("Edge_Cuts.gm1");
-    sources.drills = { boardFile("PTH.drl"), boardFile("NPTH.drl") };
-    sources.side = side;
-    return sources;
-}
-
-int count(const Result &result, Diagnostic::Severity severity)
-{
-    return int(std::count_if(result.diagnostics.begin(), result.diagnostics.end(),
-                             [&](const Diagnostic &d) { return d.severity == severity; }));
-}
-
-int errors(const Result &result)
-{
-    return count(result, Diagnostic::Severity::Error);
-}
-
-int warnings(const Result &result)
-{
-    return count(result, Diagnostic::Severity::Warning);
-}
-
-// Writes a file into the folder and returns its path.
-QString write(const QTemporaryDir &folder, const QString &name, const QByteArray &data)
-{
-    QFile file(folder.filePath(name));
-    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size())
-        return QString();
-    return file.fileName();
-}
-
 // Where the program goes below the surface straight down, each place once.
 QList<QPointF> plunges(const QByteArray &gcode)
 {

@@ -64,6 +64,7 @@ struct IsolationOptions
     double tipDiameter = 0.1;
     double angle = 30; // full V angle, degrees; 0 = straight cutter
     double depth = 0.05;
+    double cuttingLength = 0; // 0: not checked
     int passes = 1;
     double overlap = 0.25; // of the cut width
     double feed = 100;
@@ -71,8 +72,19 @@ struct IsolationOptions
     double spindle = 10000;
 };
 
+// The tool that makes the holes of one size.
+struct DrillTool
+{
+    double hole = 0; // as holeSizes() gives it
+    double diameter = 0;
+    double cuttingLength = 0; // 0: not checked
+    QString description; // ASCII, for the header; empty: the diameter
+};
+
 struct DrillOptions
 {
+    // One per hole size, or none at all: each hole then has a drill of its own size.
+    QList<DrillTool> tools;
     double breakthrough = 0.3;
     double peck = 0.6;
     double feed = 50;
@@ -82,6 +94,7 @@ struct DrillOptions
 struct OutlineOptions
 {
     double cutter = 1.0;
+    double cuttingLength = 0; // 0: not checked
     double breakthrough = 0.2;
     double step = 0.4;
     int tabs = 4;
@@ -100,6 +113,8 @@ struct Options
     double boardThickness = 1.6;
     double safeZ = 2;
     double spinUpSeconds = 2;
+    // Reads and places the files only: the preview's copper and holes, no G-code.
+    bool previewOnly = false;
 };
 
 struct OutputFile
@@ -108,7 +123,7 @@ struct OutputFile
     // order; <copper> is the copper file's name without its last suffix.
     QString name;
     // Its header has the comments "Tool: 0.65 mm" (isolation: "Tool: 0.1 mm, 30 deg"),
-    // "Depth: 1.9 mm" and "Extents: X<from>..<to> Y<from>..<to>", each on its own line.
+    // with DrillOptions::tools also "Hole: 0.65 mm"; "Depth: 1.9 mm" and "Extents: X<from>..<to> Y<from>..<to>", each on its own line.
     QByteArray gcode;
     QRectF extents;
     double toolDiameter = 0;
@@ -134,7 +149,11 @@ struct Result
 
 // The option limits of design §6.0; generate() checks them first.
 QList<Diagnostic> validate(const Options &options);
-// Width of the isolation cut at its depth: tip + 2 * depth * tan(angle / 2).
+// The hole sizes of these files as the file names show them, rising. A file that cannot be read
+// has none: generate() reports it.
+QList<double> holeSizes(const QStringList &drills, const std::atomic_bool *cancel);
+// Width of the isolation cut at its depth: tip + 2 * depth * tan(angle / 2). With a cuttingLength
+// the cone ends there, so a deeper cut is not wider.
 double cutWidth(const IsolationOptions &options);
 // cancel may be null; a cancelled run returns an empty result.
 Result generate(const Sources &sources, const Options &options, const std::atomic_bool *cancel);

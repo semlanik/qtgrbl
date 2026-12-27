@@ -34,6 +34,8 @@ qt_add_qml_module(QtGrbl
         ProbeControl/ProbeView.qml
         ProbeControl/ProbeDialog.qml
         PcbImport/PcbImportDialog.qml
+        Toolkit/ToolDrawing.qml
+        Toolkit/ToolkitDialog.qml
         WorkEnvelopeView.qml
         Duration.js
     SOURCES
@@ -73,6 +75,9 @@ qt_add_qml_module(QtGrbl
         ProbeControl/grblprobetypes.h
         PcbImport/pcbimportcontroller.cpp PcbImport/pcbimportcontroller.h
         PcbImport/pcbpreview.cpp PcbImport/pcbpreview.h
+        Toolkit/tool.cpp Toolkit/tool.h
+        Toolkit/toolfile.cpp Toolkit/toolfile.h
+        Toolkit/toolkit.cpp Toolkit/toolkit.h
         machine/machinetypes.h machine/machinetypes.cpp
         machine/machinebackend.h
         machine/probesession.h
@@ -103,4 +108,5 @@ target_include_directories(QtGrbl
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/JobControl>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/ProbeControl>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/PcbImport>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Toolkit>
 )

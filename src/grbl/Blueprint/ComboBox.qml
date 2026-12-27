@@ -89,6 +89,7 @@ T.ComboBox {
         bottomPadding: 6 - control.padding
 
         text: control.editable ? control.editText : control.displayText
+        clip: true // a long text ends before the arrow
 
         enabled: control.editable
         autoScroll: control.editable

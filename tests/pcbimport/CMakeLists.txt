@@ -1,7 +1,7 @@
 find_package(Qt6 COMPONENTS Gui Quick REQUIRED)
 
 # The import dialog: its controller, and the dialog itself over a fake engine.
-foreach(name controller dialog)
+foreach(name controller dialog tools)
     add_executable(test_pcbimport_${name} test_${name}.cpp)
     target_include_directories(test_pcbimport_${name} PRIVATE
         "${CMAKE_SOURCE_DIR}/src/policystatemachine")

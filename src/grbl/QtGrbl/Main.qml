@@ -67,7 +67,7 @@ Window {
         // An open dialog keeps the keyboard: Escape closes it, and Enter
         // must not send a console line behind it (or behind an alarm).
         if (messagePopup.opened || settings.opened || probeControl.opened || jobFileDialog.opened
-                || jobRecoveryDialog.opened || pcbImportDialog.opened
+                || jobRecoveryDialog.opened || pcbImportDialog.opened || toolkitDialog.opened
                 || positionsView.probeNowPopup.opened) {
             return
         }
@@ -376,6 +376,14 @@ Window {
         contentWidth: Theme.snap(Math.min(912, parent.width - 4 * Theme.grid))
         focus: true
         onClosed: Qt.callLater(root.reclaimConsoleFocus)
+        onToolkitRequested: toolkitDialog.open()
+    }
+
+    ToolkitDialog {
+        id: toolkitDialog
+        x: Theme.snap((parent.width - width) / 2)
+        y: Theme.snap((parent.height - height) / 2)
+        onClosed: Qt.callLater(root.reclaimConsoleFocus)
     }
 
     JobFileDialog {
@@ -644,6 +652,15 @@ Window {
                 ToolTip.text: qsTr("Build probe mesh")
                 onClicked: {
                     probeControl.open()
+                }
+            }
+            ToolButton {
+                objectName: "toolkitButton"
+                icon.source: "qrc:/qtgrbl/res/toolkit-48.png"
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Toolkit")
+                onClicked: {
+                    toolkitDialog.open()
                 }
             }
         }

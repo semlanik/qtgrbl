@@ -29,6 +29,7 @@ moves it back to the main thread and joins the thread.
 | QML `Main` | Window, toolbars, dialogs, connection state machine and control bindings |
 | `GrblJobFile` | GUI thread list model of the selected file (`JobControl/`): a worker-thread scan collects `GCodeStatistics` under the backend's `JobRules` and a sparse line index; rows are read from disk in cached chunks, the file is never held in memory or kept open |
 | `GrblJobRecovery` | GUI thread, owned by `GrblEngine` (`recovery`); the job checkpoint on disk from the backend's job signals, resume previews and nearest-line search on its own pool (see [UI state](ui-state.md#job-recovery)) |
+| `Toolkit` | GUI thread, QML singleton; the list of the user's tools, kept in `toolkit.json` beside `appearance.ini`; no machine access (see [PCB import](pcb-import.md)) |
 | `PcbImportController` | GUI thread, owned by `PcbImportDialog.qml`; runs `PcbCam::generate()` on its own pool and saves the files; no machine access (see [PCB import](pcb-import.md)) |
 | `StatePolicyCollection` | Process singleton; active UI state names and attached item-enabling policies |
 
