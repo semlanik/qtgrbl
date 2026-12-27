@@ -2021,17 +2021,53 @@ void TestStateMachine::jobPanelAndViewer()
     QVERIFY(!warningsLabel->isVisible());
     const int baseMinimumHeight = window->minimumHeight();
 
-    // Import PCB sits in the heading: inside the panel, above the file's row.
-    auto *import = window->findChild<QQuickItem *>("importPcbButton");
+    // Select file and the eye share a line, Start from is on the next one. Import PCB is in
+    // the folded Tools between the Job panel and the work log.
     auto *section = window->findChild<QQuickItem *>("jobSection");
-    QVERIFY(import && section);
-    const QRectF place = import->mapRectToItem(section, QRectF(0, 0, import->width(),
-                                                               import->height()));
-    QVERIFY(place.width() > 0 && place.left() > section->width() / 3);
-    QCOMPARE(place.right(), section->width());
-    QVERIFY(place.top() >= 0
-            && place.bottom() <= select->mapToItem(section, QPointF(0, 0)).y());
-    QVERIFY(select->width() > 100);
+    auto *startFrom = window->findChild<QQuickItem *>("startFromLineButton");
+    auto *tools = window->findChild<QQuickItem *>("toolsSection");
+    auto *toggle = window->findChild<QQuickItem *>("toolsSectionToggle");
+    auto *import = window->findChild<QQuickItem *>("importPcbButton");
+    auto *log = window->findChild<QQuickItem *>("consoleSection");
+    QVERIFY(section && startFrom && tools && toggle && import && log);
+    const auto place = [section](QQuickItem *item) {
+        return item->mapRectToItem(section, QRectF(0, 0, item->width(), item->height()));
+    };
+    QCOMPARE(place(select).top(), place(view).top());
+    QCOMPARE(place(select).left(), 0);
+    QCOMPARE(place(view).right(), section->width());
+    QVERIFY(place(select).right() < place(view).left());
+    QVERIFY(view->property("text").toString().isEmpty());
+    QVERIFY(view->width() < 64);
+    QVERIFY(QQmlProperty(view, "icon.source").read().toUrl().toString().endsWith("view-48.png"));
+    // The tooltip names the eye, disabled too.
+    const auto viewToolTip = [view](const QString &name) {
+        return QQmlProperty(view, "ToolTip." + name, qmlContext(view)).read();
+    };
+    QCOMPARE(viewToolTip("text").toString(), QString("View file"));
+    QVERIFY(!view->isEnabled());
+    QTest::mouseMove(window, view->mapToScene(QPointF(view->width() / 2, view->height() / 2)).toPoint());
+    QTRY_VERIFY(viewToolTip("visible").toBool());
+    QTest::mouseMove(window, QPoint(window->width() / 2, window->height() / 2));
+    QTRY_VERIFY(!viewToolTip("visible").toBool());
+    QVERIFY(place(startFrom).top() >= place(select).bottom());
+    QVERIFY(!section->isAncestorOf(import));
+    QVERIFY(place(tools).top() >= section->height());
+    QVERIFY(place(tools).bottom() <= place(log).top());
+    if (!tools->property("collapsed").toBool())
+        QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+    QVERIFY(tools->property("collapsed").toBool());
+    QVERIFY(!import->isVisible());
+    QCOMPARE(int(tools->height()) % 16, 0);
+    const int foldedMinimum = window->minimumHeight();
+    QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+    QTRY_VERIFY(import->isVisible());
+    const auto fold = qScopeGuard([toggle] { QMetaObject::invokeMethod(toggle, "clicked"); });
+    QTRY_VERIFY(place(import).bottom() <= place(log).top());
+    // The log gives the room, not the window (one row more with this test's higher buttons).
+    QTRY_COMPARE(window->findChild<QObject *>("consoleOutput")->property("minimumRows"), 2);
+    QTRY_VERIFY2(window->minimumHeight() <= foldedMinimum + 16,
+                 qPrintable(QString::number(window->minimumHeight())));
     auto *importDialog = window->findChild<QObject *>("pcbImportDialog");
     QVERIFY(importDialog);
     QVERIFY(QMetaObject::invokeMethod(import, "clicked"));
@@ -2790,9 +2826,9 @@ void TestStateMachine::jobRunTimeRow()
 }
 
 // The saved positions live in the rest of the left panel: the window's
-// minimum height stays what it was before them (896 px since the job's run
-// time row: the work log at its fewest rows), expanded, with no entry or with
-// many.
+// minimum height stays what it was before them (976 px since Start from has a row
+// of its own in the Job panel and the tools are a section: the work log at its fewest
+// rows), expanded, with no entry or with many.
 void TestStateMachine::positionsOutsideMinimumHeight()
 {
     machine->setProperty("running", false);
@@ -2814,13 +2850,16 @@ void TestStateMachine::positionsOutsideMinimumHeight()
                                           "clicked"));
     }
     QTRY_VERIFY(!section->property("collapsed").toBool());
+    // The tools as they start: folded, whatever an earlier run left.
+    if (!window->findChild<QQuickItem *>("toolsSection")->property("collapsed").toBool())
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QQuickItem *>("toolsSectionToggle"), "clicked"));
     auto *positions = QtGrbl::GrblEngine::instance()->positions();
     QCOMPARE(positions->rowCount(), 0);
     const auto removeAll = qScopeGuard([positions] {
         while (positions->rowCount() > 0)
             positions->remove(0);
     });
-    constexpr int Budget = 896;
+    constexpr int Budget = 976;
     const int empty = window->minimumHeight();
     QVERIFY2(empty <= Budget, qPrintable(QString::number(empty)));
     for (int i = 0; i < 6; ++i)

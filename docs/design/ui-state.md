@@ -159,7 +159,7 @@ window edge, and the content ends two cells above it while it is
 visible. The right panel's Job section (`JobControl/JobView.qml`) holds file
 selection, idle only: the button's text is the selected path, elided in the
 middle, with the whole path in its tooltip (or "Select file…"), and View
-file is beside it. View file opens `JobFileDialog`, a list over `GrblEngine.job` bound
+file, an eye with a tooltip, is beside it. Start from… is on the next line. View file opens `JobFileDialog`, a list over `GrblEngine.job` bound
 only while it is open (its cached lines and filter are dropped on close). Its
 filter is a case-insensitive regular expression matched in the background
 (`GrblJobFile::filter`, at most `MaximumFilterMatches` line numbers kept); the
@@ -219,6 +219,10 @@ the two panels' minimums (`SideToolbar.heightFor()`): the left panel's is all
 its sections down to Jog (Positions below it takes only leftover room); the
 right panel's is its sections with the work log at
 `ConsoleOutput.minimumHeight` (heading, buttons and five rows).
+Above the work log, "Tools" (`ToolsSection.qml`) folds away helpers that need no
+machine (Import PCB…); a click on its heading shows them, and `toolsCollapsed` in
+`appearance.ini` keeps the choice, folded at first. Open, it takes up to three
+of the log's five fewest rows, so the minimum height stays.
 The work log is the right panel's last section and takes the rest of its
 height (`SideToolbar.availableHeight`) in whole rows; its records scroll.
 The right panel's footer is `OperationView`, a boxed "Operation" panel:

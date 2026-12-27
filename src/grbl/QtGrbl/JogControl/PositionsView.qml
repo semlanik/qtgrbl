@@ -69,7 +69,7 @@ Item {
     readonly property int listY: section.bodyY + Theme.controlHeight + Theme.grid
     readonly property int fittingRows: Math.max(0, Math.floor((room - listY + Theme.grid) / rowPitch))
 
-    implicitHeight: collapsed ? section.bodyY - Theme.grid
+    implicitHeight: collapsed ? section.implicitHeight
                               : listY + (list.count > 0 ? list.height : Theme.grid)
 
     // Why Go is off for the entry at row, or "" when it may travel: the
@@ -121,14 +121,18 @@ Item {
 
     BlueprintSection {
         id: section
+        objectName: "positions"
         width: parent.width
         title: qsTr("Positions")
         note: root.collapsed ? qsTr("SHOW") : qsTr("HIDE")
+        collapsible: true
+        collapsed: root.collapsed
+        toggleName: root.collapsed ? qsTr("Show positions") : qsTr("Hide positions")
+        onToggled: store.positionsCollapsed = !store.positionsCollapsed
 
         Item {
             width: parent.width
-            height: root.collapsed ? 0 : root.listY - section.bodyY + list.height
-            visible: !root.collapsed
+            height: root.listY - section.bodyY + list.height
             // A moving machine's report is already behind: idle only.
             // StatePolicy sets enabled, so it sits on a wrapper.
             Item {
@@ -346,15 +350,6 @@ Item {
                 }
             }
         }
-    }
-
-    // The heading shows or hides the section.
-    AbstractButton {
-        objectName: "positionsToggle"
-        width: parent.width
-        height: Theme.grid
-        Accessible.name: root.collapsed ? qsTr("Show positions") : qsTr("Hide positions")
-        onClicked: store.positionsCollapsed = !store.positionsCollapsed
     }
 
     GrblPopup {

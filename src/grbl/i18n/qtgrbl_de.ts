@@ -1534,7 +1534,7 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+178"/>
+        <location line="+189"/>
         <location line="+2"/>
         <location line="+11"/>
         <location line="+2"/>
@@ -1543,7 +1543,7 @@
         <translation>keine</translation>
     </message>
     <message>
-        <location line="-196"/>
+        <location line="-207"/>
         <source>Select G-code file</source>
         <translation>G-Code-Datei auswählen</translation>
     </message>
@@ -1558,7 +1558,7 @@
         <translation>Alle Dateien (*)</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+25"/>
         <source>Select file…</source>
         <translation>Datei auswählen…</translation>
     </message>
@@ -1568,17 +1568,18 @@
         <translation>G-Code-Datei zum Ausführen auswählen</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+38"/>
         <source>Start from…</source>
         <translation>Start ab…</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-17"/>
+        <location line="+3"/>
         <source>View file</source>
         <translation>Datei anzeigen</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+43"/>
         <source>Interrupted · %1 · line %2</source>
         <translation>Unterbrochen · %1 · Zeile %2</translation>
     </message>
@@ -1905,17 +1906,12 @@
         <translation>Auftrag</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Import PCB…</source>
-        <translation>Leiterplatte importieren…</translation>
-    </message>
-    <message>
-        <location line="+37"/>
+        <location line="+29"/>
         <source>Work log</source>
         <translation>Protokoll</translation>
     </message>
     <message>
-        <location line="+112"/>
+        <location line="+114"/>
         <source>Command line</source>
         <translation>Befehlszeile</translation>
     </message>
@@ -2933,7 +2929,7 @@
         <translation>„Jetzt antasten“ senkt das Werkzeug über %1 ab und findet dort Z 0.</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>Positions</source>
         <translation>Positionen</translation>
     </message>
@@ -2948,7 +2944,7 @@
         <translation>AUSBLENDEN</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+19"/>
         <source>Save position</source>
         <translation>Position speichern</translation>
     </message>
@@ -3013,7 +3009,7 @@
         <translation>WPOS</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="-183"/>
         <source>Show positions</source>
         <translation>Positionen einblenden</translation>
     </message>
@@ -3023,7 +3019,7 @@
         <translation>Positionen ausblenden</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+230"/>
         <source>Probe now</source>
         <translation>Jetzt antasten</translation>
     </message>
@@ -4450,7 +4446,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>Zum Bohren geeignet</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+33"/>
         <source>Cancel changes</source>
         <translation>Änderungen verwerfen</translation>
     </message>
@@ -4468,6 +4464,39 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <location line="+6"/>
         <source>Close</source>
         <translation>Schließen</translation>
+    </message>
+</context>
+<context>
+    <name>ToolsSection</name>
+    <message>
+        <location filename="../QtGrbl/ToolsSection.qml" line="+38"/>
+        <source>Tools</source>
+        <translation>Extras</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>SHOW</source>
+        <translation>EINBLENDEN</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>HIDE</source>
+        <translation>AUSBLENDEN</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Import PCB…</source>
+        <translation>Leiterplatte importieren…</translation>
+    </message>
+    <message>
+        <location line="-8"/>
+        <source>Show tools</source>
+        <translation>Extras zeigen</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Hide tools</source>
+        <translation>Extras verbergen</translation>
     </message>
 </context>
 <context>

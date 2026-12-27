@@ -247,27 +247,6 @@ Window {
                 objectName: "jobSection"
                 width: parent ? parent.width : 0
                 title: qsTr("Job")
-                // In the heading: another row would raise the window's minimum height. No state
-                // policy: converting needs no machine.
-                headerContent: AbstractButton {
-                    id: importPcbButton
-                    objectName: "importPcbButton"
-                    height: Theme.grid
-                    text: qsTr("Import PCB…")
-                    contentItem: Text {
-                        text: importPcbButton.text
-                        verticalAlignment: Text.AlignVCenter
-                        color: Theme.ink
-                        opacity: importPcbButton.down ? Theme.disabledOpacity : 1
-                        font {
-                            family: Theme.monoFamily
-                            pointSize: Theme.smallFontSize
-                            underline: true
-                            bold: importPcbButton.hovered || importPcbButton.visualFocus
-                        }
-                    }
-                    onClicked: pcbImportDialog.open()
-                }
                 JobView {
                     width: parent.width
                     onViewRequested: jobFileDialog.open()
@@ -283,6 +262,12 @@ Window {
                     onStartFromLineRequested: jobRecoveryDialog.openFromLine(1)
                 }
             }
+            ToolsSection {
+                id: toolsSection
+                objectName: "toolsSection"
+                width: parent ? parent.width : 0
+                onImportPcbRequested: pcbImportDialog.open()
+            }
             // The last section takes the rest of the panel: the log shrinks
             // (to its fewest rows, see minimumHeight) rather than the panel
             // scrolling.
@@ -294,6 +279,8 @@ Window {
                 ConsoleOutput {
                     id: consoleOutput
                     objectName: "consoleOutput"
+                    // Open, the tools take rows of a short window's log before the window grows.
+                    minimumRows: Math.max(2, 6 - Math.ceil(toolsSection.implicitHeight / Theme.grid))
                     width: parent.width
                     height: rightToolbar.availableHeight - consoleSection.y - consoleSection.bodyY
                 }

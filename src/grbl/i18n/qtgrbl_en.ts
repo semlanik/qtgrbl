@@ -1534,7 +1534,7 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+178"/>
+        <location line="+189"/>
         <location line="+2"/>
         <location line="+11"/>
         <location line="+2"/>
@@ -1543,7 +1543,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-196"/>
+        <location line="-207"/>
         <source>Select G-code file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1558,7 +1558,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+25"/>
         <source>Select file…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1568,17 +1568,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+38"/>
         <source>Start from…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-17"/>
+        <location line="+3"/>
         <source>View file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+43"/>
         <source>Interrupted · %1 · line %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1905,17 +1906,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Import PCB…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+37"/>
+        <location line="+29"/>
         <source>Work log</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+112"/>
+        <location line="+114"/>
         <source>Command line</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2933,7 +2929,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>Positions</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2948,7 +2944,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+19"/>
         <source>Save position</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3013,7 +3009,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="-183"/>
         <source>Show positions</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3023,7 +3019,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+230"/>
         <source>Probe now</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4449,7 +4445,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+33"/>
         <source>Cancel changes</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4466,6 +4462,39 @@ Drag to rotate · Scroll to zoom</source>
     <message>
         <location line="+6"/>
         <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ToolsSection</name>
+    <message>
+        <location filename="../QtGrbl/ToolsSection.qml" line="+38"/>
+        <source>Tools</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>SHOW</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>HIDE</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Import PCB…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-8"/>
+        <source>Show tools</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Hide tools</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

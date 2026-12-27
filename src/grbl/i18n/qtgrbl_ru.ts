@@ -1535,7 +1535,7 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+178"/>
+        <location line="+189"/>
         <location line="+2"/>
         <location line="+11"/>
         <location line="+2"/>
@@ -1544,7 +1544,7 @@
         <translation>нет</translation>
     </message>
     <message>
-        <location line="-196"/>
+        <location line="-207"/>
         <source>Select G-code file</source>
         <translation>Выбор файла G-кода</translation>
     </message>
@@ -1559,7 +1559,7 @@
         <translation>Все файлы (*)</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+25"/>
         <source>Select file…</source>
         <translation>Выбрать файл…</translation>
     </message>
@@ -1569,17 +1569,18 @@
         <translation>Выбрать файл G-кода для выполнения</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+38"/>
         <source>Start from…</source>
         <translation>Запуск с…</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-17"/>
+        <location line="+3"/>
         <source>View file</source>
         <translation>Просмотр файла</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+43"/>
         <source>Interrupted · %1 · line %2</source>
         <translation>Прервано · %1 · строка %2</translation>
     </message>
@@ -1910,17 +1911,12 @@
         <translation>Задание</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Import PCB…</source>
-        <translation>Импорт платы…</translation>
-    </message>
-    <message>
-        <location line="+37"/>
+        <location line="+29"/>
         <source>Work log</source>
         <translation>Журнал</translation>
     </message>
     <message>
-        <location line="+112"/>
+        <location line="+114"/>
         <source>Command line</source>
         <translation>Командная строка</translation>
     </message>
@@ -2939,7 +2935,7 @@
         <translation>«Измерить» опустит инструмент над %1 и найдёт там Z 0.</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>Positions</source>
         <translation>Позиции</translation>
     </message>
@@ -2954,7 +2950,7 @@
         <translation>СКРЫТЬ</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+19"/>
         <source>Save position</source>
         <translation>Сохранить позицию</translation>
     </message>
@@ -3019,7 +3015,7 @@
         <translation>РАБ.</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="-183"/>
         <source>Show positions</source>
         <translation>Показать позиции</translation>
     </message>
@@ -3029,7 +3025,7 @@
         <translation>Скрыть позиции</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+230"/>
         <source>Probe now</source>
         <translation>Измерить</translation>
     </message>
@@ -4457,7 +4453,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Подходит для сверления</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+33"/>
         <source>Cancel changes</source>
         <translation>Отменить изменения</translation>
     </message>
@@ -4475,6 +4471,39 @@ Drag to rotate · Scroll to zoom</source>
         <location line="+6"/>
         <source>Close</source>
         <translation>Закрыть</translation>
+    </message>
+</context>
+<context>
+    <name>ToolsSection</name>
+    <message>
+        <location filename="../QtGrbl/ToolsSection.qml" line="+38"/>
+        <source>Tools</source>
+        <translation>Сервис</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>SHOW</source>
+        <translation>ПОКАЗАТЬ</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>HIDE</source>
+        <translation>СКРЫТЬ</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Import PCB…</source>
+        <translation>Импорт платы…</translation>
+    </message>
+    <message>
+        <location line="-8"/>
+        <source>Show tools</source>
+        <translation>Показать сервис</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Hide tools</source>
+        <translation>Скрыть сервис</translation>
     </message>
 </context>
 <context>

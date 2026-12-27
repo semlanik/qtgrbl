@@ -17,6 +17,7 @@ qt_add_qml_module(QtGrbl
         Main.qml
         GrblStatusView.qml
         SideToolbar.qml
+        ToolsSection.qml
         BookmarkTab.qml
         ThemeSelector.qml
         LanguageSelector.qml

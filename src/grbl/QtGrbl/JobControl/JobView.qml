@@ -124,14 +124,13 @@ Column {
     Item {
         objectName: "jobFileRow"
         width: parent.width
-        height: Math.max(selectFileButton.height, viewFileButton.height,
-                         startFromLineButton.height)
+        height: Math.max(selectFileButton.height, viewFileButton.height)
         // Idle, and no operation (snapshot, probing) running, or GrblEngine
         // refuses the selection: as Find Z 0. StatePolicy sets enabled, so it
         // sits on a wrapper.
         Item {
             objectName: "selectFilePolicy"
-            width: Math.max(0, startFromLineButton.x - Theme.grid)
+            width: Math.max(0, viewFileButton.x - Theme.grid)
             height: selectFileButton.height
             StatePolicy.allowed: "idle"
             Button {
@@ -156,22 +155,34 @@ Column {
                 }
             }
         }
-        Button {
-            id: startFromLineButton
-            objectName: "startFromLineButton"
-            x: viewFileButton.x - Theme.grid - width
-            text: qsTr("Start from…")
-            enabled: !GrblEngine.busy && root.job.ready
-            onClicked: root.startFromLineRequested()
-        }
+        // An eye, so the path has the room; the tooltip names it.
         Button {
             id: viewFileButton
             objectName: "viewFileButton"
             x: parent.width - width
-            text: qsTr("View file")
+            width: 3 * Theme.grid
+            icon.source: "qrc:/qtgrbl/res/view-48.png"
             enabled: root.job.ready && root.stats.lines > 0
+            Accessible.name: qsTr("View file")
+            ToolTip.visible: viewHover.hovered
+            ToolTip.delay: 600
+            ToolTip.text: qsTr("View file")
             onClicked: root.viewRequested()
         }
+        // Disabled items get no hover: this one, over the eye, always does.
+        Item {
+            x: viewFileButton.x
+            width: viewFileButton.width
+            height: viewFileButton.height
+            HoverHandler { id: viewHover }
+        }
+    }
+
+    Button {
+        objectName: "startFromLineButton"
+        text: qsTr("Start from…")
+        enabled: !GrblEngine.busy && root.job.ready
+        onClicked: root.startFromLineRequested()
     }
 
     // The interrupted job: Recover… and Discard while nothing runs (no state policy: the

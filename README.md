@@ -53,7 +53,7 @@ extents and the program end. Files Start would refuse (too large, or with lines
 longer than the firmware's line buffer, 79 characters on GRBL, or holding NUL
 bytes) are flagged, as are commands the firmware does not accept.
 
-**View file** opens the whole program with line numbers. A regular-expression
+**View file** (the eye beside the file) opens the whole program with line numbers. A regular-expression
 filter narrows it to the matching lines; clicking a line number clears the
 filter and jumps to that line. Files of any size open without being loaded
 into memory: they are scanned in the background and read on demand.
@@ -62,7 +62,7 @@ into memory: they are scanned in the background and read on demand.
 
 ### Importing circuit boards
 
-**Import PCB…** in the Job panel turns the Gerber and drill files of a board (from
+**Import PCB…** under **Tools** in the right panel turns the Gerber and drill files of a board (from
 KiCad, for example) into G-code: isolation milling of one copper side, one drilling
 file per diameter, and the outline with holding tabs. Pick the copper layer and the
 outline and drill files beside it are found, and tools are picked from your toolkit for

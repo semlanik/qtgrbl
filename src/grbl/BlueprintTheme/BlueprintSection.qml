@@ -23,6 +23,7 @@
  * DEALINGS IN THE SOFTWARE.
  */
 import QtQuick
+import QtQuick.Templates as T
 
 // Heading for a group of loose controls, matching the BlueprintPanel header
 // (letter-spaced caption, ink rule) but without the panel box: the caption
@@ -33,12 +34,17 @@ Item {
     property string title
     property string note
     default property alias content: body.data
-    // At the right end of the caption's row, one grid row tall.
-    property alias headerContent: headerRow.data
     // Where the content starts, below the heading.
     readonly property alias bodyY: body.y
+    // A click on the heading asks for the other state (toggled); the owner
+    // keeps it and names the click for screen readers.
+    property bool collapsible: false
+    property bool collapsed: false
+    property string toggleName
 
-    implicitHeight: body.y + body.height
+    signal toggled()
+
+    implicitHeight: collapsed ? header.height : body.y + body.height
 
     Item {
         id: header
@@ -58,11 +64,6 @@ Item {
             color: Theme.dimInk
             font { family: Theme.monoFamily; pointSize: Theme.smallFontSize; letterSpacing: 1.5 }
         }
-        Row {
-            id: headerRow
-            anchors.right: parent.right
-            height: parent.height
-        }
         Rectangle {
             y: parent.height
             width: parent.width
@@ -75,5 +76,14 @@ Item {
         y: header.height + Theme.grid
         width: root.width
         height: childrenRect.height
+        visible: !root.collapsed
+    }
+    T.AbstractButton {
+        objectName: root.objectName + "Toggle"
+        width: root.width
+        height: header.height
+        visible: root.collapsible
+        Accessible.name: root.toggleName
+        onClicked: root.toggled()
     }
 }
