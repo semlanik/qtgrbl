@@ -60,6 +60,17 @@ into memory: they are scanned in the background and read on demand.
 
 ![G-code file viewer filtered to comments and M/T codes](readme/job_file.png)
 
+### Importing circuit boards
+
+**Import PCB…** in the Job panel turns the Gerber and drill files of a board (from
+KiCad, for example) into G-code: isolation milling of one copper side, one drilling
+file per diameter, and the outline with holding tabs. Pick the copper layer and the
+outline and drill files beside it are found; a preview shows the paths and warns where
+the bit does not fit between copper. The files are saved, by default in `gcode` beside the
+Gerbers, and each can then be selected as the job. X0 Y0 is the board's lower
+left corner. The same conversion is available on the command line as `qtgrbl-pcb`
+(see `--help`). Slots are not supported yet.
+
 ### GRBL settings
 
 Read the `$$` settings, edit them with their units, apply only the changed

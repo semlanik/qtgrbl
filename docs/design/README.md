@@ -11,6 +11,7 @@ source files. Most tasks should not require loading this whole directory.
 | [Data models](data-models.md) | Parser validity, coordinates, settings, console models |
 | [UI and state](ui-state.md) | Connection states, control policies, jog behavior |
 | [Probing](probing.md) | Grid acquisition, persistence, interpolation and G-code compensation |
+| [PCB import](pcb-import.md) | Gerber and drill files to G-code: library, dialog, command line tool, rules to keep |
 | [Build and checks](build-and-checks.md) | Dependencies, build commands, actual test coverage |
 | [Backend audit](backend-audit.md) | Where protocol knowledge sat outside the backend, and its state after the selectable-backend work |
 

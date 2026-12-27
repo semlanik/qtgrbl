@@ -16,6 +16,8 @@ add_subdirectory(backend)
 add_subdirectory(dialect)
 add_subdirectory(jobrules)
 add_subdirectory(jobrecovery)
+add_subdirectory(pcbcam)
+add_subdirectory(pcbimport)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_subdirectory(transport)
     # Local regression tests for the code review; not in the repository.

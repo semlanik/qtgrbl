@@ -29,6 +29,7 @@ moves it back to the main thread and joins the thread.
 | QML `Main` | Window, toolbars, dialogs, connection state machine and control bindings |
 | `GrblJobFile` | GUI thread list model of the selected file (`JobControl/`): a worker-thread scan collects `GCodeStatistics` under the backend's `JobRules` and a sparse line index; rows are read from disk in cached chunks, the file is never held in memory or kept open |
 | `GrblJobRecovery` | GUI thread, owned by `GrblEngine` (`recovery`); the job checkpoint on disk from the backend's job signals, resume previews and nearest-line search on its own pool (see [UI state](ui-state.md#job-recovery)) |
+| `PcbImportController` | GUI thread, owned by `PcbImportDialog.qml`; runs `PcbCam::generate()` on its own pool and saves the files; no machine access (see [PCB import](pcb-import.md)) |
 | `StatePolicyCollection` | Process singleton; active UI state names and attached item-enabling policies |
 
 Facades know only `MachineBackend` (`attach()`/`detach()`, driven by the host);
@@ -49,6 +50,8 @@ qtgrbl executable (src/grbl)
   |   + QtGrblCommon shared library (src/grbl)
   |   + BlueprintTheme QML module
   |   + Qt SerialPort / Quick3D
+  |   + PcbCam static library (src/pcbcam; also in the tool qtgrbl-pcb)
+  |       + Clipper2 (src/3rdparty/clipper2)
   + Blueprint Quick Controls style (URI Blueprint 1.0; src/grbl/Blueprint)
   |   + BlueprintTheme QML module (URI BlueprintTheme 1.0; src/grbl/BlueprintTheme)
   |   + Qt Quick Controls Basic (fallback style)

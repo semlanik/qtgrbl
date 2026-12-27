@@ -1,0 +1,54 @@
+%TF.GenerationSoftware,KiCad,Pcbnew,10.0.9*%
+%TF.CreationDate,2026-12-26T15:11:15+01:00*%
+%TF.ProjectId,rotary_sensor,726f7461-7279-45f7-9365-6e736f722e6b,rev?*%
+%TF.SameCoordinates,Original*%
+%TF.FileFunction,Copper,L2,Bot*%
+%TF.FilePolarity,Positive*%
+%FSLAX46Y46*%
+G04 Gerber Fmt 4.6, Leading zero omitted, Abs format (unit mm)*
+G04 Created by KiCad (PCBNEW 10.0.9) date 2026-12-26 15:11:15*
+%MOMM*%
+%LPD*%
+G01*
+G04 APERTURE LIST*
+%TA.AperFunction,ComponentPad*%
+%ADD10R,1.000000X1.000000*%
+%TD*%
+%TA.AperFunction,ComponentPad*%
+%ADD11C,1.000000*%
+%TD*%
+G04 APERTURE END LIST*
+D10*
+%TO.P,J1,1,Pin_1_1*%
+%TO.N,GND*%
+X135870000Y-55830000D03*
+D11*
+%TO.P,J1,2,Pin_2_2*%
+%TO.N,+3.3V*%
+X135870000Y-54560000D03*
+%TO.P,J1,3,Pin_3_3*%
+%TO.N,unconnected-(J1-Pin_3-Pad3)*%
+X135870000Y-53290000D03*
+%TO.P,J1,4,Pin_4_4*%
+%TO.N,unconnected-(J1-Pin_4-Pad4)*%
+X135870000Y-52020000D03*
+%TO.P,J1,5,Pin_5_5*%
+%TO.N,unconnected-(J1-Pin_5-Pad5)*%
+X135870000Y-50750000D03*
+%TO.P,J1,6,Pin_6_6*%
+%TO.N,unconnected-(J1-Pin_6-Pad6)*%
+X135870000Y-49480000D03*
+%TO.P,J1,7,Pin_7_7*%
+%TO.N,unconnected-(J1-Pin_7-Pad7)*%
+X135870000Y-48210000D03*
+%TO.P,J1,8,Pin_8_8*%
+%TO.N,unconnected-(J1-Pin_8-Pad8)*%
+X135870000Y-46940000D03*
+%TO.P,J1,9,Pin_9_9*%
+%TO.N,Net-(J1-Pin_9)*%
+X135870000Y-45670000D03*
+%TO.P,J1,10,Pin_10_10*%
+%TO.N,Net-(J1-Pin_10)*%
+X135870000Y-44400000D03*
+%TD*%
+M02*

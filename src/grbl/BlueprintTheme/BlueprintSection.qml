@@ -33,6 +33,8 @@ Item {
     property string title
     property string note
     default property alias content: body.data
+    // At the right end of the caption's row, one grid row tall.
+    property alias headerContent: headerRow.data
     // Where the content starts, below the heading.
     readonly property alias bodyY: body.y
 
@@ -55,6 +57,11 @@ Item {
             text: root.note
             color: Theme.dimInk
             font { family: Theme.monoFamily; pointSize: Theme.smallFontSize; letterSpacing: 1.5 }
+        }
+        Row {
+            id: headerRow
+            anchors.right: parent.right
+            height: parent.height
         }
         Rectangle {
             y: parent.height

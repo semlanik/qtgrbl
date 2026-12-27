@@ -2011,6 +2011,24 @@ void TestStateMachine::jobPanelAndViewer()
     QVERIFY(!warningsLabel->isVisible());
     const int baseMinimumHeight = window->minimumHeight();
 
+    // Import PCB sits in the heading: inside the panel, above the file's row.
+    auto *import = window->findChild<QQuickItem *>("importPcbButton");
+    auto *section = window->findChild<QQuickItem *>("jobSection");
+    QVERIFY(import && section);
+    const QRectF place = import->mapRectToItem(section, QRectF(0, 0, import->width(),
+                                                               import->height()));
+    QVERIFY(place.width() > 0 && place.left() > section->width() / 3);
+    QCOMPARE(place.right(), section->width());
+    QVERIFY(place.top() >= 0
+            && place.bottom() <= select->mapToItem(section, QPointF(0, 0)).y());
+    QVERIFY(select->width() > 100);
+    auto *importDialog = window->findChild<QObject *>("pcbImportDialog");
+    QVERIFY(importDialog);
+    QVERIFY(QMetaObject::invokeMethod(import, "clicked"));
+    QTRY_VERIFY(importDialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(importDialog, "close"));
+    QTRY_VERIFY(!importDialog->property("visible").toBool());
+
     // A line GRBL refuses (NUL byte) and unsupported codes (M6, G81) are warned
     // about on whole grid rows; many tools stay bounded in height.
     QTemporaryDir dir;

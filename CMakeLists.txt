@@ -4,6 +4,8 @@ project(qtgrbl LANGUAGES CXX)
 
 include(CTest)
 
+add_subdirectory(src/3rdparty/clipper2)
+add_subdirectory(src/pcbcam)
 add_subdirectory(src/policystatemachine)
 add_subdirectory(src/grbl)
 if(BUILD_TESTING)

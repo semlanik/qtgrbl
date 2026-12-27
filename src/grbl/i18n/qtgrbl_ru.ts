@@ -1910,12 +1910,17 @@
         <translation>Задание</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+7"/>
+        <source>Import PCB…</source>
+        <translation>Импорт платы…</translation>
+    </message>
+    <message>
+        <location line="+37"/>
         <source>Work log</source>
         <translation>Журнал</translation>
     </message>
     <message>
-        <location line="+94"/>
+        <location line="+104"/>
         <source>Command line</source>
         <translation>Командная строка</translation>
     </message>
@@ -2041,6 +2046,823 @@
         <location line="+31"/>
         <source>Cancel operation</source>
         <translation>Отменить операцию</translation>
+    </message>
+</context>
+<context>
+    <name>PcbCam</name>
+    <message>
+        <location filename="../../pcbcam/pcbjob.cpp" line="+194"/>
+        <source>Not a regular file.</source>
+        <translation>Это не обычный файл.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+11"/>
+        <source>Unable to read: %1</source>
+        <translation>Не удалось прочитать: %1</translation>
+    </message>
+    <message>
+        <location line="-4"/>
+        <source>The file is larger than 32 MiB.</source>
+        <translation>Файл больше 32 МиБ.</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>No copper file is given.</source>
+        <translation>Не указан файл меди.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>The file has no copper.</source>
+        <translation>В файле нет меди.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>This is the copper of the back, used as the front.</source>
+        <translation>Это медь нижней стороны, а используется как верхняя.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>This is the copper of the front, used as the back.</source>
+        <translation>Это медь верхней стороны, а используется как нижняя.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>%1 Near X%2 Y%3 in the file.</source>
+        <translation>%1 Около X%2 Y%3 в файле.</translation>
+    </message>
+    <message>
+        <location line="+101"/>
+        <source>%1 of %2 holes lie outside the board: were the files plotted with the same origin?</source>
+        <translation>Отверстий вне платы: %1 из %2. Файлы выведены с одним началом координат?</translation>
+    </message>
+    <message>
+        <location line="+80"/>
+        <source>%1 would be longer than one job may be (%2 lines).</source>
+        <translation>%1 длиннее, чем может быть одно задание (строк: %2).</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>The board is too complex to convert.</source>
+        <translation>Плата слишком сложна для преобразования.</translation>
+    </message>
+    <message>
+        <location filename="../../pcbcam/options.cpp" line="+45"/>
+        <source>%1 must be %2 to %3</source>
+        <translation>%1: допустимо от %2 до %3</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <location line="+24"/>
+        <location line="+9"/>
+        <location line="+21"/>
+        <source>mm</source>
+        <translation>мм</translation>
+    </message>
+    <message>
+        <location line="-53"/>
+        <location line="+26"/>
+        <location line="+7"/>
+        <source>mm/min</source>
+        <translation>мм/мин</translation>
+    </message>
+    <message>
+        <location line="-32"/>
+        <source>Isolation: tip diameter</source>
+        <translation>Изоляция: диаметр кончика</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Isolation: angle (or 0 for a straight cutter)</source>
+        <translation>Изоляция: угол (или 0 для прямой фрезы)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>degrees</source>
+        <translation>градусов</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Isolation: depth</source>
+        <translation>Изоляция: глубина</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Isolation: passes</source>
+        <translation>Изоляция: проходы</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Isolation: overlap</source>
+        <translation>Изоляция: перекрытие</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Isolation: feed</source>
+        <translation>Изоляция: подача</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Isolation: plunge feed</source>
+        <translation>Изоляция: подача врезания</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Isolation: spindle speed</source>
+        <translation>Изоляция: обороты шпинделя</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Isolation: a straight cutter needs a diameter.</source>
+        <translation>Изоляция: для прямой фрезы нужен диаметр.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Isolation: width of the cut at its depth</source>
+        <translation>Изоляция: ширина реза на его глубине</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Drilling: breakthrough</source>
+        <translation>Сверление: выход за плату</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Drilling: peck depth</source>
+        <translation>Сверление: глубина шага</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Drilling: feed</source>
+        <translation>Сверление: подача</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Drilling: spindle speed</source>
+        <translation>Сверление: обороты шпинделя</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Outline: cutter diameter</source>
+        <translation>Контур: диаметр фрезы</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Outline: breakthrough</source>
+        <translation>Контур: выход за плату</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Outline: depth step</source>
+        <translation>Контур: шаг по глубине</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Outline: tabs</source>
+        <translation>Контур: перемычки</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Outline: tab width</source>
+        <translation>Контур: ширина перемычки</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Outline: feed</source>
+        <translation>Контур: подача</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Outline: plunge feed</source>
+        <translation>Контур: подача врезания</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Outline: spindle speed</source>
+        <translation>Контур: обороты шпинделя</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Board thickness</source>
+        <translation>Толщина платы</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Outline: tab height must be above 0 and at most the board thickness.</source>
+        <translation>Контур: высота перемычки должна быть больше 0 и не больше толщины платы.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Safe Z</source>
+        <translation>Безопасная Z</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Spindle start delay</source>
+        <translation>Задержка пуска шпинделя</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>s</source>
+        <translation>с</translation>
+    </message>
+    <message>
+        <location filename="../../pcbcam/aperture.cpp" line="+84"/>
+        <source>Wrong parameters of an aperture of type %1.</source>
+        <translation>Неверные параметры апертуры типа %1.</translation>
+    </message>
+    <message>
+        <location line="+44"/>
+        <source>Unknown aperture type %1.</source>
+        <translation>Неизвестный тип апертуры %1.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <location filename="../../pcbcam/aperturemacro.cpp" line="+247"/>
+        <source>The aperture has too many points.</source>
+        <translation>В апертуре слишком много точек.</translation>
+    </message>
+    <message>
+        <location filename="../../pcbcam/aperturemacro.cpp" line="-177"/>
+        <source>Thermal macros are not supported.</source>
+        <translation>Термомакросы не поддерживаются.</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Wrong or unsupported part of an aperture macro: %1</source>
+        <translation>Неверная или неподдерживаемая часть макроса апертуры: %1</translation>
+    </message>
+    <message>
+        <location filename="../../pcbcam/gerberlexer.cpp" line="+78"/>
+        <source>&apos;%&apos; inside a command.</source>
+        <translation>«%» внутри команды.</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>A command is not ended by &apos;*&apos;.</source>
+        <translation>Команда не завершена символом «*».</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>A &apos;%&apos; block is not closed.</source>
+        <translation>Блок «%» не закрыт.</translation>
+    </message>
+    <message>
+        <location filename="../../pcbcam/gerberdrawing.cpp" line="+123"/>
+        <source>Arcs need a round aperture.</source>
+        <translation>Для дуг нужна круглая апертура.</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Only round and rectangular apertures can draw lines.</source>
+        <translation>Линии рисуются только круглой или прямоугольной апертурой.</translation>
+    </message>
+    <message>
+        <location line="+47"/>
+        <source>The file has too many points.</source>
+        <translation>В файле слишком много точек.</translation>
+    </message>
+    <message>
+        <location filename="../../pcbcam/gerberparser.cpp" line="+104"/>
+        <location filename="../../pcbcam/excellonparser.cpp" line="+102"/>
+        <source>Unknown command: %1</source>
+        <translation>Неизвестная команда: %1</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>%1 is not supported.</source>
+        <translation>%1 не поддерживается.</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Files of negative polarity are not supported.</source>
+        <translation>Файлы с негативной полярностью не поддерживаются.</translation>
+    </message>
+    <message>
+        <location line="+45"/>
+        <source>Aperture D%1 is defined twice.</source>
+        <translation>Апертура D%1 определена дважды.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The unit (MO) is missing.</source>
+        <translation>Не указаны единицы (MO).</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>The aperture macro %1 is not defined.</source>
+        <translation>Макрос апертуры %1 не определён.</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>A region is not closed.</source>
+        <translation>Область не закрыта.</translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Coordinates come before the format and the unit.</source>
+        <translation>Координаты идут раньше формата и единиц.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>A coordinate is beyond 2 m.</source>
+        <translation>Координата больше 2 м.</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Aperture D%1 is not defined.</source>
+        <translation>Апертура D%1 не определена.</translation>
+    </message>
+    <message>
+        <location line="+65"/>
+        <source>No aperture is selected.</source>
+        <translation>Апертура не выбрана.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Arcs need G75.</source>
+        <translation>Для дуг нужен G75.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The two radii of an arc differ.</source>
+        <translation>Два радиуса дуги различаются.</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>The drawing has too many points.</source>
+        <translation>В рисунке слишком много точек.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The file is cut short: M02 is missing.</source>
+        <translation>Файл обрезан: нет M02.</translation>
+    </message>
+    <message>
+        <location filename="../../pcbcam/excellonparser.cpp" line="-10"/>
+        <source>Routing, repeats and incremental coordinates are not supported.</source>
+        <translation>Фрезеровка, повторы и относительные координаты не поддерживаются.</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>The unit changes within the file.</source>
+        <translation>Единицы меняются внутри файла.</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <location line="+24"/>
+        <source>The unit (METRIC or INCH) is missing.</source>
+        <translation>Не указаны единицы (METRIC или INCH).</translation>
+    </message>
+    <message>
+        <location line="-21"/>
+        <source>The tool&apos;s diameter must be above 0 and at most 100 mm.</source>
+        <translation>Диаметр инструмента должен быть больше 0 и не больше 100 мм.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Tool T%1 is not defined.</source>
+        <translation>Инструмент T%1 не определён.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Slots are not supported.</source>
+        <translation>Пазы не поддерживаются.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>No tool is selected.</source>
+        <translation>Инструмент не выбран.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Coordinates without a decimal point need a FILE_FORMAT comment.</source>
+        <translation>Для координат без десятичной точки нужен комментарий FILE_FORMAT.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Invalid coordinate: %1</source>
+        <translation>Неверная координата: %1</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The file has too many holes.</source>
+        <translation>В файле слишком много отверстий.</translation>
+    </message>
+    <message>
+        <location line="+61"/>
+        <source>The file is cut short: M30 is missing.</source>
+        <translation>Файл обрезан: нет M30.</translation>
+    </message>
+    <message>
+        <location filename="../../pcbcam/boardoutline.cpp" line="+117"/>
+        <source>The outline has too many lines.</source>
+        <translation>В контуре слишком много линий.</translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>The outline is empty.</source>
+        <translation>Контур пуст.</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>The outline is not closed.</source>
+        <translation>Контур не замкнут.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>More than two lines meet.</source>
+        <translation>Сходятся больше двух линий.</translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <location line="+49"/>
+        <source>The outline has no area.</source>
+        <translation>У контура нет площади.</translation>
+    </message>
+    <message>
+        <location line="-9"/>
+        <source>The outline crosses itself.</source>
+        <translation>Контур пересекает сам себя.</translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>The outline could not be processed.</source>
+        <translation>Не удалось обработать контур.</translation>
+    </message>
+    <message>
+        <location filename="../../pcbcam/isolation.cpp" line="+66"/>
+        <location line="+26"/>
+        <source>The isolation paths have too many points.</source>
+        <translation>В путях изоляции слишком много точек.</translation>
+    </message>
+    <message>
+        <location filename="../../pcbcam/narrowgaps.cpp" line="+92"/>
+        <source>The bit does not fit between two copper areas: they stay joined.</source>
+        <translation>Гравёр не проходит между двумя участками меди: они останутся соединены.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>The bit does not fit into an opening in the copper.</source>
+        <translation>Гравёр не входит в отверстие в меди.</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>The bit does not fit into a slot in the copper.</source>
+        <translation>Гравёр не входит в щель в меди.</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>The gaps could not be checked: too many points.</source>
+        <translation>Не удалось проверить зазоры: слишком много точек.</translation>
+    </message>
+    <message>
+        <location filename="../../pcbcam/outlinecut.cpp" line="+140"/>
+        <source>The cutter does not fit into a cut-out.</source>
+        <translation>Фреза не входит в вырез.</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>The cutter does not fit into part of a cut-out.</source>
+        <translation>Фреза не входит в часть выреза.</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>The cutter would cut into another part of the board.</source>
+        <translation>Фреза врезалась бы в другую часть платы.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>The contour is too short for its tabs: it is cut free.</source>
+        <translation>Контур слишком короток для перемычек: он вырезается полностью.</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>The outline has too many points: use a larger depth step.</source>
+        <translation>В контуре слишком много точек: увеличьте шаг по глубине.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>The outline has too many points.</source>
+        <translation>В контуре слишком много точек.</translation>
+    </message>
+</context>
+<context>
+    <name>PcbImportDialog</name>
+    <message>
+        <location filename="../QtGrbl/PcbImport/PcbImportDialog.qml" line="+66"/>
+        <source>Gerber files (*.gbr *.GBR *.ger *.GER *.gtl *.GTL *.gbl *.GBL *.gm1 *.GM1 *.gko *.GKO *.gml *.GML)</source>
+        <translation>Файлы Gerber (*.gbr *.GBR *.ger *.GER *.gtl *.GTL *.gbl *.GBL *.gm1 *.GM1 *.gko *.GKO *.gml *.GML)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+18"/>
+        <source>All files (*)</source>
+        <translation>Все файлы (*)</translation>
+    </message>
+    <message>
+        <location line="-14"/>
+        <source>Select the copper layer</source>
+        <translation>Выберите слой меди</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Select the board outline</source>
+        <translation>Выберите контур платы</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Add drill files</source>
+        <translation>Добавить файлы сверления</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Drill files (*.drl *.DRL *.xln *.XLN *.txt *.TXT)</source>
+        <translation>Файлы сверления (*.drl *.DRL *.xln *.XLN *.txt *.TXT)</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Save the G-code files in</source>
+        <translation>Сохранить файлы G-кода в</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Replace these files?</source>
+        <translation>Заменить эти файлы?</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Replace</source>
+        <translation>Заменить</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Select…</source>
+        <translation>Выбрать…</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Remove</source>
+        <translation>Убрать</translation>
+    </message>
+    <message>
+        <location line="+44"/>
+        <source>Import PCB</source>
+        <translation>Импорт платы</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>FILES</source>
+        <translation>ФАЙЛЫ</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Copper</source>
+        <translation>Медь</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Outline</source>
+        <translation>Контур</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Drill files</source>
+        <translation>Сверление</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Back side (mirrored left to right)</source>
+        <translation>Нижняя сторона (зеркально по горизонтали)</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>BOARD</source>
+        <translation>ПЛАТА</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Thickness</source>
+        <translation>Толщина</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <location line="+1"/>
+        <location line="+4"/>
+        <location line="+2"/>
+        <location line="+8"/>
+        <location line="+1"/>
+        <location line="+5"/>
+        <location line="+1"/>
+        <location line="+1"/>
+        <location line="+2"/>
+        <location line="+1"/>
+        <source>mm</source>
+        <translation>мм</translation>
+    </message>
+    <message>
+        <location line="-25"/>
+        <source>Safe Z</source>
+        <translation>Безопасная Z</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Spindle start</source>
+        <translation>Пуск шпинделя</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>s</source>
+        <translation>с</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>ISOLATION</source>
+        <translation>ИЗОЛЯЦИЯ</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Bit tip</source>
+        <translation>Кончик гравёра</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Bit angle</source>
+        <translation>Угол гравёра</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>deg</source>
+        <translation>град</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Depth</source>
+        <translation>Глубина</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Passes</source>
+        <translation>Проходы</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Overlap</source>
+        <translation>Перекрытие</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>0–0.9</source>
+        <translation>0–0.9</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+7"/>
+        <location line="+10"/>
+        <source>Feed</source>
+        <translation>Подача</translation>
+    </message>
+    <message>
+        <location line="-17"/>
+        <location line="+1"/>
+        <location line="+6"/>
+        <location line="+10"/>
+        <location line="+1"/>
+        <source>mm/min</source>
+        <translation>мм/мин</translation>
+    </message>
+    <message>
+        <location line="-17"/>
+        <location line="+17"/>
+        <source>Plunge feed</source>
+        <translation>Подача врезания</translation>
+    </message>
+    <message>
+        <location line="-16"/>
+        <location line="+6"/>
+        <location line="+11"/>
+        <source>Spindle speed</source>
+        <translation>Обороты шпинделя</translation>
+    </message>
+    <message>
+        <location line="-15"/>
+        <source>DRILLING</source>
+        <translation>СВЕРЛЕНИЕ</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+7"/>
+        <source>Breakthrough</source>
+        <translation>Выход за плату</translation>
+    </message>
+    <message>
+        <location line="-6"/>
+        <source>Peck depth</source>
+        <translation>Глубина шага</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>OUTLINE</source>
+        <translation>КОНТУР</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Cutter</source>
+        <translation>Фреза</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Depth step</source>
+        <translation>Шаг по глубине</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Tabs</source>
+        <translation>Перемычки</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Tab width</source>
+        <translation>Ширина перемычки</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Tab height</source>
+        <translation>Высота перемычки</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Default values</source>
+        <translation>Значения по умолчанию</translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>Converting…</source>
+        <translation>Преобразование…</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Select the copper layer: the other files are found beside it.</source>
+        <translation>Выберите слой меди: остальные файлы найдутся рядом.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 × %2 mm, X0 Y0 at the lower left corner</source>
+        <translation>%1 × %2 мм, X0 Y0 в левом нижнем углу</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Error: %1</source>
+        <translation>Ошибка: %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Warning: %1</source>
+        <translation>Предупреждение: %1</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+17"/>
+        <source>%1 · %n line(s)</source>
+        <translation>
+            <numerusform>%1 · %n строка</numerusform>
+            <numerusform>%1 · %n строки</numerusform>
+            <numerusform>%1 · %n строк</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Use as job</source>
+        <translation>Взять как задание</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Saved in %1</source>
+        <translation>Сохранено в %1</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Save beside the Gerbers</source>
+        <translation>Сохранить рядом с Gerber</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>In the folder gcode</source>
+        <translation>В папку gcode</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Save in…</source>
+        <translation>Сохранить в…</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Close</source>
+        <translation>Закрыть</translation>
     </message>
 </context>
 <context>
@@ -2607,12 +3429,12 @@ Drag to rotate · Scroll to zoom</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+899"/>
+        <location line="+900"/>
         <source>Wait until the machine has stopped</source>
         <translation>Дождитесь остановки станка</translation>
     </message>
     <message>
-        <location line="-892"/>
+        <location line="-893"/>
         <source>The machine must be idle</source>
         <translation>Станок должен быть в ожидании (Idle)</translation>
     </message>
@@ -2698,7 +3520,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Файл G-кода изменился после проверки</translation>
     </message>
     <message>
-        <location line="+72"/>
+        <location line="+73"/>
         <location line="+29"/>
         <source>G-code line/output size limit exceeded</source>
         <translation>Превышен лимит длины строки или объёма G-кода</translation>
@@ -2868,12 +3690,12 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblJobRecovery</name>
     <message>
-        <location filename="../QtGrbl/JobControl/grbljobcheckpoint.cpp" line="+215"/>
+        <location filename="../QtGrbl/JobControl/grbljobcheckpoint.cpp" line="+229"/>
         <source>Refusing to save an invalid job checkpoint</source>
         <translation>Некорректная контрольная точка задания не сохранена</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+46"/>
         <source>Unable to save the job checkpoint: %1</source>
         <translation>Не удалось сохранить контрольную точку задания: %1</translation>
     </message>
@@ -2883,7 +3705,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Не удалось прочитать контрольную точку задания</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+46"/>
         <source>Invalid or incomplete job checkpoint</source>
         <translation>Некорректная или неполная контрольная точка задания</translation>
     </message>
@@ -2928,7 +3750,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>Контрольная точка задания не удалена: %1</translation>
     </message>
     <message>
-        <location line="+136"/>
+        <location line="+150"/>
         <source>The controller was detached while the job ran</source>
         <translation>Контроллер отключён во время выполнения задания</translation>
     </message>
@@ -2938,7 +3760,7 @@ Drag to rotate · Scroll to zoom</source>
         <translation>QtGrbl закрыт во время выполнения задания</translation>
     </message>
     <message>
-        <location line="+276"/>
+        <location line="+277"/>
         <source>The job file is missing</source>
         <translation>Файл задания отсутствует</translation>
     </message>
@@ -3235,6 +4057,39 @@ Drag to rotate · Scroll to zoom</source>
         <location line="+2"/>
         <source>Sleep</source>
         <translation>Сон</translation>
+    </message>
+</context>
+<context>
+    <name>QtGrbl::PcbImportController</name>
+    <message>
+        <location filename="../QtGrbl/PcbImport/pcbimportcontroller.cpp" line="+360"/>
+        <source>%1, line %2: %3</source>
+        <translation>%1, строка %2: %3</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source> (X%1 Y%2)</source>
+        <translation> (X%1 Y%2)</translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>Already there: %1</source>
+        <translation>Уже существуют: %1</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Unable to make the folder %1</source>
+        <translation>Не удалось создать папку %1</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Unable to write %1: %2</source>
+        <translation>Не удалось записать %1: %2</translation>
     </message>
 </context>
 <context>

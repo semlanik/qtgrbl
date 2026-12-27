@@ -67,7 +67,7 @@ Window {
         // An open dialog keeps the keyboard: Escape closes it, and Enter
         // must not send a console line behind it (or behind an alarm).
         if (messagePopup.opened || settings.opened || probeControl.opened || jobFileDialog.opened
-                || jobRecoveryDialog.opened
+                || jobRecoveryDialog.opened || pcbImportDialog.opened
                 || positionsView.probeNowPopup.opened) {
             return
         }
@@ -247,6 +247,27 @@ Window {
                 objectName: "jobSection"
                 width: parent ? parent.width : 0
                 title: qsTr("Job")
+                // In the heading: another row would raise the window's minimum height. No state
+                // policy: converting needs no machine.
+                headerContent: AbstractButton {
+                    id: importPcbButton
+                    objectName: "importPcbButton"
+                    height: Theme.grid
+                    text: qsTr("Import PCB…")
+                    contentItem: Text {
+                        text: importPcbButton.text
+                        verticalAlignment: Text.AlignVCenter
+                        color: Theme.ink
+                        opacity: importPcbButton.down ? Theme.disabledOpacity : 1
+                        font {
+                            family: Theme.monoFamily
+                            pointSize: Theme.smallFontSize
+                            underline: true
+                            bold: importPcbButton.hovered || importPcbButton.visualFocus
+                        }
+                    }
+                    onClicked: pcbImportDialog.open()
+                }
                 JobView {
                     width: parent.width
                     onViewRequested: jobFileDialog.open()
@@ -345,6 +366,16 @@ Window {
             jobFileDialog.open()
             jobFileDialog.jumpTo(line)
         }
+    }
+
+    PcbImportDialog {
+        id: pcbImportDialog
+        x: Theme.snap((parent.width - width) / 2)
+        y: Theme.snap((parent.height - height) / 2)
+        contentHeight: Theme.snap(Math.min(720, parent.height - 4 * Theme.grid))
+        contentWidth: Theme.snap(Math.min(912, parent.width - 4 * Theme.grid))
+        focus: true
+        onClosed: Qt.callLater(root.reclaimConsoleFocus)
     }
 
     JobFileDialog {

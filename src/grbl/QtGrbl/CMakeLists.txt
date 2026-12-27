@@ -33,6 +33,7 @@ qt_add_qml_module(QtGrbl
         Settings/SettingBoolView.qml
         ProbeControl/ProbeView.qml
         ProbeControl/ProbeDialog.qml
+        PcbImport/PcbImportDialog.qml
         WorkEnvelopeView.qml
         Duration.js
     SOURCES
@@ -70,6 +71,8 @@ qt_add_qml_module(QtGrbl
         ProbeControl/grblheightmapstore.h ProbeControl/grblheightmapstore.cpp
         ProbeControl/grblheightmapsurface.h ProbeControl/grblheightmapsurface.cpp
         ProbeControl/grblprobetypes.h
+        PcbImport/pcbimportcontroller.cpp PcbImport/pcbimportcontroller.h
+        PcbImport/pcbpreview.cpp PcbImport/pcbpreview.h
         machine/machinetypes.h machine/machinetypes.cpp
         machine/machinebackend.h
         machine/probesession.h
@@ -91,7 +94,7 @@ qt_add_resources(QtGrbl probe_heatmap_shaders
     FILES ProbeControl/probeheatmap.vert ProbeControl/probeheatmap.frag
 )
 
-target_link_libraries(QtGrbl PRIVATE QtGrblCommon Qt::SerialPort Qt::Quick3D BlueprintTheme)
+target_link_libraries(QtGrbl PUBLIC PcbCam PRIVATE QtGrblCommon Qt::SerialPort Qt::Quick3D BlueprintTheme)
 target_include_directories(QtGrbl
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     PUBLIC
@@ -99,4 +102,5 @@ target_include_directories(QtGrbl
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/JogControl>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/JobControl>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/ProbeControl>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/PcbImport>
 )
