@@ -30,6 +30,7 @@
 #include <QByteArrayView>
 #include <QCoreApplication>
 #include <QString>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -51,6 +52,44 @@ inline double sweepAngle(double startU, double startV, double endU, double endV,
     if (!clockwise && sweep <= Epsilon)
         sweep += 2 * Pi;
     return sweep;
+}
+// A point of an arc that is outermost along a plane axis (at 0, 90, 180 or 270 degrees), and
+// the angle travelled to it from the start, 0 to |sweep|.
+struct ArcExtreme
+{
+    double u = 0;
+    double v = 0;
+    double travelled = 0;
+};
+struct ArcExtremes
+{
+    std::array<ArcExtreme, 4> points;
+    int count = 0;
+};
+// Those the arc passes, at the distance `radius` from the centre. All angles are in radians.
+// None for a non-finite input, a radius not above 0, or no sweep.
+inline ArcExtremes arcExtremes(double centreU, double centreV, double startAngle, double sweep,
+                               double radius)
+{
+    ArcExtremes result;
+    if (!std::isfinite(centreU) || !std::isfinite(centreV)
+        || !std::isfinite(startAngle) || !std::isfinite(sweep) || !std::isfinite(radius)
+        || !(radius > 0) || sweep == 0)
+        return { };
+    for (int quadrant = 0; quadrant < 4; ++quadrant) {
+        const double angle = quadrant * Pi / 2;
+        double travelled = sweep < 0 ? startAngle - angle : angle - startAngle;
+        travelled = std::fmod(travelled, 2 * Pi);
+        if (travelled < 0)
+            travelled += 2 * Pi;
+        if (travelled <= std::abs(sweep) + 1e-14) {
+            result.points[result.count].u = centreU + radius * std::cos(angle);
+            result.points[result.count].v = centreV + radius * std::sin(angle);
+            result.points[result.count].travelled = std::min(travelled, std::abs(sweep));
+            ++result.count;
+        }
+    }
+    return result;
 }
 // a + b, or the largest double where that overflows: sums of huge but
 // accepted G-code values stay finite.

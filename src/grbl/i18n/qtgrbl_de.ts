@@ -129,7 +129,7 @@
     </message>
     <message>
         <location line="+19"/>
-        <location line="+629"/>
+        <location line="+623"/>
         <location line="+53"/>
         <location line="+11"/>
         <location line="+26"/>
@@ -137,7 +137,7 @@
         <translation>Ausgabelimit überschritten</translation>
     </message>
     <message>
-        <location line="-689"/>
+        <location line="-683"/>
         <source>Line %1: %2</source>
         <translation>Zeile %1: %2</translation>
     </message>
@@ -213,12 +213,12 @@
     </message>
     <message>
         <location line="+7"/>
-        <location line="+466"/>
+        <location line="+460"/>
         <source>Output line/budget limit exceeded</source>
         <translation>Zeilen- oder Ausgabelimit überschritten</translation>
     </message>
     <message>
-        <location line="-461"/>
+        <location line="-455"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation>Ein Bogen benötigt eine Zielachse in der gewählten Ebene</translation>
     </message>
@@ -273,12 +273,12 @@
         <translation>Bogenradien stimmen nicht überein</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+19"/>
         <source>Arc leaves the probed area</source>
         <translation>Der Bogen verlässt den abgetasteten Bereich</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+20"/>
         <source>Arc exceeds subdivision budget</source>
         <translation>Der Bogen überschreitet das Unterteilungslimit</translation>
     </message>
@@ -886,7 +886,7 @@
 <context>
     <name>GrblFindZero</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblnumeric.h" line="+144"/>
+        <location filename="../QtGrbl/ProbeControl/grblnumeric.h" line="+183"/>
         <source>Clearance must be above the plate thickness</source>
         <translation>Die Sicherheitshöhe muss über der Plattendicke liegen</translation>
     </message>
@@ -1330,7 +1330,7 @@
         <translation>Z 0 hat sich seit dem Abtasten der Höhenkarte geändert: zuerst die Karte neu binden.</translation>
     </message>
     <message>
-        <location line="+113"/>
+        <location line="+109"/>
         <source>Start from a line</source>
         <translation>Ab einer Zeile starten</translation>
     </message>
@@ -1861,7 +1861,7 @@
         <translation>QtGrbl</translation>
     </message>
     <message>
-        <location line="+94"/>
+        <location line="+96"/>
         <source>Work zero</source>
         <translation>Werkstücknullpunkt</translation>
     </message>
@@ -1906,12 +1906,12 @@
         <translation>Auftrag</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+30"/>
         <source>Work log</source>
         <translation>Protokoll</translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+113"/>
         <source>Command line</source>
         <translation>Befehlszeile</translation>
     </message>
@@ -1974,11 +1974,6 @@
         <location line="+10"/>
         <source>GRBL settings</source>
         <translation>GRBL-Einstellungen</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Build probe mesh</source>
-        <translation>Höhenkarte erstellen</translation>
     </message>
     <message>
         <location line="+9"/>
@@ -3032,13 +3027,63 @@
 <context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+77"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+105"/>
+        <source>Select a job file to see the area it needs</source>
+        <translation>Eine Auftragsdatei wählen, um den benötigten Bereich zu sehen</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reading the file…</source>
+        <translation>Datei wird gelesen…</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>%1 changes its work zero (G92, G10 or G55): enter the area by hand</source>
+        <translation>%1 ändert den Werkstücknullpunkt (G92, G10 oder G55): Bereich von Hand eingeben</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 has moves that are not followed, as canned cycles: enter the area by hand</source>
+        <translation>%1 enthält nicht verfolgte Bewegungen, etwa Bohrzyklen: Bereich von Hand eingeben</translation>
+    </message>
+    <message>
+        <location line="-7"/>
+        <source>%3 runs in %1, but %2 is active: select %1 before probing</source>
+        <translation>%3 läuft in %1, aktiv ist aber %2: vor dem Abtasten %1 wählen</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>%1 moves from an unknown position, as after G91: enter the area by hand</source>
+        <translation>%1 fährt von einer unbekannten Position aus, etwa nach G91: Bereich von Hand eingeben</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 has no moves in X and Y: enter the area by hand</source>
+        <translation>%1 enthält keine Bewegungen in X und Y: Bereich von Hand eingeben</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 needs an area too large to probe</source>
+        <translation>%1 braucht einen zu großen Bereich zum Abtasten</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>%5: X %1 to %2, Y %3 to %4 mm</source>
+        <translation>%5: X %1 bis %2, Y %3 bis %4 mm</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>%1 x %2 mm</source>
+        <translation>%1 x %2 mm</translation>
+    </message>
+    <message>
+        <location line="+46"/>
         <source>Save probe grid</source>
         <translation>Tastraster speichern</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Height maps (*.json)</source>
         <translation>Höhenkarten (*.json)</translation>
     </message>
@@ -3048,7 +3093,7 @@
         <translation>Tastraster laden</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+11"/>
         <source>Probe surface and compensate G-code</source>
         <translation>Oberfläche abtasten und G-Code kompensieren</translation>
     </message>
@@ -3058,7 +3103,12 @@
         <translation>Alle Werte in mm. Die Sicherheitshöhe muss über der gesamten Oberfläche liegen, die Tiefe unter dem Kontaktpunkt. Z=0 des G-Codes folgt der gemessenen Oberfläche. Beim Wiederverwenden einer Karte dieselbe Nullpunktverschiebung und dasselbe Werkzeug beibehalten.</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+31"/>
+        <source>Use file&apos;s area</source>
+        <translation>Bereich der Datei verwenden</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Work origin X / Y</source>
         <translation>Ursprung X / Y</translation>
     </message>
@@ -3074,6 +3124,16 @@
     </message>
     <message>
         <location line="+3"/>
+        <source>Point spacing</source>
+        <translation>Punktabstand</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Every point must land on the workpiece: make the area smaller where the file cuts beyond it.</source>
+        <translation>Jeder Punkt muss auf dem Werkstück liegen: den Bereich verkleinern, wo die Datei darüber hinaus schneidet.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Clearance Z / depth Z</source>
         <translation>Sicherheits-Z / Tiefe Z</translation>
     </message>
@@ -3088,7 +3148,7 @@
         <translation>Max. Segment (mm)</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+17"/>
         <source>Find Z 0 at the current XY (uses the probe feed, then retracts to clearance Z)</source>
         <translation>Z 0 an der aktuellen XY-Position finden (mit dem Tastvorschub, dann Rückzug auf Sicherheits-Z)</translation>
     </message>
@@ -3123,12 +3183,22 @@
         <translation>Vor dem Rasterscan „Z 0 finden“ ausführen</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+25"/>
+        <source>The area entered does not cover the file: a compensated job will be refused.</source>
+        <translation>Der eingegebene Bereich deckt die Datei nicht ab: Ein kompensierter Auftrag wird abgelehnt.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The stored grid does not cover the file: probe again before compensating it.</source>
+        <translation>Das gespeicherte Raster deckt die Datei nicht ab: vor dem Kompensieren neu abtasten.</translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>Probe grid</source>
         <translation>Raster abtasten</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>Find Z 0</source>
         <translation>Z 0 finden</translation>
     </message>
@@ -3595,7 +3665,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>QtGrbl::GrblGCodeState</name>
     <message>
-        <location filename="../QtGrbl/grblgcodestate.cpp" line="+223"/>
+        <location filename="../QtGrbl/grblgcodestate.cpp" line="+228"/>
         <source>rapid</source>
         <translation>Eilgang</translation>
     </message>
@@ -4469,7 +4539,7 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
 <context>
     <name>ToolsSection</name>
     <message>
-        <location filename="../QtGrbl/ToolsSection.qml" line="+38"/>
+        <location filename="../QtGrbl/ToolsSection.qml" line="+40"/>
         <source>Tools</source>
         <translation>Extras</translation>
     </message>
@@ -4484,12 +4554,22 @@ Ziehen zum Drehen · Scrollen zum Zoomen</translation>
         <translation>AUSBLENDEN</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>Import PCB…</source>
-        <translation>Leiterplatte importieren…</translation>
+        <location line="+17"/>
+        <source>Probe surface…</source>
+        <translation>Oberfläche abtasten…</translation>
     </message>
     <message>
-        <location line="-8"/>
+        <location line="+5"/>
+        <source>Select a job file first</source>
+        <translation>Zuerst eine Auftragsdatei wählen</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Import PCB…</source>
+        <translation>Platine importieren…</translation>
+    </message>
+    <message>
+        <location line="-27"/>
         <source>Show tools</source>
         <translation>Extras zeigen</translation>
     </message>

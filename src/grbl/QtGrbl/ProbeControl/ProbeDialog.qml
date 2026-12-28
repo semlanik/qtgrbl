@@ -40,6 +40,118 @@ Popup {
     // opened again at any time.
     modal: !GrblEngine.busy
     property var probe: GrblEngine.probe
+    property var job: GrblEngine.job
+    // The file and the suggestion last put into the grid fields, as plain values; null when none.
+    // Edits stay until the file suggests something else.
+    property var filled: null
+    readonly property var suggestion: root.probe.fit(root.job.statistics.area)
+    // The scan runs in the active coordinate system; the file may select another.
+    readonly property bool otherSystem: root.job.statistics.coordinateSystem !== 0
+                                        && GrblEngine.gcodeState.isValid
+                                        && GrblEngine.gcodeState.coordinateSystem !== root.job.statistics.coordinateSystem
+    // The file's area is known, wherever the tool stands before the job.
+    readonly property bool hasFileArea: root.job.ready && root.job.statistics.hasArea
+                                        && !root.job.statistics.relativeStart
+                                        && !root.job.statistics.movesWorkZero
+                                        && root.job.statistics.unmodelledLines === 0
+    readonly property bool hasSuggestion: root.hasFileArea && root.suggestion.valid
+    // An emptied field is no area yet: Number("") is 0.
+    readonly property bool areaEntered: [originX, originY, mapWidth, mapHeight].every(
+                                            f => f.text.trim().length > 0 && Number.isFinite(Number(f.text)))
+                                        && Number(mapWidth.text) > 0 && Number(mapHeight.text) > 0
+    readonly property bool areaTooSmall: hasFileArea && areaEntered
+                                         && !root.probe.covers(Qt.rect(Number(originX.text), Number(originY.text),
+                                                                       Number(mapWidth.text), Number(mapHeight.text)),
+                                                               root.job.statistics.area)
+    readonly property bool mapTooSmall: hasFileArea && root.probe.hasMap
+                                        && !root.probe.covers(root.probe.dimentions, root.job.statistics.area)
+    function setGrid(rect, size, digits) {
+        const plain = value => String(Number(value.toFixed(digits)))
+        originX.text = plain(rect.x)
+        originY.text = plain(rect.y)
+        mapWidth.text = plain(rect.width)
+        mapHeight.text = plain(rect.height)
+        columns.text = String(size.columns)
+        rows.text = String(size.rows)
+    }
+    function currentSuggestion() {
+        const rect = root.suggestion.rect
+        const size = root.suggestion.gridSize
+        return {
+            path: root.job.path, x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+            columns: size.columns, rows: size.rows
+        }
+    }
+    function useFileArea() {
+        // The margin takes up the rounding.
+        setGrid(root.suggestion.rect, root.suggestion.gridSize, 3)
+        filled = currentSuggestion()
+    }
+    function followFile() {
+        if (filled !== null && filled.path !== root.job.path)
+            filled = null
+        // A scan reports twice, not ready first: what was filled in must outlast that.
+        if (GrblEngine.busy || !hasSuggestion)
+            return
+        const current = currentSuggestion()
+        if (filled === null || Object.keys(current).some(key => current[key] !== filled[key]))
+            useFileArea()
+    }
+    // The file's X and Y ranges, or why they suggest no grid.
+    function fileAreaText() {
+        if (root.job.error.length)
+            return root.job.error
+        if (root.job.path.length === 0)
+            return qsTr("Select a job file to see the area it needs")
+        if (!root.job.ready)
+            return qsTr("Reading the file…")
+        const name = root.job.path.split("/").pop()
+        const statistics = root.job.statistics
+        // First: it disables Probe grid.
+        if (root.otherSystem) {
+            const state = GrblEngine.gcodeState
+            return qsTr("%3 runs in %1, but %2 is active: select %1 before probing")
+                .arg(state.wcsWord(statistics.coordinateSystem))
+                .arg(state.wcsWord(state.coordinateSystem)).arg(name)
+        }
+        if (statistics.movesWorkZero)
+            return qsTr("%1 changes its work zero (G92, G10 or G55): enter the area by hand").arg(name)
+        if (statistics.unmodelledLines > 0)
+            return qsTr("%1 has moves that are not followed, as canned cycles: enter the area by hand").arg(name)
+        if (statistics.relativeStart)
+            return qsTr("%1 moves from an unknown position, as after G91: enter the area by hand").arg(name)
+        if (!statistics.hasArea)
+            return qsTr("%1 has no moves in X and Y: enter the area by hand").arg(name)
+        if (!root.hasSuggestion)
+            return qsTr("%1 needs an area too large to probe").arg(name)
+        const number = value => String(Number(value.toFixed(3)))
+        const area = statistics.area
+        // The name last: it may hold a % of its own.
+        return qsTr("%5: X %1 to %2, Y %3 to %4 mm")
+            .arg(number(area.x)).arg(number(area.x + area.width))
+            .arg(number(area.y)).arg(number(area.y + area.height)).arg(name)
+    }
+    // The distance between points that the fields give, "—" while they give none.
+    function spacingText() {
+        const width = Number(mapWidth.text)
+        const height = Number(mapHeight.text)
+        const across = Number(columns.text)
+        const down = Number(rows.text)
+        if (!(width > 0 && height > 0 && across >= 2 && down >= 2)
+                || !Number.isFinite(width / across) || !Number.isFinite(height / down))
+            return "—"
+        return qsTr("%1 x %2 mm").arg((width / (across - 1)).toFixed(1)).arg((height / (down - 1)).toFixed(1))
+    }
+    // Later: the bindings above may hear of a scan after these handlers.
+    Component.onCompleted: Qt.callLater(root.followFile)
+    Connections {
+        target: root.job
+        function onStatisticsChanged() { Qt.callLater(root.followFile) }
+    }
+    Connections {
+        target: GrblEngine
+        function onBusyChanged() { Qt.callLater(root.followFile) }
+    }
     // Number("") is 0: an emptied clearance or origin must not become 0, and
     // Number() of anything it cannot read is NaN.
     readonly property bool zeroFieldsValid: [clearance, plateThickness, zeroDistance, feed].every(
@@ -82,10 +194,15 @@ Popup {
     }
     FileDialog {
         id: loadMap
+        objectName: "probeLoadMap"
         title: qsTr("Load probe grid")
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("Height maps (*.json)")]
-        onAccepted: root.probe.load(selectedFile)
+        onAccepted: {
+            // Six digits, as the coordinates are sent, so that the edges do not move inwards.
+            if (root.probe.load(selectedFile))
+                root.setGrid(root.probe.dimentions, root.probe.gridSize, 6)
+        }
     }
     contentItem: ColumnLayout {
         spacing: 10
@@ -104,6 +221,7 @@ Popup {
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             GridLayout {
                 id: panels
+                objectName: "probePanels"
                 width: panelsScroll.availableWidth
                 columns: width >= 780 ? 2 : 1
                 GridLayout {
@@ -112,15 +230,42 @@ Popup {
                     Layout.alignment: Qt.AlignTop
                     columns: 3
                     enabled: !GrblEngine.busy
+                    Label {
+                        objectName: "probeFileArea"
+                        Layout.columnSpan: 3
+                        Layout.maximumWidth: 420
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText // It holds a file name.
+                        text: root.fileAreaText()
+                    }
+                    Button {
+                        objectName: "probeUseFileArea"
+                        Layout.columnSpan: 3
+                        text: qsTr("Use file's area")
+                        enabled: root.hasSuggestion && !GrblEngine.busy
+                        onClicked: root.useFileArea()
+                    }
                     Label { text: qsTr("Work origin X / Y") }
-                    NumberField { id: originX; text: String(root.probe.dimentions.x) }
-                    NumberField { id: originY; text: String(root.probe.dimentions.y) }
+                    NumberField { id: originX; objectName: "probeOriginX"; text: String(root.probe.dimentions.x) }
+                    NumberField { id: originY; objectName: "probeOriginY"; text: String(root.probe.dimentions.y) }
                     Label { text: qsTr("Width / height") }
-                    NumberField { id: mapWidth; text: String(root.probe.dimentions.width) }
-                    NumberField { id: mapHeight; text: String(root.probe.dimentions.height) }
+                    NumberField { id: mapWidth; objectName: "probeWidth"; text: String(root.probe.dimentions.width) }
+                    NumberField { id: mapHeight; objectName: "probeHeight"; text: String(root.probe.dimentions.height) }
                     Label { text: qsTr("Columns / rows") }
-                    CountField { id: columns; text: String(root.probe.gridSize.columns) }
-                    CountField { id: rows; text: String(root.probe.gridSize.rows) }
+                    CountField { id: columns; objectName: "probeColumns"; text: String(root.probe.gridSize.columns) }
+                    CountField { id: rows; objectName: "probeRows"; text: String(root.probe.gridSize.rows) }
+                    Label { text: qsTr("Point spacing") }
+                    Label {
+                        objectName: "probeSpacing"
+                        Layout.columnSpan: 2
+                        text: root.spacingText()
+                    }
+                    Label {
+                        Layout.columnSpan: 3
+                        Layout.maximumWidth: 420
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Every point must land on the workpiece: make the area smaller where the file cuts beyond it.")
+                    }
                     Label { text: qsTr("Clearance Z / depth Z") }
                     NumberField {
                         id: clearance
@@ -165,6 +310,8 @@ Popup {
                     Label {
                         Layout.columnSpan: 3
                         Layout.topMargin: 6
+                        Layout.maximumWidth: 420
+                        wrapMode: Text.WordWrap
                         text: qsTr("Find Z 0 at the current XY (uses the probe feed, then retracts to clearance Z)")
                     }
                     Label { text: qsTr("Plate thickness / probe distance") }
@@ -205,7 +352,7 @@ Popup {
                     Label {
                         objectName: "probeZeroState"
                         Layout.columnSpan: 3
-                        Layout.maximumWidth: 360
+                        Layout.maximumWidth: 420
                         wrapMode: Text.WordWrap
                         text: root.probe.zeroFound
                               ? qsTr("Z zero found: the grid scan probes its spot again first")
@@ -228,6 +375,22 @@ Popup {
                 }
             }
         }
+        Label {
+            objectName: "probeAreaWarning"
+            Layout.fillWidth: true
+            visible: root.areaTooSmall
+            wrapMode: Text.WordWrap
+            color: Theme.redPencil
+            text: qsTr("The area entered does not cover the file: a compensated job will be refused.")
+        }
+        Label {
+            objectName: "probeMapWarning"
+            Layout.fillWidth: true
+            visible: root.mapTooSmall
+            wrapMode: Text.WordWrap
+            color: Theme.redPencil
+            text: qsTr("The stored grid does not cover the file: probe again before compensating it.")
+        }
         ProgressBar { Layout.fillWidth: true; from: 0; to: 1; value: root.probe.progress }
         Label {
             Layout.fillWidth: true
@@ -249,8 +412,9 @@ Popup {
                     text: qsTr("Probe grid")
                     objectName: "probeGridButton"
                     // Clearance and depth are work Z: only against a found zero.
+                    // The grid is probed for a job file, so the job must be ready, and in its system.
                     enabled: GrblSerial.isConnected && !GrblEngine.busy && root.fieldsValid
-                             && root.probe.zeroFound
+                             && root.probe.zeroFound && root.job.ready && !root.otherSystem
                     onClicked: {
                         if (!root.fieldsValid)
                             return

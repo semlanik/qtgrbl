@@ -26,14 +26,16 @@ import QtCore
 import QtQuick
 import QtQuick.Controls
 
+import QtGrbl
 import BlueprintTheme
 
-// Helpers that need no machine (so no state policy), folded away until the
-// heading is clicked.
+// Helpers that need no state policy, folded away until the heading is clicked.
+// Probing needs a job file; the probe dialog holds its own policies.
 BlueprintSection {
     id: root
 
     signal importPcbRequested()
+    signal probeRequested()
 
     title: qsTr("Tools")
     note: collapsed ? qsTr("SHOW") : qsTr("HIDE")
@@ -42,9 +44,28 @@ BlueprintSection {
     toggleName: collapsed ? qsTr("Show tools") : qsTr("Hide tools")
     onToggled: store.toolsCollapsed = !store.toolsCollapsed
 
-    Column {
+    // A second line only where the two texts do not fit one.
+    Flow {
         width: parent.width
         spacing: Theme.grid
+        // Disabled, the button gets no hover: its cell takes it for the tooltip.
+        Item {
+            width: probeButton.width
+            height: probeButton.height
+            Button {
+                id: probeButton
+                objectName: "probeButton"
+                text: qsTr("Probe surface…")
+                // While probing, the dialog can be opened again whatever becomes of the file.
+                enabled: GrblEngine.job.ready || GrblEngine.probe.busy
+                onClicked: root.probeRequested()
+                ToolTip.visible: probeHover.hovered && !enabled
+                ToolTip.text: qsTr("Select a job file first")
+            }
+            HoverHandler {
+                id: probeHover
+            }
+        }
         Button {
             objectName: "importPcbButton"
             text: qsTr("Import PCB…")

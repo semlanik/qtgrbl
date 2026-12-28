@@ -127,10 +127,6 @@ Popup {
     function number(value) {
         return Number(value).toLocaleString(Qt.locale(), 'f', 3)
     }
-    // 54 → "G54", 591 → "G59.1".
-    function wcsWord(system) {
-        return system > 59 ? "G59." + (system - 590) : "G" + system
-    }
     // The entry as G-code words (literal, not translated); "" without a plan.
     function entryText() {
         const e = root.recovery.entry
@@ -138,7 +134,7 @@ Popup {
             return ""
         const axis = (letter, value) => letter + (value === undefined || value === null
                                                   ? "?" : Number(value).toFixed(3))
-        const cs = root.wcsWord(e.coordinateSystem)
+        const cs = GrblEngine.gcodeState.wcsWord(e.coordinateSystem)
         const motion = e.motion > 100 ? "G" + (e.motion / 10).toFixed(1) : "G" + e.motion
         let words = [axis("X", e.x), axis("Y", e.y), axis("Z", e.z), "·", cs, "G" + e.plane,
                      e.inches ? "G20" : "G21", e.relative ? "G91" : "G90",
@@ -257,7 +253,7 @@ Popup {
                     Label {
                         Layout.columnSpan: 4
                         text: qsTr("Start frame (%1): G92 X %2, Y %3, Z %4; tool length %5")
-                              .arg(root.wcsWord(root.recovery.coordinateSystem))
+                              .arg(GrblEngine.gcodeState.wcsWord(root.recovery.coordinateSystem))
                               .arg(root.number(root.recovery.startG92[0] ?? 0))
                               .arg(root.number(root.recovery.startG92[1] ?? 0))
                               .arg(root.number(root.recovery.startG92[2] ?? 0))

@@ -74,6 +74,7 @@ qt_add_qml_module(QtGrbl
         ProbeControl/grblheightmapstore.h ProbeControl/grblheightmapstore.cpp
         ProbeControl/grblheightmapsurface.h ProbeControl/grblheightmapsurface.cpp
         ProbeControl/grblprobetypes.h
+        ProbeControl/grblprobefit.h ProbeControl/grblprobefit.cpp
         PcbImport/pcbimportcontroller.cpp PcbImport/pcbimportcontroller.h
         PcbImport/pcbpreview.cpp PcbImport/pcbpreview.h
         Toolkit/tool.cpp Toolkit/tool.h

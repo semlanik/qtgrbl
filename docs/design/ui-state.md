@@ -176,8 +176,14 @@ G0/G1/G2-3/G38/G4 counts, a rough run time (feed moves at their F, G4,
 G93; rapids at `GrblEngine.maxRates` (`MachineParameters`, `$110`–`$112`), once read, otherwise
 "+ rapids"; no acceleration; G0 summed per group of moves by axes moved
 and the furthest one, so sequential retracts and transits add up; "—" without
-timed moves), units and programmed X/Y/Z extents (end points,
-work coordinates, mm). A line the rules reject (GRBL 1.1h: unsupported G/M codes such as
+timed moves), units and programmed X/Y/Z extents (end points and
+the outermost points of arcs, `Numeric::arcExtremes()`, shared with the
+compensator; work coordinates, mm). `area` is the X/Y part for the probe dialog:
+an axis counts only from the first time the file positions it
+(`setStartUnknown()`), and `relativeStart` marks a file whose moves depend on
+where the tool stood; `movesWorkZero` one that moves in X or Y after changing
+their work zero itself (G92, G92.1, G10, a second system);
+`coordinateSystem` is the first one it selects before them. A line the rules reject (GRBL 1.1h: unsupported G/M codes such as
 M6, G81–G89, G41/G42, G43, G64; modal-group conflicts; repeated words; an
 explicit G2/G3/G38.x without axis words; arcs without an in-plane axis;
 negative F/N/P/S/T; T over 255) adds no moves or extents, and its modes
@@ -220,7 +226,8 @@ its sections down to Jog (Positions below it takes only leftover room); the
 right panel's is its sections with the work log at
 `ConsoleOutput.minimumHeight` (heading, buttons and five rows).
 Above the work log, "Tools" (`ToolsSection.qml`) folds away helpers that need no
-machine (Import PCB…); a click on its heading shows them, and `toolsCollapsed` in
+state policy: "Probe surface…", enabled once a job file is read or while a probe
+runs (see [Probing](probing.md)), and Import PCB…; a click on its heading shows them, and `toolsCollapsed` in
 `appearance.ini` keeps the choice, folded at first. Open, it takes up to three
 of the log's five fewest rows, so the minimum height stays.
 The work log is the right panel's last section and takes the rest of its

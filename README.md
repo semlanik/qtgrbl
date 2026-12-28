@@ -89,7 +89,9 @@ and limits come from the controller (`$ES`).
 
 ### Height-map probing
 
-Probe a rectangular grid with `G38.2` after Find Z 0, view the surface in 3D,
+With a job file selected, **Probe surface…** in the Tools section shows the area
+the file needs and suggests a grid for it; both can be edited. Probe the grid with
+`G38.2` after Find Z 0, view the surface in 3D,
 save and load maps, and optionally have G-code files compensated for the
 measured surface before they are streamed.
 

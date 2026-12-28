@@ -1,3 +1,6 @@
 add_executable(test_jobfile test_jobfile.cpp)
 target_link_libraries(test_jobfile PRIVATE QtGrbl QtGrblCommon Qt6::Test Qt6::Qml)
 add_test(NAME jobfile COMMAND test_jobfile)
+add_executable(test_jobarea test_jobarea.cpp)
+target_link_libraries(test_jobarea PRIVATE QtGrbl QtGrblCommon Qt6::Test Qt6::Qml)
+add_test(NAME jobarea COMMAND test_jobarea)

@@ -140,6 +140,8 @@ public:
 
     // Active work coordinate system: 54..59 for G54..G59, 591..593 for G59.1..G59.3.
     int coordinateSystem() const { return m_coordinateSystem; }
+    // 54 -> "G54", 591 -> "G59.1"; empty for no system.
+    Q_INVOKABLE static QString wcsWord(int system);
 
     QtGrbl::GrblGCodeState::ProgramMode programMode() const { return m_programMode; }
 

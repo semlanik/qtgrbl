@@ -25,6 +25,27 @@ entry.
 Choose clearance above the whole surface and depth below contact. Start with a
 stopped machine; scanning explicitly stops the spindle and leaves it stopped.
 
+Probing is a step of the loaded job. "Probe surface…" in Tools opens the dialog
+once a job file is read (`job.ready`), and while a probe runs; Probe grid needs
+`job.ready` too. Find Z 0 needs no file. `fitProbeGrid()` (`grblprobefit.*`)
+suggests a grid from `GCodeStatistics::area` (see [UI and state](ui-state.md)):
+1 mm more on each side, points at most 10 mm apart, 3 to 1000 per axis. None for
+a file that starts from an unknown position (G91), changes its X/Y work zero before a
+move (G92, G10, a second system), has moves the statistics do not follow (canned
+cycles) or never moves in X and Y; the dialog says which. The scan runs in the active
+coordinate system: while the file selects another, Probe grid is disabled. Rapids count, as the compensator
+refuses them outside the map too: a final `G0 X0 Y0` stretches the area to work zero.
+
+The dialog writes the suggestion into its fields only, so loading a file never
+drops a map or changes `ProbeSettings`; those change on Probe grid. `filled` holds
+the file and suggestion last written: `followFile()` writes again when either
+differs, so edits outlast a rescan with the same result, and waits while busy.
+**Load grid…** writes the loaded map's area and grid instead. Two warnings, which
+block nothing, use `probeAreaCovers()` (`HeightMap::contains()`, as the
+compensator): the area entered, or the stored map, does not cover the file. Where
+a file cuts beyond the workpiece the user has to shrink the area: a point that
+misses ends in ALARM:5.
+
 The backend acquires exclusive queued-command ownership and queries `$$`, `$G`,
 `$#`, then a fresh realtime status. `MachineSnapshot` converts `$13` reporting
 units independently of G20/G21 program units. Work offset includes the active

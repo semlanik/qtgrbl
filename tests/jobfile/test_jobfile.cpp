@@ -82,6 +82,7 @@ private slots:
     void readerStopsWhenCancelled();
     void statistics();
     void statisticsUnitsAndModes();
+    void statisticsArcExtents();
     void statisticsLimits();
     void statisticsSkipsLinesGrblRefuses();
     void statisticsFollowsGrblWords();
@@ -1026,6 +1027,41 @@ void JobFileTest::filterCancelsPromptlyOnSlowPattern()
     }
     // Per-line cancel bounds destructor wait to ~one match call rather than a 64 KiB block.
     QVERIFY2(timer.elapsed() < 1500, qPrintable(QString::number(timer.elapsed())));
+}
+
+void JobFileTest::statisticsArcExtents()
+{
+    auto within = [](const GCodeStatistics &s, int axis, double low, double high) {
+        return std::abs(s.minimum[axis] - low) < 1e-6
+            && std::abs(s.maximum[axis] - high) < 1e-6;
+    };
+
+    const auto ccw = statisticsOf("G0 X10 Y0\nG3 X0 Y10 I-10 J0 F100");
+    QVERIFY(within(ccw, 0, 0, 10) && within(ccw, 1, 0, 10));
+
+    const auto cw = statisticsOf("G0 X10 Y0\nG2 X0 Y10 I-10 J0 F100");
+    QVERIFY(within(cw, 0, -10, 10) && within(cw, 1, -10, 10));
+
+    const auto full = statisticsOf("G0 X10 Y0\nG3 X10 Y0 I-10 J0 F100");
+    QVERIFY(within(full, 0, -10, 10) && within(full, 1, -10, 10));
+    QVERIFY(full.hasArea);
+    QVERIFY(std::abs(full.area.left() + 10) < 1e-6 && std::abs(full.area.top() + 10) < 1e-6);
+    QVERIFY(std::abs(full.area.width() - 20) < 1e-6 && std::abs(full.area.height() - 20) < 1e-6);
+
+    const auto radiusCcw = statisticsOf("G0 X10 Y0\nG3 X-10 Y0 R10 F100");
+    QVERIFY(within(radiusCcw, 0, -10, 10) && within(radiusCcw, 1, 0, 10));
+
+    const auto radiusCw = statisticsOf("G0 X10 Y0\nG2 X-10 Y0 R10 F100");
+    QVERIFY(within(radiusCw, 0, -10, 10) && within(radiusCw, 1, -10, 0));
+
+    const auto zx = statisticsOf("G0 X10 Y0\nG18\nG3 X-10 Z0 I-10 K0 F100");
+    QVERIFY(within(zx, 0, -10, 10) && within(zx, 1, 0, 0));
+    QVERIFY(within(zx, 2, -10, 0));
+    QVERIFY(std::abs(zx.area.top()) < 1e-6 && std::abs(zx.area.height()) < 1e-6);
+    QVERIFY(std::abs(zx.area.left() + 10) < 1e-6 && std::abs(zx.area.width() - 20) < 1e-6);
+
+    const auto offset = statisticsOf("G3 X0 Y0 I5 J0 F100");
+    QVERIFY(within(offset, 0, 0, 10) && within(offset, 1, -5, 5));
 }
 
 QTEST_GUILESS_MAIN(JobFileTest)

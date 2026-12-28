@@ -1770,7 +1770,12 @@ void TestStateMachine::framelessWindowControls()
     // The window manager enforces the minimum; check that it leaves room for
     // the toolbar plus controls and a two-cell gap on each side.
     auto *controls = window->findChild<QQuickItem *>("windowControls");
-    QCOMPARE(window->minimumWidth(), int(toolBar->width() + 2 * (controls->width() + 32)));
+    // And the toolkit dialog, which does not shrink, has to fit: whole grid cells.
+    auto *toolkit = window->findChild<QObject *>("toolkitDialog");
+    QVERIFY(toolkit);
+    QCOMPARE(window->minimumWidth(),
+             std::max(int(toolBar->width() + 2 * (controls->width() + 32)),
+                      int(std::ceil(toolkit->property("width").toDouble() / 16)) * 16));
     QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
     QTRY_VERIFY(!window->isVisible());
 }

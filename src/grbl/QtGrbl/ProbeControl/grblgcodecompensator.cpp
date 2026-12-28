@@ -532,24 +532,18 @@ bool GCodeCompensator::transform(const QByteArray &program, const HeightMap &map
                                                 clockwise);
                 }
                 // Check analytic circle extrema, including short excursions between
-                // tessellation points, before accepting any chord approximation.
-                for (int quadrant = 0; quadrant < 4; ++quadrant) {
-                    const double angle = quadrant * Numeric::Pi / 2;
-                    double travelled = clockwise ? startAngle - angle : angle - startAngle;
-                    travelled = std::fmod(travelled, 2 * Numeric::Pi);
-                    if (travelled < 0)
-                        travelled += 2 * Numeric::Pi;
-                    if (travelled <= std::abs(sweep) + 1e-14) {
-                        Position extreme = along(position, target,
-                                                 std::clamp(travelled / std::abs(sweep), 0.0, 1.0));
-                        const double outer = std::max(radius, endRadius); // Conservative.
-                        extreme[u] = centerU + outer * std::cos(angle);
-                        extreme[v] = centerV + outer * std::sin(angle);
-                        if (!map.contains(extreme[0], extreme[1])) {
-                            return lineFail(QCoreApplication::
-                                                translate("GCodeCompensator",
-                                                          "Arc leaves the probed area"));
-                        }
+                // tessellation points, before accepting any chord approximation. The larger
+                // radius is the conservative one.
+                const auto extremes = Numeric::arcExtremes(centerU, centerV, startAngle, sweep,
+                                                           std::max(radius, endRadius));
+                for (int i = 0; i < extremes.count; ++i) {
+                    const auto &point = extremes.points[i];
+                    Position extreme = along(position, target, point.travelled / std::abs(sweep));
+                    extreme[u] = point.u;
+                    extreme[v] = point.v;
+                    if (!map.contains(extreme[0], extreme[1])) {
+                        return lineFail(QCoreApplication::translate("GCodeCompensator",
+                                                                    "Arc leaves the probed area"));
                     }
                 }
                 // The path written blends the radius from start to end (GRBL

@@ -7,3 +7,6 @@ target_include_directories(test_compensation PRIVATE
 # library rather than compiling its sources one by one.
 target_link_libraries(test_compensation PRIVATE QtGrbl QtGrblCommon Qt6::Qml Qt6::Test)
 add_test(NAME compensation COMMAND test_compensation)
+add_executable(test_arcextremes test_arcextremes.cpp)
+target_link_libraries(test_arcextremes PRIVATE QtGrbl QtGrblCommon Qt6::Qml Qt6::Test)
+add_test(NAME arcextremes COMMAND test_arcextremes)

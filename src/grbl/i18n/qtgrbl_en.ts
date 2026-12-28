@@ -129,7 +129,7 @@
     </message>
     <message>
         <location line="+19"/>
-        <location line="+629"/>
+        <location line="+623"/>
         <location line="+53"/>
         <location line="+11"/>
         <location line="+26"/>
@@ -137,7 +137,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-689"/>
+        <location line="-683"/>
         <source>Line %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -213,12 +213,12 @@
     </message>
     <message>
         <location line="+7"/>
-        <location line="+466"/>
+        <location line="+460"/>
         <source>Output line/budget limit exceeded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-461"/>
+        <location line="-455"/>
         <source>An arc requires a target axis in its selected plane</source>
         <translation type="unfinished"></translation>
     </message>
@@ -273,12 +273,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+19"/>
         <source>Arc leaves the probed area</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+20"/>
         <source>Arc exceeds subdivision budget</source>
         <translation type="unfinished"></translation>
     </message>
@@ -886,7 +886,7 @@
 <context>
     <name>GrblFindZero</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/grblnumeric.h" line="+144"/>
+        <location filename="../QtGrbl/ProbeControl/grblnumeric.h" line="+183"/>
         <source>Clearance must be above the plate thickness</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1330,7 +1330,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+113"/>
+        <location line="+109"/>
         <source>Start from a line</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1861,7 +1861,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+94"/>
+        <location line="+96"/>
         <source>Work zero</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1906,12 +1906,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+30"/>
         <source>Work log</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+113"/>
         <source>Command line</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1973,11 +1973,6 @@
     <message>
         <location line="+10"/>
         <source>GRBL settings</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Build probe mesh</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3032,13 +3027,63 @@
 <context>
     <name>ProbeDialog</name>
     <message>
-        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+77"/>
+        <location filename="../QtGrbl/ProbeControl/ProbeDialog.qml" line="+105"/>
+        <source>Select a job file to see the area it needs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reading the file…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>%1 changes its work zero (G92, G10 or G55): enter the area by hand</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 has moves that are not followed, as canned cycles: enter the area by hand</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-7"/>
+        <source>%3 runs in %1, but %2 is active: select %1 before probing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>%1 moves from an unknown position, as after G91: enter the area by hand</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 has no moves in X and Y: enter the area by hand</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 needs an area too large to probe</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>%5: X %1 to %2, Y %3 to %4 mm</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>%1 x %2 mm</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+46"/>
         <source>Save probe grid</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Height maps (*.json)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3048,7 +3093,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+11"/>
         <source>Probe surface and compensate G-code</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3058,7 +3103,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+31"/>
+        <source>Use file&apos;s area</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Work origin X / Y</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3074,6 +3124,16 @@
     </message>
     <message>
         <location line="+3"/>
+        <source>Point spacing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Every point must land on the workpiece: make the area smaller where the file cuts beyond it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Clearance Z / depth Z</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3088,7 +3148,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+17"/>
         <source>Find Z 0 at the current XY (uses the probe feed, then retracts to clearance Z)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3123,12 +3183,22 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+25"/>
+        <source>The area entered does not cover the file: a compensated job will be refused.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The stored grid does not cover the file: probe again before compensating it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>Probe grid</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>Find Z 0</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3594,7 +3664,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>QtGrbl::GrblGCodeState</name>
     <message>
-        <location filename="../QtGrbl/grblgcodestate.cpp" line="+223"/>
+        <location filename="../QtGrbl/grblgcodestate.cpp" line="+228"/>
         <source>rapid</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4468,7 +4538,7 @@ Drag to rotate · Scroll to zoom</source>
 <context>
     <name>ToolsSection</name>
     <message>
-        <location filename="../QtGrbl/ToolsSection.qml" line="+38"/>
+        <location filename="../QtGrbl/ToolsSection.qml" line="+40"/>
         <source>Tools</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4483,12 +4553,22 @@ Drag to rotate · Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+17"/>
+        <source>Probe surface…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Select a job file first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Import PCB…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8"/>
+        <location line="-27"/>
         <source>Show tools</source>
         <translation type="unfinished"></translation>
     </message>

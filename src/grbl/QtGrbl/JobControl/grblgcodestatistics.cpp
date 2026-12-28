@@ -372,6 +372,26 @@ void GCodeStatisticsBuilder::extend(int axis, double value)
     maximum = std::max(maximum, value);
 }
 
+void GCodeStatisticsBuilder::extendArea(int axis, double value)
+{
+    if (axis > 1 || !std::isfinite(value))
+        return;
+    auto &range = m_areaRanges[axis];
+    if (!range) {
+        range = { value, value };
+    } else {
+        range->first = std::min(range->first, value);
+        range->second = std::max(range->second, value);
+    }
+    const auto &x = m_areaRanges[0];
+    const auto &y = m_areaRanges[1];
+    if (x && y) {
+        m_statistics.area = QRectF(x->first, y->first, x->second - x->first,
+                                   y->second - y->first);
+        m_statistics.hasArea = true;
+    }
+}
+
 int gcodeTenths(double value)
 {
     if (!(value >= 0 && value < 1000))
@@ -653,12 +673,17 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
                 m_modal.inverseTime = false;
                 break;
             default:
-                if (const int system = coordinateSystemOf(code(word.value));
-                    system != 0 && system != m_modal.coordinateSystem) {
-                    // Another system: the file's positions are in a frame not followed here.
-                    m_modal.coordinateSystem = system;
-                    m_modal.known = { false, false, false };
-                    m_lastSideEffects |= GCodeSideEffect::WcsChange;
+                if (const int system = coordinateSystemOf(code(word.value)); system != 0) {
+                    if (statistics.coordinateSystem == 0 && !m_areaRanges[0] && !m_areaRanges[1])
+                        statistics.coordinateSystem = system;
+                    else if (system != statistics.coordinateSystem)
+                        m_workZeroChanged = true;
+                    if (system != m_modal.coordinateSystem) {
+                        // Another system: the file's positions are in a frame not followed here.
+                        m_modal.coordinateSystem = system;
+                        m_modal.known = { false, false, false };
+                        m_lastSideEffects |= GCodeSideEffect::WcsChange;
+                    }
                 }
                 // An unmodelled motion mode (a canned cycle) stays until G80 or
                 // another motion, so its later axis-only lines are unmodelled too.
@@ -782,9 +807,12 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
             m_modal.frameUnknown = true; // G43: the value is in the tool table.
         m_modal.known[2] = false;
     }
-    if (scaling)
+    if (scaling) {
         m_modal.frameUnknown = true;
+        m_workZeroChanged = true;
+    }
     if (originReset) {
+        m_workZeroChanged = true;
         m_modal.g92Delta = { };
         m_modal.g92Absolute = { true, true, true };
         m_modal.known = { false, false, false };
@@ -799,6 +827,9 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
             system = 53 + p;
         else if (p >= 7 && p <= 9)
             system = 584 + p;
+        // Any system: which one is active before the file selects one is not known here.
+        if (l == 2 || l == 20)
+            m_workZeroChanged |= axisWords[0] || axisWords[1];
         if ((l == 2 || l == 20) && system == m_modal.coordinateSystem) {
             m_modal.frameUnknown = true;
             for (int axis = 0; axis < 3; ++axis) {
@@ -832,6 +863,7 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
     if (axisData) {
         // G92 makes the given axes read these values where the tool is.
         if (originSet) {
+            m_workZeroChanged |= axisWords[0] || axisWords[1];
             for (int axis = 0; axis < 3; ++axis) {
                 if (axisWords[axis]) {
                     if (m_modal.known[axis])
@@ -963,14 +995,52 @@ void GCodeStatisticsBuilder::addGCode(const QByteArray &line)
         }
         return;
     }
+    // An arc bulges in its plane, which always has X or Y.
+    if (m_workZeroChanged && (axisWords[0] || axisWords[1] || m_motion == Motion::Arc))
+        statistics.movesWorkZero = true;
+    const auto startKnown = m_modal.known;
     for (int axis = 0; axis < 3; ++axis) {
         m_modal.position[axis] = target[axis];
         extend(axis, target[axis]);
         // An absolute word anchors its axis; a relative one keeps it as it was.
         if (axisWords[axis] && !m_modal.relative)
             m_modal.known[axis] = true;
+        if (m_modal.known[axis])
+            extendArea(axis, target[axis]);
+        else if (axisWords[axis] && axis < 2)
+            statistics.relativeStart = true;
     }
     statistics.hasExtents = true;
+    if (m_motion == Motion::Arc) {
+        const int axis0 = ArcAxes[m_plane][0];
+        const int axis1 = ArcAxes[m_plane][1];
+        const bool anchored = startKnown[axis0] && startKnown[axis1];
+        if (!anchored)
+            statistics.relativeStart = true;
+        const double centreU = m_lastMove.centre[axis0];
+        const double centreV = m_lastMove.centre[axis1];
+        const double startU = m_lastMove.from[axis0] - centreU;
+        const double startV = m_lastMove.from[axis1] - centreV;
+        const double endU = target[axis0] - centreU;
+        const double endV = target[axis1] - centreV;
+        // None without a centre: the radius is 0. The larger radius, as the compensator checks it.
+        const double startRadius = std::hypot(startU, startV);
+        const double radius = startRadius > 0 ? std::max(startRadius, std::hypot(endU, endV)) : 0;
+        const auto extremes = Numeric::arcExtremes(
+                centreU, centreV, std::atan2(startV, startU),
+                Numeric::sweepAngle(startU, startV, endU, endV, m_clockwise), radius);
+        for (int i = 0; i < extremes.count; ++i) {
+            const auto &point = extremes.points[i];
+            if (!std::isfinite(point.u) || !std::isfinite(point.v))
+                continue;
+            extend(axis0, point.u);
+            extend(axis1, point.v);
+            if (anchored) {
+                extendArea(axis0, point.u);
+                extendArea(axis1, point.v);
+            }
+        }
+    }
     m_lastMove.known = knownBefore && allKnown(m_modal.known);
 }
 
@@ -988,10 +1058,15 @@ void GCodeStatisticsBuilder::setUnanchoredStart(int coordinateSystem)
     // unknown until the file anchors it.
     m_modal = GCodeModalState{ };
     m_modal.coordinateSystem = coordinateSystem;
-    m_modal.known = { false, false, false };
+    setStartUnknown();
     m_motion = Motion::Rapid;
     m_plane = 0;
     m_clockwise = true;
+}
+
+void GCodeStatisticsBuilder::setStartUnknown()
+{
+    m_modal.known = { false, false, false };
 }
 
 } // namespace QtGrbl

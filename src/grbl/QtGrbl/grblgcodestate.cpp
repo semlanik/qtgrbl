@@ -169,6 +169,11 @@ void GrblGCodeState::setUnitsMode(QtGrbl::GrblGCodeState::UnitsMode unitsMode)
     emit unitsModeChanged();
 }
 
+QString GrblGCodeState::wcsWord(int system)
+{
+    return QString::fromLatin1(GrblParsers::wcsWord(system));
+}
+
 void GrblGCodeState::setCoordinateSystem(int coordinateSystem)
 {
     if (m_coordinateSystem == coordinateSystem)

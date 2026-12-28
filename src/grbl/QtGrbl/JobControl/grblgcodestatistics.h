@@ -34,6 +34,7 @@
 #include <QByteArray>
 #include <QFlags>
 #include <QList>
+#include <QRectF>
 #include <QStringList>
 #include <QVarLengthArray>
 #include <QtQmlIntegration>
@@ -41,6 +42,7 @@
 #include <array>
 #include <atomic>
 #include <optional>
+#include <utility>
 
 class QIODevice;
 
@@ -92,9 +94,9 @@ private:
 // refuses as a whole (a word without a number, an unsupported Gxx.x, a
 // negative F/N/P/S/T, T over 255) counts as a command and adds nothing else.
 // Moves and extents follow the modal
-// motion, distance and unit modes; extents are the programmed end points in
-// work coordinates and millimetres, from work zero (a relative program is
-// measured from where it starts); arcs are not followed between them.
+// motion, distance and unit modes; extents are in work coordinates and
+// millimetres, from work zero (a relative program is measured from where it
+// starts); arcs follow their sweep between the programmed end points.
 struct GCodeStatistics
 {
     Q_GADGET
@@ -129,6 +131,11 @@ struct GCodeStatistics
     Q_PROPERTY(bool hasExtents MEMBER hasExtents)
     Q_PROPERTY(QList<double> minimum MEMBER minimum)
     Q_PROPERTY(QList<double> maximum MEMBER maximum)
+    Q_PROPERTY(QRectF area MEMBER area)
+    Q_PROPERTY(bool hasArea MEMBER hasArea)
+    Q_PROPERTY(bool relativeStart MEMBER relativeStart)
+    Q_PROPERTY(bool movesWorkZero MEMBER movesWorkZero)
+    Q_PROPERTY(int coordinateSystem MEMBER coordinateSystem)
     Q_PROPERTY(bool exceedsJobLimits READ exceedsJobLimits)
     // The limits, for the job panel's warnings.
     Q_PROPERTY(qint64 maximumFileSize READ maximumFileSize CONSTANT)
@@ -187,6 +194,17 @@ public:
     bool hasExtents = false;
     QList<double> minimum{ 0, 0, 0 };
     QList<double> maximum{ 0, 0, 0 };
+    // Work XY (mm) that G0-G3 moves reach, arcs with their sweep. An axis counts from the first
+    // time the file positions it. Zero-sized for a single point.
+    QRectF area;
+    bool hasArea = false; // Both X and Y are positioned.
+    // A move in X or Y depends on where the tool stood before the file started.
+    bool relativeStart = false;
+    // It moves in X or Y after changing their work zero itself (G92, G92.1, G10, a second
+    // system, G51): the area is not in one frame known before the job.
+    bool movesWorkZero = false;
+    // The system the file selects before it positions X or Y (54-59, 591-593); 0: the active one.
+    int coordinateSystem = 0;
     // From the JobRules of the scan, for the warnings.
     int lineBufferChars = GrblLineBufferChars;
     QString dialectName = QStringLiteral("GRBL 1.1");
@@ -299,6 +317,8 @@ public:
     // Starts from GRBL's reset defaults in coordinateSystem with every axis unknown, as a
     // resumed job must (setStart() marks all axes known).
     void setUnanchoredStart(int coordinateSystem);
+    // Every axis is unknown until the file positions it; the modes stay.
+    void setStartUnknown();
 
 private:
     // Unmodelled: a motion mode the rules accept but the statistics do not follow
@@ -307,6 +327,8 @@ private:
 
     void addGCode(const QByteArray &line);
     void extend(int axis, double value);
+    // The same for the area: X and Y only, each from the first value given.
+    void extendArea(int axis, double value);
 
     GCodeStatistics m_statistics;
     Motion m_motion = Motion::Rapid; // GRBL starts in G0.
@@ -318,6 +340,10 @@ private:
     GCodeModalState m_modal;
     GCodeMove m_lastMove;
     GCodeSideEffects m_lastSideEffects;
+    // X and Y ranges of the area; empty until the file positions the axis.
+    std::array<std::optional<std::pair<double, double>>, 2> m_areaRanges;
+    // The file has changed its X/Y work zero: later X/Y moves set movesWorkZero.
+    bool m_workZeroChanged = false;
 };
 
 } // namespace QtGrbl

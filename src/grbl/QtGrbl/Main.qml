@@ -91,7 +91,9 @@ Window {
     // The main toolbar is centred and the window controls sit on the right
     // border: keep at least two empty cells between them. The toolbar is
     // centred, so the window needs that room (controls + gap) on both sides.
-    minimumWidth: toolBar.width + 2 * (windowControls.width + 2 * Theme.grid)
+    // The toolkit dialog does not shrink, so it has to fit too.
+    minimumWidth: Math.max(toolBar.width + 2 * (windowControls.width + 2 * Theme.grid),
+                           Theme.snapUp(toolkitDialog.width))
     // Neither side panel scrolls: the window is at least as tall as the left
     // panel's sections down to Jog and as the right panel's with the work log
     // at its fewest rows. The saved positions below Jog and the log take any
@@ -266,6 +268,7 @@ Window {
                 id: toolsSection
                 objectName: "toolsSection"
                 width: parent ? parent.width : 0
+                onProbeRequested: probeControl.open()
                 onImportPcbRequested: pcbImportDialog.open()
             }
             // The last section takes the rest of the panel: the log shrinks
@@ -322,7 +325,6 @@ Window {
         objectName: "settingsDialog"
         x: Theme.snap((parent.width - width) / 2)
         y: Theme.snap((parent.height - height) / 2)
-        // Same height rule as the probe dialog.
         contentHeight: Theme.snap(Math.min(560, parent.height - 4 * Theme.grid))
         contentWidth: 37 * Theme.grid
         focus: true
@@ -334,7 +336,7 @@ Window {
         objectName: "probeDialog"
         x: Theme.snap((parent.width - width) / 2)
         y: Theme.snap((parent.height - height) / 2)
-        contentHeight: Theme.snap(Math.min(560, parent.height - 4 * Theme.grid))
+        contentHeight: Theme.snap(Math.min(768, parent.height - 4 * Theme.grid))
         contentWidth: Theme.snap(Math.min(912, parent.width - 4 * Theme.grid))
         focus: true
         onClosed: Qt.callLater(root.reclaimConsoleFocus)
@@ -630,15 +632,6 @@ Window {
                 ToolTip.text: qsTr("GRBL settings")
                 onClicked: {
                     settings.open()
-                }
-            }
-            ToolButton {
-                objectName: "probeButton"
-                icon.source: "qrc:/qtgrbl/res/z-probe-48.png"
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Build probe mesh")
-                onClicked: {
-                    probeControl.open()
                 }
             }
             ToolButton {

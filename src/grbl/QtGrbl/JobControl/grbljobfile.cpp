@@ -262,6 +262,8 @@ GrblJobFile::ScanResult GrblJobFile::scan(const QString &path, const JobRules &r
     GCodeStatisticsBuilder builder;
     builder.setJobRules(rules);
     builder.setFileSize(result.size);
+    // The area counts only positions the file gives.
+    builder.setStartUnknown();
     GCodeLineReader reader(&file, ScanLineLimit, &cancel);
     QByteArray line;
     qint64 reported = 0;

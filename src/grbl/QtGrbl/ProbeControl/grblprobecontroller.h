@@ -28,6 +28,7 @@
 #include "grblheightmap.h"
 #include "grblheightmapstore.h"
 #include "grblmachinesnapshot.h"
+#include "grblprobefit.h"
 #include "grblprobetypes.h"
 #include "../machine/probesession.h"
 #include <QObject>
@@ -149,6 +150,13 @@ public:
     Q_INVOKABLE QString clearanceError(double clearance, double plateThickness) const
     {
         return Numeric::clearanceError(clearance, plateThickness);
+    }
+    // For the probe dialog: the area and grid suggested for a job file's area, and whether one
+    // area covers another. They change nothing here.
+    Q_INVOKABLE QtGrbl::ProbeFit fit(const QRectF &area) const { return fitProbeGrid(area); }
+    Q_INVOKABLE bool covers(const QRectF &outer, const QRectF &inner) const
+    {
+        return probeAreaCovers(outer, inner);
     }
 signals:
     void dimentionsChanged();
